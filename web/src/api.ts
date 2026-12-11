@@ -8,6 +8,8 @@ import type { BotInput } from '../../src/registry/registry.ts';
 
 export type EngineInfo = { id: string; installed: boolean; loggedIn: boolean; models: string[] };
 export type McpServerInfo = { name: string; description: { pt: string; en: string } };
+export type ConnectorTool = { name: string; description: string };
+export type Decision = 'approve' | 'deny';
 
 export type ApiConfig = { apiBase: string; token: string };
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting';
@@ -39,6 +41,10 @@ export type Api = {
   listMcpServers(): Promise<McpServerInfo[]>;
   /** Tools of the core itself that a bot can be given (delegate, read_thread). */
   listInternalTools(): Promise<string[]>;
+  /** Starts the connector if needed. Fails with `connector_unavailable` when it does not answer. */
+  listConnectorTools(server: string): Promise<ConnectorTool[]>;
+  /** Answers a tool call that is waiting for a person. */
+  decideApproval(threadId: string, toolId: string, decision: Decision): Promise<void>;
   history(threadId: string): Promise<CanonicalEvent[]>;
   send(threadId: string, botId: string, text: string): Promise<{ turnId: string }>;
   cancel(turnId: string): Promise<boolean>;
@@ -92,6 +98,8 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
         typeof body?.field === 'string' ? body.field : null,
       );
     }
+    // 204: done, with nothing to say.
+    if (response.status === 204) return undefined as T;
     if (body === null) throw new ApiError('internal', response.status);
     return body as T;
   }
@@ -124,6 +132,15 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
 
     async listInternalTools() {
       return (await request<{ tools: string[] }>('/internal-tools')).tools;
+    },
+
+    async listConnectorTools(server) {
+      return (await request<{ tools: ConnectorTool[] }>(`/mcp-servers/${encodeURIComponent(server)}/tools`)).tools;
+    },
+
+    async decideApproval(threadId, toolId, decision) {
+      const path = `/threads/${encodeURIComponent(threadId)}/approvals/${encodeURIComponent(toolId)}`;
+      await request<void>(path, { method: 'POST', body: JSON.stringify({ decision }) });
     },
 
     async history(threadId) {

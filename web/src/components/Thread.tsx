@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
-import type { ThreadState } from '../../../src/core/fold.ts';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ThreadState, ToolCall } from '../../../src/core/fold.ts';
 import type { BotConfig } from '../../../src/harness/harness.ts';
-import { useT } from '../i18n/index.ts';
+import { ApiError, type Decision } from '../api.ts';
+import { errorText, useT } from '../i18n/index.ts';
 import type { Dict } from '../i18n/pt.ts';
 
 /** Engine failures the window knows how to say in the person's language; the rest is shown as it came. */
@@ -12,12 +13,62 @@ function failureText(t: Dict, error: string): string {
 /** How close to the bottom still counts as "following the conversation". */
 const FOLLOW_THRESHOLD_PX = 80;
 
+/**
+ * A tool call that waits for a person. Shows exactly what the bot asked to do;
+ * nothing runs until one of the two buttons is clicked.
+ */
+function ApprovalCard(props: { botName: string; tool: ToolCall; onDecide: (toolId: string, decision: Decision) => Promise<void> }) {
+  const { t } = useT();
+  const { tool } = props;
+  /** Stays true after the answer: the card leaves with the event that follows. */
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function decide(decision: Decision) {
+    if (sent) return;
+    setSent(true);
+    setError(null);
+    props.onDecide(tool.id, decision).catch((failure: unknown) => {
+      const code = failure instanceof ApiError ? failure.code : 'generic';
+      // Already answered (another window, or the time ran out): the next event removes the card.
+      if (code === 'approval_not_found') return;
+      setError(code);
+      setSent(false);
+    });
+  }
+
+  return (
+    <li className="approval" role="group" aria-label={t.approval.title(props.botName, tool.name)}>
+      <p className="approval-title">
+        {t.approval.wants(props.botName)} <code>{tool.name}</code>
+      </p>
+      <pre className="approval-input">{tool.input}</pre>
+      {tool.inputTruncated && <p className="approval-warning">{t.approval.truncated}</p>}
+      {error !== null && (
+        <p className="approval-error" role="alert">
+          {errorText(t, error)}
+        </p>
+      )}
+      <div className="approval-actions">
+        <button type="button" className="secondary" disabled={sent} onClick={() => decide('deny')}>
+          {t.approval.deny}
+        </button>
+        <button type="button" disabled={sent} onClick={() => decide('approve')}>
+          {t.approval.approve}
+        </button>
+      </div>
+    </li>
+  );
+}
+
 export function Thread(props: {
   /** The bot this conversation is with. */
   bot: BotConfig;
   /** Every bot, to sign the messages of bots that were asked to help. */
   bots: BotConfig[];
   thread: ThreadState;
+  /** Sends a person's answer for a tool call that is waiting. */
+  onDecide: (toolId: string, decision: Decision) => Promise<void>;
 }) {
   const { t } = useT();
   const scroller = useRef<HTMLDivElement>(null);
@@ -41,7 +92,7 @@ export function Thread(props: {
   useEffect(() => {
     const el = scroller.current;
     if (el && following.current) el.scrollTop = el.scrollHeight;
-  }, [messages.length, last?.text, last?.status, last?.tools.length]);
+  }, [messages.length, last?.text, last?.status, last?.tools.length, last?.tools.at(-1)?.status]);
 
   return (
     <div
@@ -80,12 +131,16 @@ export function Thread(props: {
               </div>
               {message.tools.length > 0 && (
                 <ul className="tools" aria-label={t.toolCalls}>
-                  {message.tools.map((tool) => (
-                    <li key={tool.id} className="tool" data-status={tool.status}>
-                      <code>{tool.name}</code>
-                      <span className="tool-status">{t.tool[tool.status]}</span>
-                    </li>
-                  ))}
+                  {message.tools.map((tool) =>
+                    tool.status === 'waiting' && message.status === 'streaming' ? (
+                      <ApprovalCard key={tool.id} botName={nameOf(message.botId)} tool={tool} onDecide={props.onDecide} />
+                    ) : (
+                      <li key={tool.id} className="tool" data-status={tool.status}>
+                        <code>{tool.name}</code>
+                        <span className="tool-status">{t.tool[tool.status]}</span>
+                      </li>
+                    ),
+                  )}
                 </ul>
               )}
               {message.status === 'cancelled' && <span className="tag">{t.cancelled}</span>}

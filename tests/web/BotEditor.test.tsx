@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { BotConfig } from '../../src/harness/harness.ts';
 import { ApiError, type Api } from '../../web/src/api.ts';
@@ -19,6 +19,10 @@ function fakeApi(overrides: Partial<Api> = {}) {
     listEngines: vi.fn(async () => engines),
     listMcpServers: vi.fn(async () => servers),
     listInternalTools: vi.fn(async () => ['delegate', 'read_thread']),
+    listConnectorTools: vi.fn(async () => [
+      { name: 'list_notes', description: 'Lists the notes' },
+      { name: 'read_note', description: 'Reads one note' },
+    ]),
     createBot: vi.fn(async (input) => ({ id: 'new-bot', ...input })),
     updateBot: vi.fn(async (id, input) => ({ id, ...input })),
     deleteBot: vi.fn(async () => {}),
@@ -52,7 +56,7 @@ describe('BotEditor', () => {
     type(en.editor.name, 'Scribe');
     type(en.editor.instructions, 'Write things down.');
     type(en.editor.model, 'careful');
-    fireEvent.click(screen.getByRole('checkbox', { name: /notes/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^notes/ }));
     click(en.editor.save);
 
     await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
@@ -67,7 +71,7 @@ describe('BotEditor', () => {
     expect(field(en.editor.name).value).toBe('Helper');
     expect(field(en.editor.engine).value).toBe('fake');
     expect(field(en.editor.model).value).toBe('careful');
-    expect((screen.getByRole('checkbox', { name: /notes/ }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('checkbox', { name: /^notes/ }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByText('Sample notes')).toBeTruthy();
 
     type(en.editor.name, 'Renamed');
@@ -199,10 +203,10 @@ describe('BotEditor', () => {
       const handlers = await open(api);
       expect(screen.getByText(en.editor.internalTools)).toBeTruthy();
       expect(screen.getByText(en.editor.internalToolHints.delegate)).toBeTruthy();
-      expect(box(/delegate/).checked).toBe(false);
+      expect(box(/^delegate/).checked).toBe(false);
 
       type(en.editor.name, 'Boss');
-      fireEvent.click(box(/delegate/));
+      fireEvent.click(box(/^delegate/));
       click(en.editor.save);
       await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
       expect(api.createBot).toHaveBeenCalledWith(expect.objectContaining({ name: 'Boss', internalTools: ['delegate'], sensitiveTools: [] }));
@@ -211,9 +215,9 @@ describe('BotEditor', () => {
     test('an existing bot opens with its internal tools checked and can lose one', async () => {
       const api = fakeApi();
       const handlers = await open(api, { ...existing, internalTools: ['delegate', 'read_thread'], sensitiveTools: [] });
-      expect(box(/delegate/).checked).toBe(true);
-      expect(box(/read_thread/).checked).toBe(true);
-      fireEvent.click(box(/read_thread/));
+      expect(box(/^delegate/).checked).toBe(true);
+      expect(box(/^read_thread/).checked).toBe(true);
+      fireEvent.click(box(/^read_thread/));
       click(en.editor.save);
       await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
       expect(api.updateBot).toHaveBeenCalledWith('helper', expect.objectContaining({ internalTools: ['delegate'], sensitiveTools: [] }));
@@ -230,6 +234,98 @@ describe('BotEditor', () => {
     test('a core that offers no internal tools shows no such section', async () => {
       await open(fakeApi({ listInternalTools: vi.fn(async () => []) }));
       expect(screen.queryByText(en.editor.internalTools)).toBeNull();
+    });
+  });
+
+  describe('tools that ask before running', () => {
+    const ask = (tool: string) => screen.getByRole('checkbox', { name: en.editor.askFirst(tool) }) as HTMLInputElement;
+    const whole = (server: string) => screen.getByRole('checkbox', { name: en.editor.askFirstAll(server) }) as HTMLInputElement;
+    const saved = (api: ReturnType<typeof fakeApi>) => ((api.updateBot as unknown as { mock: { calls: [string, { sensitiveTools: string[] }][] } }).mock.calls[0]!)[1].sensitiveTools;
+
+    test('the tools of a checked connector are listed, each with its own box, and what is checked is saved', async () => {
+      const api = fakeApi();
+      const handlers = await open(api, existing);
+      await screen.findByText('Reads one note');
+      expect(api.listConnectorTools).toHaveBeenCalledWith('notes');
+      expect(ask('read_note').checked).toBe(false);
+      fireEvent.click(ask('read_note'));
+      click(en.editor.save);
+      await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
+      expect(saved(api)).toEqual(['notes__read_note']);
+    });
+
+    test('a connector that is not checked lists nothing and is not asked for its tools', async () => {
+      const api = fakeApi();
+      await open(api);
+      expect(api.listConnectorTools).not.toHaveBeenCalled();
+      expect(screen.queryByText('Reads one note')).toBeNull();
+      fireEvent.click(screen.getByRole('checkbox', { name: /^notes/ }));
+      await screen.findByText('Reads one note');
+    });
+
+    test('an existing bot opens with its marks; the whole connector covers and locks each tool', async () => {
+      const api = fakeApi();
+      const handlers = await open(api, { ...existing, sensitiveTools: ['notes__read_note'] });
+      await screen.findByText('Reads one note');
+      expect(ask('read_note').checked).toBe(true);
+      expect(ask('list_notes').checked).toBe(false);
+
+      fireEvent.click(whole('notes'));
+      expect(ask('list_notes').checked).toBe(true);
+      expect(ask('list_notes').disabled).toBe(true);
+      click(en.editor.save);
+      await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
+      expect(saved(api)).toEqual(['notes']);
+    });
+
+    test('unchecking the connector drops its marks', async () => {
+      const api = fakeApi();
+      const handlers = await open(api, { ...existing, internalTools: ['delegate'], sensitiveTools: ['notes', 'notes__read_note', 'delegate'] });
+      await screen.findByText('Reads one note');
+      fireEvent.click(screen.getByRole('checkbox', { name: /^notes/ }));
+      click(en.editor.save);
+      await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
+      expect(saved(api)).toEqual(['delegate']);
+    });
+
+    test('a checked internal tool has its own box; unchecking the tool drops the mark', async () => {
+      const api = fakeApi();
+      const handlers = await open(api, { ...existing, mcpServers: [], internalTools: ['delegate'] });
+      expect(screen.queryByRole('checkbox', { name: en.editor.askFirst('read_thread') })).toBeNull();
+      fireEvent.click(ask('delegate'));
+      expect(ask('delegate').checked).toBe(true);
+      fireEvent.click(screen.getByRole('checkbox', { name: /^delegate/ }));
+      click(en.editor.save);
+      await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
+      expect(saved(api)).toEqual([]);
+    });
+
+    test('a connector that cannot list its tools says so and can still be marked as a whole', async () => {
+      const api = fakeApi({ listConnectorTools: vi.fn(async () => Promise.reject(new ApiError('connector_unavailable', 502))) });
+      const handlers = await open(api, existing);
+      expect(await screen.findByText(en.editor.toolsUnavailable)).toBeTruthy();
+      fireEvent.click(whole('notes'));
+      click(en.editor.save);
+      await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
+      expect(saved(api)).toEqual(['notes']);
+    });
+
+    test('a mark on a tool the connector no longer has is shown and can be removed', async () => {
+      const api = fakeApi();
+      const handlers = await open(api, { ...existing, sensitiveTools: ['notes__old_tool'] });
+      await screen.findByText('Reads one note');
+      expect(ask('old_tool').checked).toBe(true);
+      fireEvent.click(ask('old_tool'));
+      click(en.editor.save);
+      await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
+      expect(saved(api)).toEqual([]);
+    });
+
+    test('a refusal from the core for this field is shown', async () => {
+      const api = fakeApi({ updateBot: vi.fn(async () => Promise.reject(new ApiError('invalid_bot', 400, 'sensitiveTools'))) });
+      await open(api, existing);
+      click(en.editor.save);
+      expect(await screen.findByText(en.editor.fieldErrors.sensitiveTools)).toBeTruthy();
     });
   });
 });

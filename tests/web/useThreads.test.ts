@@ -33,6 +33,8 @@ function fakeApi(histories: Record<string, CanonicalEvent[]> = {}) {
     listEngines: unused,
     listMcpServers: unused,
     listInternalTools: unused,
+    listConnectorTools: unused,
+    decideApproval: unused,
     async listBots() {
       calls.push('listBots');
       return listed;

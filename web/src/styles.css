@@ -115,6 +115,21 @@ code { font: 0.82em var(--mono); color: var(--muted); }
 .tool[data-status="ok"] .tool-status { color: var(--ok); }
 .tool[data-status="error"] .tool-status { color: var(--danger); }
 .tool[data-status="running"] .tool-status { color: var(--warn); }
+.tool[data-status="denied"] .tool-status { color: var(--danger); }
+
+/* A tool call waiting for a person: the one thing in the conversation that asks for a click. */
+.approval { list-style: none; margin: 4px 0; padding: 10px 12px; border: 1px solid var(--warn); border-radius: 10px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; max-width: 560px; }
+.approval-title { margin: 0; font-size: 0.9rem; font-weight: 600; }
+.approval-input { margin: 0; padding: 8px 10px; max-height: 180px; overflow: auto; border-radius: 6px; background: var(--sunken); font-size: 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.approval-warning, .approval-error { margin: 0; font-size: 0.8rem; color: var(--danger); }
+.approval-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.approval-actions button { padding: 5px 14px; border: 0; border-radius: 7px; background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 0.85rem; }
+.approval-actions button.secondary { border: 1px solid var(--line); background: none; color: var(--ink); }
+.approval-actions button:disabled { opacity: 0.5; }
+
+/* Which tools of a checked connector ask before running. */
+.editor .sensitive { margin: 2px 0 8px 26px; padding-left: 10px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 2px; font-size: 0.88rem; }
+.tag-inline { font-size: 0.72rem; color: var(--muted); }
 
 .new-bot { margin: 6px 0 0; padding: 7px 10px; border: 1px dashed var(--line); border-radius: 8px; background: none; color: var(--muted); text-align: left; font-size: 0.9rem; }
 .new-bot:hover { color: var(--ink); border-color: var(--muted); }

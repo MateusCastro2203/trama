@@ -75,6 +75,28 @@ describe('createApi', () => {
     expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe('http://127.0.0.1:9999/threads/dm-a/events');
   });
 
+  test('decideApproval posts the decision and accepts an empty 204', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    const api = createApi(cfg, fetchMock as unknown as typeof fetch);
+    await expect(api.decideApproval('dm-a', 'tool/1', 'approve')).resolves.toBeUndefined();
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://127.0.0.1:9999/threads/dm-a/approvals/tool%2F1');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ decision: 'approve' });
+  });
+
+  test('decideApproval on a call that is no longer waiting throws the code', async () => {
+    const api = createApi(cfg, (async () => jsonResponse(404, { error: 'approval_not_found' })) as typeof fetch);
+    await expect(api.decideApproval('dm-a', 'u1', 'deny')).rejects.toMatchObject({ code: 'approval_not_found', status: 404 });
+  });
+
+  test('listConnectorTools returns the tools of one server', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, { tools: [{ name: 'read_note', description: 'Reads' }] }));
+    const api = createApi(cfg, fetchMock as unknown as typeof fetch);
+    expect(await api.listConnectorTools('notes')).toEqual([{ name: 'read_note', description: 'Reads' }]);
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe('http://127.0.0.1:9999/mcp-servers/notes/tools');
+  });
+
   test('cancel returns the cancelled flag', async () => {
     const api = createApi(cfg, (async () => jsonResponse(200, { cancelled: true })) as typeof fetch);
     expect(await api.cancel('t1')).toBe(true);

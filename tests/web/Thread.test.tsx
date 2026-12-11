@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { ApiError } from '../../web/src/api.ts';
 import type { ThreadState } from '../../src/core/fold.ts';
 import type { BotConfig } from '../../src/harness/harness.ts';
 import { Thread } from '../../web/src/components/Thread.tsx';
@@ -17,11 +18,13 @@ function failedThread(error: string): ThreadState {
   };
 }
 
+const noDecision = async () => {};
+
 afterEach(cleanup);
 
 describe('Thread', () => {
   test('a missing claude CLI is explained in the interface language', () => {
-    render(<Thread bot={bot} bots={[bot]} thread={failedThread('claude CLI not found')} />);
+    render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={failedThread('claude CLI not found')} />);
     expect(screen.getByText(new RegExp(en.errors.engine_missing.replace('.', '\\.')))).toBeTruthy();
     expect(screen.queryByText(/claude CLI not found/)).toBeNull();
   });
@@ -50,7 +53,7 @@ describe('Thread', () => {
         },
       ],
     };
-    render(<Thread bot={bot} bots={[bot]} thread={thread} />);
+    render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={thread} />);
     const items = screen.getAllByRole('listitem').filter((li) => li.className === 'tool');
     expect(items.map((li) => li.textContent)).toEqual([
       `notes · list_notes${en.tool.ok}`,
@@ -60,12 +63,12 @@ describe('Thread', () => {
   });
 
   test('a message without tool calls shows no tool list', () => {
-    render(<Thread bot={bot} bots={[bot]} thread={failedThread('x')} />);
+    render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={failedThread('x')} />);
     expect(document.querySelector('.tools')).toBeNull();
   });
 
   test('any other engine failure is shown as it came', () => {
-    render(<Thread bot={bot} bots={[bot]} thread={failedThread('model overloaded')} />);
+    render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={failedThread('model overloaded')} />);
     expect(screen.getByText(/model overloaded/)).toBeTruthy();
   });
 
@@ -86,13 +89,13 @@ describe('Thread', () => {
     };
 
     test('each bot message is signed by the bot that wrote it, not by the bot of the conversation', () => {
-      render(<Thread bot={maestro} bots={[maestro, arquivista]} thread={thread} />);
+      render(<Thread onDecide={noDecision} bot={maestro} bots={[maestro, arquivista]} thread={thread} />);
       const authors = [...document.querySelectorAll('.message .author')].map((el) => el.textContent);
       expect(authors).toEqual([en.you, 'Maestro', 'Arquivista', 'gone-bot']);
     });
 
     test('a delegated turn is marked as a child and shows who asked and what for', () => {
-      render(<Thread bot={maestro} bots={[maestro, arquivista]} thread={thread} />);
+      render(<Thread onDecide={noDecision} bot={maestro} bots={[maestro, arquivista]} thread={thread} />);
       const items = [...document.querySelectorAll('li.message')];
       expect(items.map((el) => el.getAttribute('data-child'))).toEqual([null, null, 'true', 'true']);
       expect(items[2]!.querySelector('.task')!.textContent).toBe(`${en.delegatedBy('Maestro')} Find the pilot day in the notes.`);
@@ -102,8 +105,105 @@ describe('Thread', () => {
 
     test('a child whose parent is not in the thread still shows its task', () => {
       const orphan: ThreadState = { ...thread, messages: [{ ...thread.messages[2]!, parentTurnId: 'missing' }] };
-      render(<Thread bot={maestro} bots={[maestro, arquivista]} thread={orphan} />);
+      render(<Thread onDecide={noDecision} bot={maestro} bots={[maestro, arquivista]} thread={orphan} />);
       expect(document.querySelector('.task')!.textContent).toContain('Find the pilot day in the notes.');
+    });
+  });
+
+  describe('a tool call waiting for approval', () => {
+    const waitingThread = (change: Partial<ThreadState['messages'][number]['tools'][number]> = {}, status: 'streaming' | 'done' = 'streaming'): ThreadState => ({
+      threadId: 'dm-biscoito',
+      activeTurnId: status === 'streaming' ? 't1' : null,
+      seenIds: new Set(),
+      messages: [
+        {
+          id: 't1', role: 'bot', botId: 'biscoito', text: '', status, error: null, usage: null, parentTurnId: null, task: null,
+          tools: [{ id: 'u1', name: 'notes · read_note', status: 'waiting', input: '{"name":"segunda.md"}', inputTruncated: false, ...change }],
+        },
+      ],
+    });
+    const card = () => screen.getByRole('group', { name: en.approval.title('Biscoito', 'notes · read_note') });
+    const button = (name: string) => within(card()).getByRole('button', { name }) as HTMLButtonElement;
+
+    test('shows who wants to use what, with the exact input, and two buttons', () => {
+      render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread()} />);
+      expect(card().textContent).toContain(en.approval.wants('Biscoito'));
+      expect(card().querySelector('pre')!.textContent).toBe('{"name":"segunda.md"}');
+      expect(button(en.approval.approve).disabled).toBe(false);
+      expect(button(en.approval.deny).disabled).toBe(false);
+      expect(card().textContent).not.toContain(en.approval.truncated);
+      // Nothing is pre-selected: approving takes a deliberate click.
+      expect(document.activeElement === button(en.approval.approve)).toBe(false);
+    });
+
+    test('the input is shown as text, never as markup', () => {
+      render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ input: '<img src=x onerror=alert(1)>' })} />);
+      expect(card().querySelector('img')).toBeNull();
+      expect(card().querySelector('pre')!.textContent).toBe('<img src=x onerror=alert(1)>');
+    });
+
+    test('says so when the input shown may not be all of it', () => {
+      render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ inputTruncated: true })} />);
+      expect(card().textContent).toContain(en.approval.truncated);
+    });
+
+    test.each([['approve', () => en.approval.approve], ['deny', () => en.approval.deny]] as const)('%s sends that decision once and locks both buttons', async (decision, label) => {
+      let release = () => {};
+      const onDecide = vi.fn(() => new Promise<void>((resolve) => (release = resolve)));
+      render(<Thread onDecide={onDecide} bot={bot} bots={[bot]} thread={waitingThread()} />);
+      fireEvent.click(button(label()));
+      fireEvent.click(button(label()));
+      expect(onDecide).toHaveBeenCalledTimes(1);
+      expect(onDecide).toHaveBeenCalledWith('u1', decision);
+      expect(button(en.approval.approve).disabled).toBe(true);
+      expect(button(en.approval.deny).disabled).toBe(true);
+      release();
+      // Still locked: the card goes away with the event that follows, not with the answer.
+      await waitFor(() => expect(button(en.approval.deny).disabled).toBe(true));
+    });
+
+    test('a failure is shown in the card and the buttons work again', async () => {
+      const onDecide = vi.fn(async () => Promise.reject(new ApiError('network', 0)));
+      render(<Thread onDecide={onDecide} bot={bot} bots={[bot]} thread={waitingThread()} />);
+      fireEvent.click(button(en.approval.approve));
+      expect(await within(card()).findByRole('alert')).toBeTruthy();
+      expect(within(card()).getByRole('alert').textContent).toBe(en.errors.network);
+      expect(button(en.approval.approve).disabled).toBe(false);
+    });
+
+    test('a call someone else already decided shows no error', async () => {
+      const onDecide = vi.fn(async () => Promise.reject(new ApiError('approval_not_found', 404)));
+      render(<Thread onDecide={onDecide} bot={bot} bots={[bot]} thread={waitingThread()} />);
+      fireEvent.click(button(en.approval.approve));
+      await waitFor(() => expect(onDecide).toHaveBeenCalled());
+      expect(within(card()).queryByRole('alert')).toBeNull();
+      expect(button(en.approval.approve).disabled).toBe(true);
+    });
+
+    test('there is a card only while the call waits in a turn that is running', () => {
+      const { rerender } = render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ status: 'running' })} />);
+      expect(screen.queryByRole('group')).toBeNull();
+      rerender(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({}, 'done')} />);
+      expect(screen.queryByRole('group')).toBeNull();
+      expect(screen.queryByRole('button', { name: en.approval.approve })).toBeNull();
+    });
+
+    test('a denied call is a chip that says denied', () => {
+      render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ status: 'denied' })} />);
+      const chip = document.querySelector('li.tool')!;
+      expect(chip.textContent).toBe(`notes · read_note${en.tool.denied}`);
+      expect(chip.getAttribute('data-status')).toBe('denied');
+    });
+
+    test('the card of a child turn names the bot that is asking', () => {
+      const helper: BotConfig = { ...bot, id: 'arquivista', name: 'Arquivista' };
+      const thread = waitingThread();
+      thread.messages = [
+        { ...thread.messages[0]!, tools: [] },
+        { ...thread.messages[0]!, id: 'c1', botId: 'arquivista', parentTurnId: 't1', task: 'read it' },
+      ];
+      render(<Thread onDecide={noDecision} bot={bot} bots={[bot, helper]} thread={thread} />);
+      expect(screen.getByRole('group', { name: en.approval.title('Arquivista', 'notes · read_note') })).toBeTruthy();
     });
   });
 });

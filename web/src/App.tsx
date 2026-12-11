@@ -73,7 +73,13 @@ function Chat(props: { apiBase: string; token: string }) {
                 {t.editBot}
               </button>
             </header>
-            <Thread key={selected.id} bot={selected} bots={bots} thread={thread} />
+            <Thread
+              key={selected.id}
+              bot={selected}
+              bots={bots}
+              thread={thread}
+              onDecide={(toolId, decision) => api.decideApproval(thread.threadId, toolId, decision)}
+            />
             <Composer
               key={`composer-${selected.id}`}
               botName={selected.name}
