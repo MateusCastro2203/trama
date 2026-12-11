@@ -3,7 +3,7 @@
 // To an engine it is one MCP server. Behind it are the real MCP servers from
 // the catalog (the "connectors") and the core's own tools. Because the call
 // passes through the core, the core can decide what each bot sees, record
-// what was asked and what came back, and (stage 7) hold a call for approval.
+// what was asked and what came back, and hold a call for approval.
 //
 // This file has no HTTP in it: `http.ts` turns MCP requests into these calls.
 
@@ -15,7 +15,8 @@ import {
   type CanonicalEvent,
   type EventContext,
 } from '../core/events.ts';
-import { INTERNAL_TOOLS, type BotSource, type InternalTool } from '../registry/registry.ts';
+import { INTERNAL_TOOLS, isSensitive, type BotSource, type InternalTool } from '../registry/registry.ts';
+import type { Approvals, ApprovalVerdict } from './approvals.ts';
 import type { TurnGrant } from './tokens.ts';
 
 export type ToolSpec = { name: string; description: string; inputSchema: Record<string, unknown> };
@@ -45,6 +46,13 @@ const EXPOSED_NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SEPARATOR = '__';
 
 const UNKNOWN_TOOL: ToolOutcome = { text: 'unknown tool', isError: true };
+const CANCELLED: ToolOutcome = { text: 'the call was cancelled', isError: true };
+/** What the model is told when a sensitive call did not get its approval. */
+const DENIED: Record<'user' | 'timeout' | 'cancelled', ToolOutcome> = {
+  user: { text: 'the user denied this call', isError: true },
+  timeout: { text: 'no one answered the approval request in time', isError: true },
+  cancelled: CANCELLED,
+};
 
 type GatewayDeps = {
   bots: BotSource;
@@ -54,11 +62,18 @@ type GatewayDeps = {
   catalog: string[];
   /** Persists and publishes an event (the harness's emit). */
   emit(event: CanonicalEvent): Promise<void>;
+  /** Where a sensitive call waits for a person. */
+  approvals: Approvals;
   connectorTimeoutMs?: number;
   warmTimeoutMs?: number;
 };
 
-type ResolvedTool = { display: string; run(args: unknown, signal: AbortSignal): Promise<ToolOutcome> };
+type ResolvedTool = {
+  display: string;
+  /** Decided when the call arrives: a later edit of the bot does not change a call already asked. */
+  sensitive: boolean;
+  run(args: unknown, signal: AbortSignal): Promise<ToolOutcome>;
+};
 
 /**
  * Runs `work` until it answers, the caller gives up (`signal`) or the time
@@ -108,6 +123,7 @@ export class Gateway {
   private readonly internal: Record<InternalTool, InternalToolHandler>;
   private readonly catalog: ReadonlySet<string>;
   private readonly emit: (event: CanonicalEvent) => Promise<void>;
+  private readonly approvals: Approvals;
   private readonly connectorTimeoutMs: number;
   private readonly warmTimeoutMs: number;
 
@@ -117,6 +133,7 @@ export class Gateway {
     this.internal = deps.internal;
     this.catalog = new Set(deps.catalog);
     this.emit = deps.emit;
+    this.approvals = deps.approvals;
     this.connectorTimeoutMs = deps.connectorTimeoutMs ?? DEFAULT_CONNECTOR_TIMEOUT_MS;
     this.warmTimeoutMs = deps.warmTimeoutMs ?? DEFAULT_WARM_TIMEOUT_MS;
   }
@@ -196,6 +213,9 @@ export class Gateway {
     grant.reached = true;
     const target = this.resolve(grant, name);
     if (target === null) return UNKNOWN_TOOL;
+    // The call ends when the engine hangs up or when the turn is cancelled, whichever comes first.
+    if (grant.signal.aborted) return CANCELLED;
+    signal = AbortSignal.any([signal, grant.signal]);
 
     const ctx: EventContext = { threadId: grant.threadId, turnId: grant.turnId, botId: grant.botId };
     const toolId = randomUUID();
@@ -213,11 +233,14 @@ export class Gateway {
       return { text: `the call could not be recorded: ${messageOf(error)}`, isError: true };
     }
 
-    let outcome: ToolOutcome;
-    try {
-      outcome = await target.run(args, signal);
-    } catch (error) {
-      outcome = { text: messageOf(error), isError: true };
+    let outcome: ToolOutcome | null = null;
+    if (target.sensitive) outcome = await this.holdForApproval(ctx, toolId, signal);
+    if (outcome === null) {
+      try {
+        outcome = await target.run(args, signal);
+      } catch (error) {
+        outcome = { text: messageOf(error), isError: true };
+      }
     }
     outcome = { text: String(outcome.text ?? '').slice(0, RESULT_MAX_CHARS), isError: outcome.isError === true };
 
@@ -231,6 +254,38 @@ export class Gateway {
     return outcome;
   }
 
+  /**
+   * The approval step. Returns null when the call may run, or what to answer
+   * instead. When in doubt the call does not run: only an approval that was
+   * written to the log lets it through.
+   */
+  private async holdForApproval(ctx: EventContext, toolId: string, signal: AbortSignal): Promise<ToolOutcome | null> {
+    let verdict: ApprovalVerdict;
+    try {
+      await this.emit(makeEvent('tool.approval_needed', ctx, { toolId }));
+      verdict = await this.approvals.wait({ threadId: ctx.threadId, toolId }, signal);
+    } catch (error) {
+      return { text: `the approval request could not be recorded: ${messageOf(error)}`, isError: true };
+    }
+
+    if (verdict === 'approved') {
+      try {
+        await this.emit(makeEvent('tool.approved', ctx, { toolId }));
+        return null;
+      } catch (error) {
+        return { text: `the approval could not be recorded: ${messageOf(error)}`, isError: true };
+      }
+    }
+
+    const reason = verdict === 'denied' ? 'user' : verdict;
+    try {
+      await this.emit(makeEvent('tool.denied', ctx, { toolId, reason }));
+    } catch (error) {
+      console.error('gateway: could not record a denial', error);
+    }
+    return DENIED[reason];
+  }
+
   /** Finds the tool behind an exposed name, only if this turn's bot is allowed to use it. */
   private resolve(grant: TurnGrant, name: string): ResolvedTool | null {
     const bot = this.bots.get(grant.botId);
@@ -240,7 +295,11 @@ export class Gateway {
       const tool = name as InternalTool;
       if (!bot.internalTools.includes(tool)) return null;
       // No time limit here: an internal tool such as delegate sets its own.
-      return { display: tool, run: (args, signal) => limited(signal, null, (inner) => this.internal[tool].run(grant, args, inner)) };
+      return {
+        display: tool,
+        sensitive: isSensitive(bot, name),
+        run: (args, signal) => limited(signal, null, (inner) => this.internal[tool].run(grant, args, inner)),
+      };
     }
 
     const cut = name.indexOf(SEPARATOR);
@@ -250,6 +309,7 @@ export class Gateway {
     if (tool === '' || !bot.mcpServers.includes(server) || !this.catalog.has(server)) return null;
     return {
       display: `${server} · ${tool}`,
+      sensitive: isSensitive(bot, name),
       run: (args, signal) =>
         limited(
           signal,

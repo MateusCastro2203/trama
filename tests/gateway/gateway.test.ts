@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { CanonicalEvent } from '../../src/core/events.ts';
 import { Gateway, type ConnectorPool, type InternalToolHandler, type ToolOutcome, type ToolSpec } from '../../src/gateway/gateway.ts';
+import { Approvals } from '../../src/gateway/approvals.ts';
 import type { TurnGrant } from '../../src/gateway/tokens.ts';
 import type { BotConfig, InternalTool } from '../../src/registry/registry.ts';
 
@@ -16,6 +17,7 @@ let callImpl: (server: string, tool: string, args: unknown, signal: AbortSignal)
 let internalRuns: unknown[];
 let listCalls: string[];
 let recycled: string[];
+let approvals: Approvals;
 
 function build(options: { connectorTimeoutMs?: number; warmTimeoutMs?: number; emit?: (e: CanonicalEvent) => Promise<void> } = {}) {
   const connectors: ConnectorPool = {
@@ -46,6 +48,7 @@ function build(options: { connectorTimeoutMs?: number; warmTimeoutMs?: number; e
     internal: { delegate: handler('delegate'), read_thread: handler('read_thread') },
     catalog: ['notes', 'files', 'broken'],
     emit: options.emit ?? (async (e) => void events.push(e)),
+    approvals,
     connectorTimeoutMs: options.connectorTimeoutMs,
     warmTimeoutMs: options.warmTimeoutMs,
   });
@@ -68,6 +71,7 @@ beforeEach(() => {
   internalRuns = [];
   listCalls = [];
   recycled = [];
+  approvals = new Approvals();
   serverTools = { notes: [spec('list_notes'), spec('read_note')], files: [spec('read')], broken: new Error('spawn ENOENT') };
   callImpl = async (_server, tool) => ({ text: `${tool} result`, isError: false });
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -307,5 +311,172 @@ describe('Gateway.warm', () => {
   test('an unknown bot is nothing to warm', async () => {
     await build().warm(grant('ghost'));
     expect(listCalls).toEqual([]);
+  });
+});
+
+describe('a sensitive tool waits for a person', () => {
+  const types = () => events.map((e) => e.type);
+  const waiting = async () => {
+    await vi.waitFor(() => expect(approvals.pending('dm-a')).toHaveLength(1));
+    return approvals.pending('dm-a')[0]!;
+  };
+  const sensitive = (sensitiveTools: string[], change: Partial<BotConfig> = {}) => {
+    bots = [bot({ sensitiveTools, ...change })];
+  };
+
+  test('approved: recorded as needed, then approved, and only then the connector is called', async () => {
+    sensitive(['notes__read_note']);
+    const pending = build().callTool(grant(), 'notes__read_note', { name: 'a.md' }, never);
+    const toolId = await waiting();
+    expect(types()).toEqual(['tool.requested', 'tool.approval_needed']);
+    expect(events.map((e) => 'toolId' in e.data && e.data.toolId)).toEqual([toolId, toolId]);
+    expect(calls).toEqual([]);
+
+    approvals.decide('dm-a', toolId, 'approve');
+    expect(await pending).toEqual({ text: 'read_note result', isError: false });
+    expect(types()).toEqual(['tool.requested', 'tool.approval_needed', 'tool.approved', 'tool.result']);
+    expect(calls).toEqual([{ server: 'notes', tool: 'read_note', args: { name: 'a.md' } }]);
+    expect(events.at(-1)).toMatchObject({ data: { toolId, ok: true } });
+  });
+
+  test('denied: the connector is never called and the model is told why', async () => {
+    sensitive(['notes__read_note']);
+    const pending = build().callTool(grant(), 'notes__read_note', {}, never);
+    approvals.decide('dm-a', await waiting(), 'deny');
+    expect(await pending).toEqual({ text: 'the user denied this call', isError: true });
+    expect(calls).toEqual([]);
+    expect(types()).toEqual(['tool.requested', 'tool.approval_needed', 'tool.denied', 'tool.result']);
+    expect(events[2]).toMatchObject({ data: { reason: 'user' } });
+    expect(events[3]).toMatchObject({ data: { ok: false, preview: 'the user denied this call' } });
+  });
+
+  test('nobody answers: denied by timeout', async () => {
+    sensitive(['notes__read_note']);
+    approvals = new Approvals({ timeoutMs: 20 });
+    const outcome = await build().callTool(grant(), 'notes__read_note', {}, never);
+    expect(outcome).toEqual({ text: 'no one answered the approval request in time', isError: true });
+    expect(calls).toEqual([]);
+    expect(events[2]).toMatchObject({ type: 'tool.denied', data: { reason: 'timeout' } });
+  });
+
+  test.each(['the turn is cancelled', 'the engine hangs up'])('%s while it waits: nothing runs', async (how) => {
+    sensitive(['notes__read_note']);
+    const turn = new AbortController();
+    const client = new AbortController();
+    const pending = build().callTool({ ...grant(), signal: turn.signal }, 'notes__read_note', {}, client.signal);
+    await waiting();
+    (how === 'the turn is cancelled' ? turn : client).abort();
+    expect(await pending).toEqual({ text: 'the call was cancelled', isError: true });
+    expect(calls).toEqual([]);
+    expect(approvals.pending('dm-a')).toEqual([]);
+    expect(events[2]).toMatchObject({ type: 'tool.denied', data: { reason: 'cancelled' } });
+  });
+
+  test('an approval that cannot be recorded does not run the tool', async () => {
+    sensitive(['notes__read_note']);
+    const gateway = build({
+      emit: async (e) => {
+        if (e.type === 'tool.approved') throw new Error('disk full');
+        events.push(e);
+      },
+    });
+    const pending = gateway.callTool(grant(), 'notes__read_note', {}, never);
+    approvals.decide('dm-a', await waiting(), 'approve');
+    const outcome = await pending;
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain('could not be recorded');
+    expect(calls).toEqual([]);
+    expect(types()).toEqual(['tool.requested', 'tool.approval_needed', 'tool.result']);
+  });
+
+  test('a request for approval that cannot be recorded never waits and never runs', async () => {
+    sensitive(['notes__read_note']);
+    const gateway = build({
+      emit: async (e) => {
+        if (e.type === 'tool.approval_needed') throw new Error('disk full');
+        events.push(e);
+      },
+    });
+    const outcome = await gateway.callTool(grant(), 'notes__read_note', {}, never);
+    expect(outcome.isError).toBe(true);
+    expect(calls).toEqual([]);
+    expect(approvals.pending('dm-a')).toEqual([]);
+  });
+
+  test('a tool that is not marked runs at once, with no approval events', async () => {
+    sensitive(['notes__read_note']);
+    await build().callTool(grant(), 'notes__list_notes', {}, never);
+    expect(types()).toEqual(['tool.requested', 'tool.result']);
+  });
+
+  test('marking the connector covers every tool of it', async () => {
+    sensitive(['notes']);
+    const pending = build().callTool(grant(), 'notes__list_notes', {}, never);
+    approvals.decide('dm-a', await waiting(), 'approve');
+    expect((await pending).isError).toBe(false);
+  });
+
+  test('a sensitive internal tool does nothing before it is approved', async () => {
+    sensitive(['delegate'], { internalTools: ['delegate'] });
+    const pending = build().callTool(grant(), 'delegate', { botId: 'b', task: 'x' }, never);
+    const toolId = await waiting();
+    expect(internalRuns).toEqual([]);
+    approvals.decide('dm-a', toolId, 'approve');
+    expect(await pending).toEqual({ text: 'delegate done', isError: false });
+    expect(internalRuns).toHaveLength(1);
+  });
+
+  test('a call that already asked keeps waiting when the bot is edited meanwhile', async () => {
+    sensitive(['notes__read_note']);
+    const pending = build().callTool(grant(), 'notes__read_note', {}, never);
+    const toolId = await waiting();
+    sensitive([]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(calls).toEqual([]);
+    approvals.decide('dm-a', toolId, 'deny');
+    expect((await pending).isError).toBe(true);
+  });
+
+  test('two sensitive calls of one turn are decided independently', async () => {
+    sensitive(['notes']);
+    const gateway = build();
+    const g = grant();
+    const first = gateway.callTool(g, 'notes__read_note', { name: '1' }, never);
+    const second = gateway.callTool(g, 'notes__read_note', { name: '2' }, never);
+    await vi.waitFor(() => expect(approvals.pending('dm-a')).toHaveLength(2));
+    const idOf = (name: string) =>
+      events.find((e) => e.type === 'tool.requested' && e.data.input.includes(`"${name}"`))!.data as { toolId: string };
+    approvals.decide('dm-a', idOf('2').toolId, 'approve');
+    expect((await second).isError).toBe(false);
+    expect(approvals.pending('dm-a')).toEqual([idOf('1').toolId]);
+    approvals.decide('dm-a', idOf('1').toolId, 'deny');
+    expect((await first).isError).toBe(true);
+    expect(calls).toEqual([{ server: 'notes', tool: 'read_note', args: { name: '2' } }]);
+  });
+});
+
+describe('a cancelled turn stops its tool calls', () => {
+  test('a call in flight is aborted by the turn, not only by the engine hanging up', async () => {
+    let aborted = false;
+    callImpl = (_s, _t, _a, signal) =>
+      new Promise(() => {
+        signal.addEventListener('abort', () => (aborted = true));
+      });
+    const turn = new AbortController();
+    const pending = build().callTool({ ...grant(), signal: turn.signal }, 'notes__read_note', {}, never);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    turn.abort();
+    expect(await pending).toEqual({ text: 'the call was cancelled', isError: true });
+    expect(aborted).toBe(true);
+    expect(recycled).toEqual([]);
+  });
+
+  test('a call that arrives after the turn was cancelled does not run and records nothing', async () => {
+    const turn = new AbortController();
+    turn.abort();
+    const outcome = await build().callTool({ ...grant(), signal: turn.signal }, 'notes__read_note', {}, never);
+    expect(outcome).toEqual({ text: 'the call was cancelled', isError: true });
+    expect(calls).toEqual([]);
+    expect(events).toEqual([]);
   });
 });

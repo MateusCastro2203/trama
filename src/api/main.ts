@@ -12,6 +12,7 @@ import { ClaudeDriver } from '../drivers/claude.ts';
 import type { Driver } from '../drivers/driver.ts';
 import { FakeDriver, loadFakeScript } from '../drivers/fake.ts';
 import { Connectors } from '../gateway/connectors.ts';
+import { Approvals } from '../gateway/approvals.ts';
 import { Gateway } from '../gateway/gateway.ts';
 import { internalTools } from '../gateway/internal-tools.ts';
 import { TurnTokens } from '../gateway/tokens.ts';
@@ -89,7 +90,9 @@ const harness = new Harness({
   gatewayUrl: () => gatewayUrl,
   prepareTools: (grant) => gateway.warm(grant),
 });
+const approvals = new Approvals();
 const gateway: Gateway = new Gateway({
+  approvals,
   bots: registry,
   connectors,
   internal: internalTools({ harness, bots: registry }),
