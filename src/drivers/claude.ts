@@ -294,7 +294,9 @@ export class ClaudeDriver implements Driver {
       signal('SIGTERM');
       if (await waitGone(this.killGraceMs)) return;
       signal('SIGKILL');
-      await waitGone(1_000);
+      // Nothing survives SIGKILL; this only waits for the system to clear the process away,
+      // which takes longer on a busy machine.
+      await waitGone(3_000);
     })();
     this.ending.add(ended);
     void ended.finally(() => this.ending.delete(ended));
