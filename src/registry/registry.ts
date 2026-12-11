@@ -19,12 +19,33 @@ export type BotConfig = {
   mcpServers: string[];
   /** Tools of the core itself this bot may use, such as handing a task to another bot. */
   internalTools: InternalTool[];
+  /**
+   * Tools that wait for a person's approval before they run. An entry is a
+   * whole connector (`notes`), one tool of it (`notes__read_note`) or an
+   * internal tool (`delegate`).
+   */
+  sensitiveTools: string[];
 };
 
 export const INTERNAL_TOOLS = ['delegate', 'read_thread'] as const;
 export type InternalTool = (typeof INTERNAL_TOOLS)[number];
 
-export type BotInput = Omit<BotConfig, 'id' | 'internalTools'> & { internalTools?: InternalTool[] };
+export type BotInput = Omit<BotConfig, 'id' | 'internalTools' | 'sensitiveTools'> & {
+  internalTools?: InternalTool[];
+  sensitiveTools?: string[];
+};
+
+export const MAX_SENSITIVE_TOOLS = 50;
+/** What joins a connector's name to a tool's name in the name an engine sees. */
+export const TOOL_SEPARATOR = '__';
+const TOOL_NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** `exposedName` is the name an engine calls: `notes__read_note`, `delegate`. */
+export function isSensitive(bot: BotConfig, exposedName: string): boolean {
+  if (bot.sensitiveTools.includes(exposedName)) return true;
+  const cut = exposedName.indexOf(TOOL_SEPARATOR);
+  return cut > 0 && bot.sensitiveTools.includes(exposedName.slice(0, cut));
+}
 
 /** Anything the harness can ask for bots. */
 export type BotSource = {
@@ -40,7 +61,7 @@ export class UnknownBotError extends Error {
 }
 
 export class InvalidBotError extends Error {
-  readonly field: 'name' | 'instructions' | 'model' | 'mcpServers' | 'internalTools';
+  readonly field: 'name' | 'instructions' | 'model' | 'mcpServers' | 'internalTools' | 'sensitiveTools';
 
   constructor(field: InvalidBotError['field'], message: string) {
     super(message);
@@ -75,6 +96,7 @@ const fileSchema = z.strictObject({
         model: z.string().min(1).max(200),
         mcpServers: z.array(z.string().min(1).max(40)).max(50),
         internalTools: z.array(z.enum(INTERNAL_TOOLS)).max(INTERNAL_TOOLS.length).default([]),
+        sensitiveTools: z.array(z.string().min(1).max(120)).max(MAX_SENSITIVE_TOOLS).default([]),
       }),
     )
     .max(MAX_BOTS)
@@ -86,6 +108,7 @@ const copy = (bot: BotConfig): BotConfig => ({
   ...bot,
   mcpServers: [...bot.mcpServers],
   internalTools: [...bot.internalTools],
+  sensitiveTools: [...bot.sensitiveTools],
 });
 
 /** "Café com Leite!" → "cafe-com-leite". */
@@ -237,7 +260,33 @@ export class BotRegistry implements BotSource {
       throw new InvalidBotError('internalTools', 'unknown or repeated internal tool');
     }
 
-    return { name, instructions: input.instructions, model: input.model, mcpServers: [...servers], internalTools: [...internal] };
+    // A sensitive entry must point at something this bot has: a mark on nothing protects nothing.
+    const sensitive = input.sensitiveTools ?? [];
+    const pointsAtSomething = (entry: unknown): boolean => {
+      if (typeof entry !== 'string') return false;
+      if ((INTERNAL_TOOLS as readonly string[]).includes(entry)) return (internal as string[]).includes(entry);
+      const cut = entry.indexOf(TOOL_SEPARATOR);
+      const server = cut < 0 ? entry : entry.slice(0, cut);
+      if (!servers.includes(server)) return false;
+      return cut < 0 || TOOL_NAME_RE.test(entry.slice(cut + TOOL_SEPARATOR.length));
+    };
+    if (
+      !Array.isArray(sensitive) ||
+      sensitive.length > MAX_SENSITIVE_TOOLS ||
+      new Set(sensitive).size !== sensitive.length ||
+      !sensitive.every(pointsAtSomething)
+    ) {
+      throw new InvalidBotError('sensitiveTools', 'a sensitive tool must belong to a connector or internal tool of this bot');
+    }
+
+    return {
+      name,
+      instructions: input.instructions,
+      model: input.model,
+      mcpServers: [...servers],
+      internalTools: [...internal],
+      sensitiveTools: [...sensitive],
+    };
   }
 
   private freeId(name: string): string {

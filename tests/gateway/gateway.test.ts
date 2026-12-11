@@ -57,7 +57,7 @@ const bot = (change: Partial<BotConfig> = {}): BotConfig => ({
   instructions: '',
   model: 'eng/m',
   mcpServers: ['notes'],
-  internalTools: [],
+  internalTools: [], sensitiveTools: [],
   ...change,
 });
 
@@ -82,7 +82,7 @@ describe('Gateway.listTools', () => {
   });
 
   test('a bot with two connectors gets the tools of both, plus its internal tools', async () => {
-    bots = [bot({ mcpServers: ['notes', 'files'], internalTools: ['delegate'] })];
+    bots = [bot({ mcpServers: ['notes', 'files'], internalTools: ['delegate'], sensitiveTools: [] })];
     const tools = await build().listTools(grant());
     expect(tools.map((t) => t.name)).toEqual(['notes__list_notes', 'notes__read_note', 'files__read', 'delegate']);
     expect(tools.at(-1)!.description).toBe('delegate for a');
@@ -166,7 +166,7 @@ describe('Gateway.callTool', () => {
   });
 
   test('runs an internal tool the bot has', async () => {
-    bots = [bot({ internalTools: ['delegate'] })];
+    bots = [bot({ internalTools: ['delegate'], sensitiveTools: [] })];
     const outcome = await build().callTool(grant(), 'delegate', { bot: 'b', task: 'x' }, never);
     expect(outcome).toEqual({ text: 'delegate done', isError: false });
     expect(internalRuns).toEqual([{ name: 'delegate', botId: 'a', args: { bot: 'b', task: 'x' } }]);

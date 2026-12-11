@@ -6,17 +6,18 @@ import {
   BotLimitError,
   BotRegistry,
   InvalidBotError,
+  isSensitive,
   UnknownBotError,
   type BotConfig,
   type BotInput,
 } from '../../src/registry/registry.ts';
 
 const defaults: BotConfig[] = [
-  { id: 'biscoito', name: 'Biscoito', instructions: 'be nice', model: 'claude/haiku', mcpServers: [], internalTools: [] },
-  { id: 'farelo', name: 'Farelo', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [] },
+  { id: 'biscoito', name: 'Biscoito', instructions: 'be nice', model: 'claude/haiku', mcpServers: [], internalTools: [], sensitiveTools: [] },
+  { id: 'farelo', name: 'Farelo', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [] },
 ];
 const engines = () => ({ fake: ['fast', 'careful'], claude: ['haiku', 'sonnet'] });
-const valid: BotInput = { name: 'Helper', instructions: 'help', model: 'fake/fast', mcpServers: ['notes'], internalTools: [] };
+const valid: BotInput = { name: 'Helper', instructions: 'help', model: 'fake/fast', mcpServers: ['notes'], internalTools: [], sensitiveTools: [] };
 
 let dir: string;
 const file = () => join(dir, 'bots.json');
@@ -39,7 +40,7 @@ describe('BotRegistry.open', () => {
   });
 
   test('an existing file wins over the defaults', async () => {
-    const mine = [{ id: 'x', name: 'Mine', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [] }];
+    const mine = [{ id: 'x', name: 'Mine', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [] }];
     await writeFile(file(), JSON.stringify({ version: 1, bots: mine }));
     expect((await open()).list()).toEqual(mine);
   });
@@ -48,7 +49,7 @@ describe('BotRegistry.open', () => {
     ['cut-off JSON', '{"version":1,"bots":[{"id":"x","na'],
     ['the wrong shape', JSON.stringify({ version: 1, bots: [{ id: 'x' }] })],
     ['an unknown version', JSON.stringify({ version: 99, bots: [] })],
-    ['a bot id that could escape a path', JSON.stringify({ version: 1, bots: [{ id: '../x', name: 'n', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [] }] })],
+    ['a bot id that could escape a path', JSON.stringify({ version: 1, bots: [{ id: '../x', name: 'n', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [] }] })],
     ['two bots with the same id', JSON.stringify({ version: 1, bots: [defaults[0], defaults[0]] })],
   ])('a file with %s is set aside as .broken and the defaults are used', async (_name, content) => {
     await writeFile(file(), content);
@@ -62,7 +63,7 @@ describe('BotRegistry.open', () => {
   });
 
   test('a bot whose engine or MCP server no longer exists is still listed', async () => {
-    const stale = [{ id: 'old', name: 'Old', instructions: '', model: 'gone/model', mcpServers: ['vanished'], internalTools: [] }];
+    const stale = [{ id: 'old', name: 'Old', instructions: '', model: 'gone/model', mcpServers: ['vanished'], internalTools: [], sensitiveTools: [] }];
     await writeFile(file(), JSON.stringify({ version: 1, bots: stale }));
     expect((await open()).list()).toEqual(stale);
   });
@@ -110,8 +111,8 @@ describe('BotRegistry create, update, remove', () => {
     ['model', { model: 'nope/fast' }],
     ['model', { model: 'fake/huge' }],
     ['model', { model: '/fast' }],
-    ['mcpServers', { mcpServers: ['missing'], internalTools: [] }],
-    ['mcpServers', { mcpServers: ['notes', 'notes'], internalTools: [] }],
+    ['mcpServers', { mcpServers: ['missing'], internalTools: [], sensitiveTools: [] }],
+    ['mcpServers', { mcpServers: ['notes', 'notes'], internalTools: [], sensitiveTools: [] }],
   ])('create refuses a bad %s (%j)', async (field, change) => {
     const registry = await open();
     const error = await registry.create({ ...valid, ...change }).catch((e) => e);
@@ -122,9 +123,9 @@ describe('BotRegistry create, update, remove', () => {
 
   test('update changes everything but the id and persists', async () => {
     const registry = await open();
-    const updated = await registry.update('biscoito', { name: 'Bolacha', instructions: 'new', model: 'fake/careful', mcpServers: ['other'], internalTools: [] });
+    const updated = await registry.update('biscoito', { name: 'Bolacha', instructions: 'new', model: 'fake/careful', mcpServers: ['other'], internalTools: [], sensitiveTools: [] });
 
-    expect(updated).toEqual({ id: 'biscoito', name: 'Bolacha', instructions: 'new', model: 'fake/careful', mcpServers: ['other'], internalTools: [] });
+    expect(updated).toEqual({ id: 'biscoito', name: 'Bolacha', instructions: 'new', model: 'fake/careful', mcpServers: ['other'], internalTools: [], sensitiveTools: [] });
     expect(registry.list()[0]).toEqual(updated);
     expect((await open()).get('biscoito')).toEqual(updated);
   });
@@ -193,7 +194,7 @@ describe('BotRegistry create, update, remove', () => {
   test('a bot may be given internal tools; they default to none', async () => {
     const registry = await open();
     expect((await registry.create(valid)).internalTools).toEqual([]);
-    const maestro = await registry.create({ ...valid, name: 'Maestro', internalTools: ['delegate', 'read_thread'] });
+    const maestro = await registry.create({ ...valid, name: 'Maestro', internalTools: ['delegate', 'read_thread'], sensitiveTools: [] });
     expect(maestro.internalTools).toEqual(['delegate', 'read_thread']);
     expect((await open()).get('maestro')!.internalTools).toEqual(['delegate', 'read_thread']);
     expect((await registry.update('maestro', { ...valid, name: 'Maestro' })).internalTools).toEqual([]);
@@ -206,7 +207,7 @@ describe('BotRegistry create, update, remove', () => {
   });
 
   test('a file written before internal tools existed opens with none', async () => {
-    await writeFile(file(), JSON.stringify({ version: 1, bots: [{ id: 'x', name: 'X', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [] }] }));
+    await writeFile(file(), JSON.stringify({ version: 1, bots: [{ id: 'x', name: 'X', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [] }] }));
     expect((await open()).get('x')!.internalTools).toEqual([]);
   });
 
@@ -244,5 +245,78 @@ describe('BotRegistry create, update, remove', () => {
     await rm(dir, { recursive: true, force: true });
     await expect(registry.create(valid)).rejects.toThrow();
     expect(registry.list()).toEqual(defaults);
+  });
+});
+
+describe('sensitive tools', () => {
+  const withTools: BotInput = { ...valid, internalTools: ['delegate'] };
+  const fieldOf = async (sensitiveTools: unknown) => {
+    const registry = await open();
+    const error = await registry.create({ ...withTools, sensitiveTools: sensitiveTools as string[] }).catch((e: unknown) => e);
+    return error instanceof InvalidBotError ? error.field : error;
+  };
+
+  test('default to none; a connector, one tool of it and an internal tool can be marked', async () => {
+    const registry = await open();
+    expect((await registry.create(valid)).sensitiveTools).toEqual([]);
+    const careful = await registry.create({ ...withTools, name: 'Careful', sensitiveTools: ['notes', 'notes__read_note', 'delegate'] });
+    expect(careful.sensitiveTools).toEqual(['notes', 'notes__read_note', 'delegate']);
+    expect((await open()).get('careful')!.sensitiveTools).toEqual(['notes', 'notes__read_note', 'delegate']);
+  });
+
+  test.each([
+    ['not a list', 'notes'],
+    ['a repeated entry', ['notes', 'notes']],
+    ['a connector the bot does not have', ['other']],
+    ['a tool of a connector the bot does not have', ['other__x']],
+    ['an internal tool the bot does not have', ['read_thread']],
+    ['a tool name an engine would not accept', ['notes__read note']],
+    ['an empty tool name', ['notes__']],
+    ['something that is not text', [1]],
+    ['more than 50 entries', Array.from({ length: 51 }, (_, i) => `notes__t${i}`)],
+  ])('%s is refused naming the field', async (_name, sensitiveTools) => {
+    expect(await fieldOf(sensitiveTools)).toBe('sensitiveTools');
+  });
+
+  test('a file without the field, or naming a connector that is gone, still opens', async () => {
+    await writeFile(
+      file(),
+      JSON.stringify({
+        version: 1,
+        bots: [
+          { id: 'x', name: 'X', instructions: '', model: 'fake/fast', mcpServers: [] },
+          { id: 'y', name: 'Y', instructions: '', model: 'fake/fast', mcpServers: [], sensitiveTools: ['vanished__tool'] },
+        ],
+      }),
+    );
+    const registry = await open();
+    expect(registry.get('x')!.sensitiveTools).toEqual([]);
+    expect(registry.get('y')!.sensitiveTools).toEqual(['vanished__tool']);
+  });
+
+  test('the list handed out is a copy', async () => {
+    const registry = await open();
+    await registry.create({ ...withTools, sensitiveTools: ['notes'] });
+    registry.get('helper')!.sensitiveTools.push('delegate');
+    expect(registry.get('helper')!.sensitiveTools).toEqual(['notes']);
+  });
+});
+
+describe('isSensitive', () => {
+  const bot = (sensitiveTools: string[]): BotConfig => ({
+    id: 'a', name: 'A', instructions: '', model: 'fake/fast', mcpServers: ['notes', 'notes2'], internalTools: ['delegate'], sensitiveTools,
+  });
+
+  test('one tool, a whole connector, an internal tool', () => {
+    expect(isSensitive(bot(['notes__read_note']), 'notes__read_note')).toBe(true);
+    expect(isSensitive(bot(['notes__read_note']), 'notes__list_notes')).toBe(false);
+    expect(isSensitive(bot(['notes']), 'notes__list_notes')).toBe(true);
+    expect(isSensitive(bot(['delegate']), 'delegate')).toBe(true);
+    expect(isSensitive(bot([]), 'delegate')).toBe(false);
+  });
+
+  test('a connector whose name only starts the same is another connector', () => {
+    expect(isSensitive(bot(['notes']), 'notes2__x')).toBe(false);
+    expect(isSensitive(bot(['notes2__x']), 'notes__x')).toBe(false);
   });
 });

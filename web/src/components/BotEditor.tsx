@@ -40,6 +40,7 @@ export function BotEditor(props: {
   const [model, setModel] = useState(bot ? splitModel(bot.model)[1] : '');
   const [servers, setServers] = useState<string[]>(bot?.mcpServers ?? []);
   const [internal, setInternal] = useState<string[]>(bot?.internalTools ?? []);
+  const [sensitive, setSensitive] = useState<string[]>(bot?.sensitiveTools ?? []);
 
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -128,7 +129,7 @@ export function BotEditor(props: {
     setBusy(true);
     setFieldError(null);
     setNotice(null);
-    const input = { name, instructions, model: `${engine}/${model}`, mcpServers: servers, internalTools: internal as InternalTool[] };
+    const input = { name, instructions, model: `${engine}/${model}`, mcpServers: servers, internalTools: internal as InternalTool[], sensitiveTools: sensitive };
     try {
       props.onSaved(bot ? await api.updateBot(bot.id, input) : await api.createBot(input));
     } catch (error) {

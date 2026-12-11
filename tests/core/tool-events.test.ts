@@ -39,13 +39,13 @@ describe('folding tool events', () => {
   });
 
   test('a requested tool shows as running', () => {
-    expect(tools([started, requested('u1')])).toEqual([{ id: 'u1', name: 'notes · read_note', status: 'running' }]);
+    expect(tools([started, requested('u1')])).toEqual([{ id: 'u1', name: 'notes · read_note', status: 'running', input: '{"name":"segunda.md"}', inputTruncated: false }]);
   });
 
   test('a result marks it ok or error', () => {
     expect(tools([started, requested('u1'), requested('u2'), result('u1', true), result('u2', false)])).toEqual([
-      { id: 'u1', name: 'notes · read_note', status: 'ok' },
-      { id: 'u2', name: 'notes · read_note', status: 'error' },
+      { id: 'u1', name: 'notes · read_note', status: 'ok', input: '{"name":"segunda.md"}', inputTruncated: false },
+      { id: 'u2', name: 'notes · read_note', status: 'error', input: '{"name":"segunda.md"}', inputTruncated: false },
     ]);
   });
 
@@ -64,8 +64,8 @@ describe('folding tool events', () => {
     ['a cancelled turn', makeEvent('turn.failed', ctx, { code: 'cancelled', message: 'x' })],
   ])('%s turns a still-running tool into an error and keeps finished ones', (_name, end) => {
     expect(tools([started, requested('u1'), requested('u2'), result('u1', true), end])).toEqual([
-      { id: 'u1', name: 'notes · read_note', status: 'ok' },
-      { id: 'u2', name: 'notes · read_note', status: 'error' },
+      { id: 'u1', name: 'notes · read_note', status: 'ok', input: '{"name":"segunda.md"}', inputTruncated: false },
+      { id: 'u2', name: 'notes · read_note', status: 'error', input: '{"name":"segunda.md"}', inputTruncated: false },
     ]);
   });
 

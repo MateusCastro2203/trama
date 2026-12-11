@@ -12,7 +12,7 @@ const engines = [
   { id: 'other', installed: false, loggedIn: false, models: [] },
 ];
 const servers = [{ name: 'notes', description: { pt: 'Notas de exemplo', en: 'Sample notes' } }];
-const existing: BotConfig = { id: 'helper', name: 'Helper', instructions: 'help', model: 'fake/careful', mcpServers: ['notes'], internalTools: [] };
+const existing: BotConfig = { id: 'helper', name: 'Helper', instructions: 'help', model: 'fake/careful', mcpServers: ['notes'], internalTools: [], sensitiveTools: [] };
 
 function fakeApi(overrides: Partial<Api> = {}) {
   const api = {
@@ -56,7 +56,7 @@ describe('BotEditor', () => {
     click(en.editor.save);
 
     await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
-    const created = { name: 'Scribe', instructions: 'Write things down.', model: 'fake/careful', mcpServers: ['notes'], internalTools: [] };
+    const created = { name: 'Scribe', instructions: 'Write things down.', model: 'fake/careful', mcpServers: ['notes'], internalTools: [], sensitiveTools: [] };
     expect(api.createBot).toHaveBeenCalledWith(created);
     expect(handlers.onSaved).toHaveBeenCalledWith({ id: 'new-bot', ...created });
   });
@@ -79,7 +79,7 @@ describe('BotEditor', () => {
       instructions: 'help',
       model: 'fake/careful',
       mcpServers: ['notes'],
-      internalTools: [],
+      internalTools: [], sensitiveTools: [],
     });
     expect(api.createBot).not.toHaveBeenCalled();
   });
@@ -124,7 +124,7 @@ describe('BotEditor', () => {
   });
 
   test('a server or engine that no longer exists is shown as unavailable and blocks saving until replaced', async () => {
-    const stale: BotConfig = { ...existing, model: 'gone/big', mcpServers: ['vanished'], internalTools: [] };
+    const stale: BotConfig = { ...existing, model: 'gone/big', mcpServers: ['vanished'], internalTools: [], sensitiveTools: [] };
     await open(fakeApi(), stale);
 
     expect(field(en.editor.engine).value).toBe('gone');
@@ -143,7 +143,7 @@ describe('BotEditor', () => {
 
   test('a bot on an engine that is merely logged out can still be renamed', async () => {
     const api = fakeApi();
-    const handlers = await open(api, { ...existing, model: 'claude/haiku', mcpServers: [], internalTools: [] });
+    const handlers = await open(api, { ...existing, model: 'claude/haiku', mcpServers: [], internalTools: [], sensitiveTools: [] });
     expect(field(en.editor.engine).value).toBe('claude');
     type(en.editor.name, 'Still mine');
     click(en.editor.save);
@@ -205,18 +205,18 @@ describe('BotEditor', () => {
       fireEvent.click(box(/delegate/));
       click(en.editor.save);
       await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
-      expect(api.createBot).toHaveBeenCalledWith(expect.objectContaining({ name: 'Boss', internalTools: ['delegate'] }));
+      expect(api.createBot).toHaveBeenCalledWith(expect.objectContaining({ name: 'Boss', internalTools: ['delegate'], sensitiveTools: [] }));
     });
 
     test('an existing bot opens with its internal tools checked and can lose one', async () => {
       const api = fakeApi();
-      const handlers = await open(api, { ...existing, internalTools: ['delegate', 'read_thread'] });
+      const handlers = await open(api, { ...existing, internalTools: ['delegate', 'read_thread'], sensitiveTools: [] });
       expect(box(/delegate/).checked).toBe(true);
       expect(box(/read_thread/).checked).toBe(true);
       fireEvent.click(box(/read_thread/));
       click(en.editor.save);
       await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
-      expect(api.updateBot).toHaveBeenCalledWith('helper', expect.objectContaining({ internalTools: ['delegate'] }));
+      expect(api.updateBot).toHaveBeenCalledWith('helper', expect.objectContaining({ internalTools: ['delegate'], sensitiveTools: [] }));
     });
 
     test('a refused internal tool is explained next to the boxes', async () => {

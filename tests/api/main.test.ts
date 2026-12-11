@@ -226,7 +226,7 @@ describe('core process', () => {
     const created = await fetch(`http://127.0.0.1:${await first.port}/bots`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ name: 'Padeiro', instructions: 'Talk about bread.', model: 'fake/fast', mcpServers: ['notes'], internalTools: [] }),
+      body: JSON.stringify({ name: 'Padeiro', instructions: 'Talk about bread.', model: 'fake/fast', mcpServers: ['notes'], internalTools: [], sensitiveTools: [] }),
     });
     expect(created.status).toBe(201);
     first.proc.kill('SIGTERM');

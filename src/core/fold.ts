@@ -7,7 +7,19 @@
 
 import type { CanonicalEvent } from './events.ts';
 
-export type ToolCall = { id: string; name: string; status: 'running' | 'ok' | 'error' };
+/** Same number as TOOL_INPUT_MAX_CHARS in events.ts, repeated because this file imports no code. */
+const INPUT_LIMIT = 2_000;
+
+export type ToolCall = {
+  id: string;
+  name: string;
+  /** `waiting`: held until a person approves or denies it. */
+  status: 'running' | 'waiting' | 'ok' | 'error' | 'denied';
+  /** The arguments as JSON text: what a person is asked to approve. */
+  input: string;
+  /** The input filled the limit, so what is shown may not be all of it. */
+  inputTruncated: boolean;
+};
 
 export type Message = {
   /** Id of the `user.message` event, or the turnId for a bot message. */
@@ -54,9 +66,29 @@ function updateStreaming(
 
 /** A turn that ended cannot have a tool still running: whatever had no result did not finish. */
 function closeTools(tools: ToolCall[]): ToolCall[] {
-  return tools.some((t) => t.status === 'running')
-    ? tools.map((t) => (t.status === 'running' ? { ...t, status: 'error' } : t))
+  return tools.some((t) => t.status === 'running' || t.status === 'waiting')
+    ? tools.map((t) =>
+        t.status === 'running' ? { ...t, status: 'error' } : t.status === 'waiting' ? { ...t, status: 'denied' } : t,
+      )
     : tools;
+}
+
+/** Moves one tool of a streaming turn from one status to another; null if it is not in `from`. */
+function moveTool(
+  state: ThreadState,
+  turnId: string | null,
+  toolId: string,
+  from: ToolCall['status'],
+  to: ToolCall['status'],
+): Message[] | null {
+  const applies = state.messages.some(
+    (m) => m.id === turnId && m.status === 'streaming' && m.tools.some((t) => t.id === toolId && t.status === from),
+  );
+  if (!applies) return null;
+  return updateStreaming(state, turnId, (m) => ({
+    ...m,
+    tools: m.tools.map((t) => (t.id === toolId ? { ...t, status: to } : t)),
+  }));
 }
 
 /** A root turn that ended cannot have a child still running: whatever is left streaming under it was cut off. */
@@ -138,9 +170,11 @@ export function foldEvent(state: ThreadState, e: CanonicalEvent): ThreadState {
       break;
 
     case 'tool.requested': {
-      const { toolId, name } = e.data;
+      const { toolId, name, input } = e.data;
       messages = updateStreaming(state, e.turnId, (m) =>
-        m.tools.some((t) => t.id === toolId) ? m : { ...m, tools: [...m.tools, { id: toolId, name, status: 'running' }] },
+        m.tools.some((t) => t.id === toolId)
+          ? m
+          : { ...m, tools: [...m.tools, { id: toolId, name, status: 'running', input, inputTruncated: input.length >= INPUT_LIMIT }] },
       );
       break;
     }
@@ -153,10 +187,23 @@ export function foldEvent(state: ThreadState, e: CanonicalEvent): ThreadState {
       if (!known) return state;
       messages = updateStreaming(state, e.turnId, (m) => ({
         ...m,
-        tools: m.tools.map((t) => (t.id === toolId ? { ...t, status: ok ? 'ok' : 'error' } : t)),
+        // A denied call stays denied: the result after it only closes the call.
+        tools: m.tools.map((t) => (t.id === toolId && t.status !== 'denied' ? { ...t, status: ok ? 'ok' : 'error' } : t)),
       }));
       break;
     }
+
+    case 'tool.approval_needed':
+      messages = moveTool(state, e.turnId, e.data.toolId, 'running', 'waiting');
+      break;
+
+    case 'tool.approved':
+      messages = moveTool(state, e.turnId, e.data.toolId, 'waiting', 'running');
+      break;
+
+    case 'tool.denied':
+      messages = moveTool(state, e.turnId, e.data.toolId, 'waiting', 'denied');
+      break;
 
     case 'session.ref':
       // Bookkeeping for the harness; nothing on screen changes.

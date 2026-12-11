@@ -25,6 +25,8 @@ export const TASK_MAX_CHARS = 4_000;
 export const TOOL_INPUT_MAX_CHARS = 2_000;
 export const TOOL_PREVIEW_MAX_CHARS = 500;
 
+const toolRef = z.strictObject({ toolId: z.string().min(1).max(TOOL_ID_MAX_CHARS) });
+
 const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...base, type: z.literal('user.message'), data: textData }),
   z.strictObject({
@@ -83,6 +85,16 @@ const eventSchema = z.discriminatedUnion('type', [
       preview: z.string().max(TOOL_PREVIEW_MAX_CHARS),
     }),
   }),
+  z.strictObject({ ...base, type: z.literal('tool.approval_needed'), data: toolRef }),
+  z.strictObject({ ...base, type: z.literal('tool.approved'), data: toolRef }),
+  z.strictObject({
+    ...base,
+    type: z.literal('tool.denied'),
+    data: z.strictObject({
+      toolId: z.string().min(1).max(TOOL_ID_MAX_CHARS),
+      reason: z.enum(['user', 'timeout', 'cancelled']),
+    }),
+  }),
 ]);
 
 export type EventType =
@@ -95,7 +107,10 @@ export type EventType =
   | 'turn.failed'
   | 'session.ref'
   | 'tool.requested'
-  | 'tool.result';
+  | 'tool.result'
+  | 'tool.approval_needed'
+  | 'tool.approved'
+  | 'tool.denied';
 
 export type EventData = {
   'user.message': { text: string };
@@ -120,6 +135,14 @@ export type EventData = {
   'tool.requested': { toolId: string; name: string; input: string };
   /** `preview` is the beginning of what the tool returned. */
   'tool.result': { toolId: string; ok: boolean; preview: string };
+  /**
+   * A sensitive tool does not run by itself. Between `tool.requested` and
+   * `tool.result` the call waits for a person: needed, then approved or denied.
+   * `timeout`: nobody answered. `cancelled`: the turn ended while it waited.
+   */
+  'tool.approval_needed': { toolId: string };
+  'tool.approved': { toolId: string };
+  'tool.denied': { toolId: string; reason: 'user' | 'timeout' | 'cancelled' };
 };
 
 export type CanonicalEvent<T extends EventType = EventType> = {

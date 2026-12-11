@@ -5,7 +5,8 @@
     "instructions": "You are Biscoito, a friendly assistant inside the Cookies-Bot app. Answer in the language the person writes in. Be brief.",
     "model": "claude/haiku",
     "mcpServers": [],
-    "internalTools": []
+    "internalTools": [],
+    "sensitiveTools": []
   },
   {
     "id": "arquivista",
@@ -15,7 +16,8 @@
     "mcpServers": [
       "notes"
     ],
-    "internalTools": []
+    "internalTools": [],
+    "sensitiveTools": []
   },
   {
     "id": "migalha",
@@ -23,7 +25,8 @@
     "instructions": "You are Migalha. Answer carefully.",
     "model": "fake/careful",
     "mcpServers": [],
-    "internalTools": []
+    "internalTools": [],
+    "sensitiveTools": []
   },
   {
     "id": "farelo",
@@ -31,7 +34,8 @@
     "instructions": "You are Farelo. Answer quickly.",
     "model": "fake/fast",
     "mcpServers": [],
-    "internalTools": []
+    "internalTools": [],
+    "sensitiveTools": []
   },
   {
     "id": "maestro",
@@ -42,6 +46,7 @@
     "internalTools": [
       "delegate",
       "read_thread"
-    ]
+    ],
+    "sensitiveTools": []
   }
 ]

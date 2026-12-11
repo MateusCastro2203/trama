@@ -21,11 +21,16 @@ import { UnknownBotError, type BotConfig, type BotSource } from '../registry/reg
 
 export { UnknownBotError, type BotConfig, type BotSource };
 
-/** A fixed list of bots, for tests and simple setups. `mcpServers` may be left out. */
-export function fixedBots(
-  bots: (Omit<BotConfig, 'mcpServers' | 'internalTools'> & Partial<Pick<BotConfig, 'mcpServers' | 'internalTools'>>)[],
-): BotSource {
-  const full = bots.map((bot) => ({ ...bot, mcpServers: bot.mcpServers ?? [], internalTools: bot.internalTools ?? [] }));
+type ToolFields = 'mcpServers' | 'internalTools' | 'sensitiveTools';
+
+/** A fixed list of bots, for tests and simple setups. The tool lists may be left out. */
+export function fixedBots(bots: (Omit<BotConfig, ToolFields> & Partial<Pick<BotConfig, ToolFields>>)[]): BotSource {
+  const full = bots.map((bot) => ({
+    ...bot,
+    mcpServers: bot.mcpServers ?? [],
+    internalTools: bot.internalTools ?? [],
+    sensitiveTools: bot.sensitiveTools ?? [],
+  }));
   return { list: () => full, get: (id) => full.find((bot) => bot.id === id) ?? null };
 }
 

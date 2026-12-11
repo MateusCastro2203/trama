@@ -6,7 +6,7 @@ import type { BotConfig } from '../../src/harness/harness.ts';
 import { Thread } from '../../web/src/components/Thread.tsx';
 import { en } from '../../web/src/i18n/en.ts';
 
-const bot: BotConfig = { id: 'biscoito', name: 'Biscoito', instructions: '', model: 'claude/haiku', mcpServers: [], internalTools: [] };
+const bot: BotConfig = { id: 'biscoito', name: 'Biscoito', instructions: '', model: 'claude/haiku', mcpServers: [], internalTools: [], sensitiveTools: [] };
 
 function failedThread(error: string): ThreadState {
   return {
@@ -43,9 +43,9 @@ describe('Thread', () => {
           parentTurnId: null,
           task: null,
           tools: [
-            { id: 'u1', name: 'notes · list_notes', status: 'ok' },
-            { id: 'u2', name: 'notes · read_note', status: 'error' },
-            { id: 'u3', name: 'notes · read_note', status: 'running' },
+            { id: 'u1', name: 'notes · list_notes', status: 'ok', input: '{}', inputTruncated: false },
+            { id: 'u2', name: 'notes · read_note', status: 'error', input: '{}', inputTruncated: false },
+            { id: 'u3', name: 'notes · read_note', status: 'running', input: '{}', inputTruncated: false },
           ],
         },
       ],
@@ -70,8 +70,8 @@ describe('Thread', () => {
   });
 
   describe('messages from more than one bot', () => {
-    const maestro: BotConfig = { id: 'maestro', name: 'Maestro', instructions: '', model: 'claude/haiku', mcpServers: [], internalTools: ['delegate'] };
-    const arquivista: BotConfig = { id: 'arquivista', name: 'Arquivista', instructions: '', model: 'claude/haiku', mcpServers: ['notes'], internalTools: [] };
+    const maestro: BotConfig = { id: 'maestro', name: 'Maestro', instructions: '', model: 'claude/haiku', mcpServers: [], internalTools: ['delegate'], sensitiveTools: [] };
+    const arquivista: BotConfig = { id: 'arquivista', name: 'Arquivista', instructions: '', model: 'claude/haiku', mcpServers: ['notes'], internalTools: [], sensitiveTools: [] };
     const base = { status: 'done' as const, error: null, usage: null, tools: [], parentTurnId: null, task: null };
     const thread: ThreadState = {
       threadId: 'dm-maestro',

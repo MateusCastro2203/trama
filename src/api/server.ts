@@ -47,6 +47,7 @@ const botBody = z.strictObject({
   model: z.string(),
   mcpServers: z.array(z.string()),
   internalTools: z.array(z.string()).optional(),
+  sensitiveTools: z.array(z.string()).optional(),
 });
 
 export type AppDeps = {

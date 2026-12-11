@@ -31,6 +31,8 @@ export const pt = {
   delegated: 'Tarefa delegada:',
   tool: {
     running: 'em andamento',
+    waiting: 'aguardando aprovação',
+    denied: 'negada',
     ok: 'ok',
     error: 'falhou',
   },

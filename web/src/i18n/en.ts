@@ -29,6 +29,8 @@ export const en: Dict = {
   delegated: 'Delegated task:',
   tool: {
     running: 'running',
+    waiting: 'waiting for approval',
+    denied: 'denied',
     ok: 'ok',
     error: 'failed',
   },
