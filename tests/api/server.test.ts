@@ -8,6 +8,7 @@ import type { CanonicalEvent } from '../../src/core/events.ts';
 import { ThreadStore } from '../../src/core/store.ts';
 import { FakeDriver } from '../../src/drivers/fake.ts';
 import type { Driver } from '../../src/drivers/driver.ts';
+import { Approvals } from '../../src/gateway/approvals.ts';
 import { TurnTokens } from '../../src/gateway/tokens.ts';
 import { Harness, type BotConfig } from '../../src/harness/harness.ts';
 import { BotRegistry } from '../../src/registry/registry.ts';
@@ -34,6 +35,8 @@ let harness: Harness;
 let registry: BotRegistry;
 let probes: number;
 let tokens: TurnTokens;
+let approvals: Approvals;
+let connectorTools: (name: string) => Promise<{ name: string; description: string; inputSchema: Record<string, unknown> }[]>;
 let app: ReturnType<typeof createApp>;
 
 async function build(delayMs = 0, limit?: BotConfig[]) {
@@ -66,6 +69,8 @@ async function build(delayMs = 0, limit?: BotConfig[]) {
     mcpServers: ['notes'],
   });
   tokens = new TurnTokens();
+  approvals = new Approvals();
+  connectorTools = async () => [{ name: 'read_note', description: 'Reads a note', inputSchema: { secret: '/secret/schema' } }];
   harness = new Harness({ bus, store: new ThreadStore(root), drivers, bots: registry, tokens });
   app = createApp({
     harness,
@@ -75,6 +80,8 @@ async function build(delayMs = 0, limit?: BotConfig[]) {
     mcpCatalog: { notes: notesEntry },
     token: TOKEN,
     allowedOrigins: [ORIGIN],
+    approvals,
+    listConnectorTools: (name) => connectorTools(name),
     gateway: { tokens, gateway: { listTools: async () => [], callTool: async () => ({ text: 'ran', isError: false }) } },
   });
 }
@@ -568,3 +575,112 @@ describe('review fixes: races and missing engines', () => {
     expect(await res.json()).toEqual({ error: 'engine_unavailable' });
   });
 });
+
+describe('approvals', () => {
+  const never = new AbortController().signal;
+  const decide = (path: string, body: unknown, headers?: Record<string, string>) => post(`/threads/${path}`, body, headers);
+
+  beforeEach(() => build());
+
+  test('approve and deny settle the waiting call with 204', async () => {
+    const first = approvals.wait({ threadId: 'dm-a', toolId: 'u1' }, never);
+    const second = approvals.wait({ threadId: 'dm-a', toolId: 'u2' }, never);
+    const res = await decide('dm-a/approvals/u1', { decision: 'approve' });
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe('');
+    expect((await decide('dm-a/approvals/u2', { decision: 'deny' })).status).toBe(204);
+    expect([await first, await second]).toEqual(['approved', 'denied']);
+  });
+
+  test('a call that does not exist, belongs to another thread or was already decided → 404', async () => {
+    const wait = approvals.wait({ threadId: 'dm-a', toolId: 'u1' }, never);
+    for (const path of ['dm-a/approvals/nope', 'dm-b/approvals/u1']) {
+      const res = await decide(path, { decision: 'approve' });
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: 'approval_not_found' });
+    }
+    expect(approvals.pending('dm-a')).toEqual(['u1']);
+    expect((await decide('dm-a/approvals/u1', { decision: 'deny' })).status).toBe(204);
+    expect((await decide('dm-a/approvals/u1', { decision: 'approve' })).status).toBe(404);
+    expect(await wait).toBe('denied');
+  });
+
+  test.each([[{ decision: 'yes' }], [{}], [{ decision: 'approve', always: true }], ['approve'], ['{not json']])('body %j → 400 and nothing is decided', async (body) => {
+    void approvals.wait({ threadId: 'dm-a', toolId: 'u1' }, never);
+    const res = await decide('dm-a/approvals/u1', body);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid_body' });
+    expect(approvals.pending('dm-a')).toEqual(['u1']);
+  });
+
+  test('only the window decides: no token, a wrong token or a turn token → 401', async () => {
+    void approvals.wait({ threadId: 'dm-a', toolId: 'u1' }, never);
+    const turnToken = tokens.issue({ threadId: 'dm-a', turnId: 't1', botId: 'a', rootTurnId: 't1', depth: 0, signal: never });
+    const attempts: Record<string, string>[] = [{}, { Authorization: 'Bearer nope' }, { Authorization: `Bearer ${turnToken}` }];
+    for (const headers of attempts) {
+      expect((await decide('dm-a/approvals/u1', { decision: 'approve' }, headers)).status).toBe(401);
+    }
+    expect(approvals.pending('dm-a')).toEqual(['u1']);
+  });
+});
+
+describe('tools of a connector', () => {
+  beforeEach(() => build());
+
+  test('names and descriptions only', async () => {
+    const res = await app.request('/mcp-servers/notes/tools', { headers: auth });
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(JSON.parse(body)).toEqual({ tools: [{ name: 'read_note', description: 'Reads a note' }] });
+    expect(body).not.toContain('secret');
+  });
+
+  test.each(['vanished', 'constructor', '__proto__'])('a server that is not in the catalog (%s) → 404 and nothing is started', async (name) => {
+    let asked = false;
+    connectorTools = async () => {
+      asked = true;
+      return [];
+    };
+    const res = await app.request(`/mcp-servers/${name}/tools`, { headers: auth });
+    expect(res.status).toBe(404);
+    expect(asked).toBe(false);
+  });
+
+  test('a connector that cannot be loaded → 502 with a code, never the raw error', async () => {
+    connectorTools = async () => {
+      throw new Error('spawn /secret/bin/node ENOENT');
+    };
+    const res = await app.request('/mcp-servers/notes/tools', { headers: auth });
+    expect(res.status).toBe(502);
+    const body = await res.text();
+    expect(JSON.parse(body)).toEqual({ error: 'connector_unavailable' });
+    expect(body).not.toContain('secret');
+  });
+
+  test('needs the window token', async () => {
+    expect((await app.request('/mcp-servers/notes/tools')).status).toBe(401);
+  });
+});
+
+describe('sensitive tools of a bot', () => {
+  const body = { name: 'Careful', instructions: '', model: 'fake/fast', mcpServers: ['notes'] };
+
+  beforeEach(() => build());
+
+  test('are saved with the bot', async () => {
+    const created = await post('/bots', { ...body, sensitiveTools: ['notes__read_note'] });
+    expect(created.status).toBe(201);
+    expect(((await created.json()) as { bot: BotConfig }).bot.sensitiveTools).toEqual(['notes__read_note']);
+  });
+
+  test.each([[['other__x']], [['delegate']], [[1]], ['notes']])('sensitiveTools %j → 400', async (sensitiveTools) => {
+    const res = await post('/bots', { ...body, sensitiveTools });
+    expect(res.status).toBe(400);
+  });
+
+  test('a mark on something the bot does not have names the field', async () => {
+    const res = await post('/bots', { ...body, sensitiveTools: ['other__x'] });
+    expect(await res.json()).toEqual({ error: 'invalid_bot', field: 'sensitiveTools' });
+  });
+});
+

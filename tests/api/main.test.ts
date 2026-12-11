@@ -379,6 +379,58 @@ describe('core process', () => {
       const res = await fetch(`http://127.0.0.1:${await core.port}/internal-tools`, { headers });
       expect(await res.json()).toEqual({ tools: ['delegate', 'read_thread'] });
     }, 20_000);
+
+    test('a sensitive tool waits for the window: approved it runs, denied it does not; the tools of a connector can be listed', async () => {
+      const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' });
+      const base = `http://127.0.0.1:${await core.port}`;
+      const history = async () =>
+        ((await (await fetch(`${base}/threads/dm-farelo/events`, { headers })).json()) as { events: Event[] }).events;
+      const until = async (done: (events: Event[]) => boolean) => {
+        let events = await history();
+        for (let attempt = 0; attempt < 200 && !done(events); attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          events = await history();
+        }
+        expect(done(events)).toBe(true);
+        return events;
+      };
+      const decide = (toolId: string, decision: string) =>
+        fetch(`${base}/threads/dm-farelo/approvals/${toolId}`, { method: 'POST', headers, body: JSON.stringify({ decision }) });
+
+      const listed = await fetch(`${base}/mcp-servers/notes/tools`, { headers });
+      expect(listed.status).toBe(200);
+      const { tools } = (await listed.json()) as { tools: { name: string; description: string }[] };
+      expect(tools.map((t) => t.name)).toEqual(['list_notes', 'read_note']);
+      expect(Object.keys(tools[0]!).sort()).toEqual(['description', 'name']);
+
+      const edited = await fetch(`${base}/bots/farelo`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ name: 'Farelo', instructions: '', model: 'fake/fast', mcpServers: ['notes'], sensitiveTools: ['notes__list_notes'] }),
+      });
+      expect(edited.status).toBe(200);
+
+      for (const [decision, expected] of [['approve', ['tool.requested', 'tool.approval_needed', 'tool.approved', 'tool.result']], ['deny', ['tool.requested', 'tool.approval_needed', 'tool.denied', 'tool.result']]] as const) {
+        const seen = (await history()).length;
+        const sent = await fetch(`${base}/threads/dm-farelo/messages`, { method: 'POST', headers, body: JSON.stringify({ botId: 'farelo', text: 'notas' }) });
+        expect(sent.status).toBe(202);
+        const waiting = (await until((events) => events.slice(seen).some((e) => e.type === 'tool.approval_needed'))).slice(seen);
+        // Held: no result yet, and the turn is still open.
+        expect(waiting.some((e) => e.type === 'tool.result' || e.type === 'turn.completed')).toBe(false);
+        const toolId = String(waiting.find((e) => e.type === 'tool.approval_needed')!.data.toolId);
+
+        expect((await decide(toolId, decision)).status).toBe(204);
+        expect((await decide(toolId, decision)).status).toBe(404);
+
+        const done = (await until((events) => events.slice(seen).some((e) => e.type === 'turn.completed'))).slice(seen);
+        expect(done.filter((e) => e.type.startsWith('tool.')).map((e) => e.type)).toEqual(expected);
+        expect(done.find((e) => e.type === 'tool.result')!.data.ok).toBe(decision === 'approve');
+        expect(textOf(done, 'farelo')).toContain(decision === 'approve' ? 'segunda.md' : 'the user denied this call');
+      }
+
+      core.proc.kill('SIGTERM');
+      expect(await core.exited).toBe(0);
+    }, 40_000);
   });
 
   test('a port that is not a number is rejected with code 1', async () => {

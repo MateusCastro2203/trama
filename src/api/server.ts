@@ -14,7 +14,8 @@ import type { EventBus } from '../core/bus.ts';
 import type { CanonicalEvent } from '../core/events.ts';
 import { InvalidThreadIdError } from '../core/store.ts';
 import type { Driver, ProbeResult } from '../drivers/driver.ts';
-import type { Gateway } from '../gateway/gateway.ts';
+import type { Approvals } from '../gateway/approvals.ts';
+import type { Gateway, ToolSpec } from '../gateway/gateway.ts';
 import { mountGateway } from '../gateway/http.ts';
 import type { TurnTokens } from '../gateway/tokens.ts';
 import { EngineUnavailableError, TurnActiveError, UnknownBotError, type Harness } from '../harness/harness.ts';
@@ -50,6 +51,8 @@ const botBody = z.strictObject({
   sensitiveTools: z.array(z.string()).optional(),
 });
 
+const decisionBody = z.strictObject({ decision: z.enum(['approve', 'deny']) });
+
 export type AppDeps = {
   harness: Harness;
   registry: Pick<BotRegistry, 'create' | 'update' | 'remove'>;
@@ -59,6 +62,10 @@ export type AppDeps = {
   /** Per-launch secret. Without it any page open in the browser could drive the core. */
   token: string;
   allowedOrigins: string[];
+  /** The calls waiting for a person. Only this API, behind the window token, settles them. */
+  approvals?: Pick<Approvals, 'decide'>;
+  /** Starts a connector if needed and lists its tools, for the bot editor. */
+  listConnectorTools?: (name: string) => Promise<ToolSpec[]>;
   /** The MCP endpoint for engines. Optional so the API can be tested without it. */
   gateway?: { gateway: Pick<Gateway, 'listTools' | 'callTool'>; tokens: TurnTokens };
 };
@@ -147,6 +154,20 @@ export function createApp(deps: AppDeps): Hono {
     c.json({ servers: Object.values(mcpCatalog).map(({ name, description }) => ({ name, description })) }),
   );
 
+  // What a connector offers, so a person can mark which of its tools need
+  // approval. The raw error of a connector that does not start stays in the log.
+  app.get('/mcp-servers/:name/tools', async (c) => {
+    const name = c.req.param('name');
+    if (!Object.hasOwn(mcpCatalog, name) || !deps.listConnectorTools) return c.json({ error: 'not_found' }, 404);
+    try {
+      const tools = await deps.listConnectorTools(name);
+      return c.json({ tools: tools.map((tool) => ({ name: tool.name, description: tool.description })) });
+    } catch (error) {
+      console.error(`api: connector ${name} could not list its tools`, error);
+      return c.json({ error: 'connector_unavailable' }, 502);
+    }
+  });
+
   /** Tools of the core itself that a bot can be given. The window shows them as checkboxes. */
   app.get('/internal-tools', (c) => c.json({ tools: INTERNAL_TOOLS }));
 
@@ -165,6 +186,16 @@ export function createApp(deps: AppDeps): Hono {
       text: body.data.text,
     });
     return c.json({ turnId }, 202);
+  });
+
+  // A person answers a sensitive tool call. An engine cannot reach this route:
+  // its turn token is not the window token.
+  app.post('/threads/:id/approvals/:toolId', async (c) => {
+    const body = decisionBody.safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+    const result = deps.approvals?.decide(c.req.param('id'), c.req.param('toolId'), body.data.decision) ?? 'unknown';
+    if (result === 'unknown') return c.json({ error: 'approval_not_found' }, 404);
+    return c.body(null, 204);
   });
 
   app.post('/turns/:id/cancel', (c) => {

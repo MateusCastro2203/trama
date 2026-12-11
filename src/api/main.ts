@@ -101,7 +101,18 @@ const gateway: Gateway = new Gateway({
 });
 await harness.recoverInterrupted();
 
-const app = createApp({ harness, bus, registry, drivers, mcpCatalog, token, allowedOrigins, gateway: { gateway, tokens } });
+const app = createApp({
+  harness,
+  bus,
+  registry,
+  drivers,
+  mcpCatalog,
+  token,
+  allowedOrigins,
+  approvals,
+  listConnectorTools: (name) => connectors.listTools(name),
+  gateway: { gateway, tokens },
+});
 
 // Loopback only: the core must never be reachable from another machine.
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port }, (info) => {
