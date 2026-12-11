@@ -10,6 +10,7 @@ Obsidian project note: `Projetos/Cookies-Bot/Cookies-Bot.md`.
 - Subscription login only: never an API key or token.
 - Synthetic or personal data only; no corporate data or connectors.
 - An MCP server command comes only from `config/mcp-servers.json`, never from the API or the window.
+- A sensitive tool runs only after its `tool.approved` event is on disk. Only the window token can approve.
 - Commit and push only when Mateus asks.
 - Test first. Automatic tests never call the real CLI; real tests are opt-in (`COOKIES_LIVE=1`).
 
@@ -20,7 +21,7 @@ Obsidian project note: `Projetos/Cookies-Bot/Cookies-Bot.md`.
 | `desktop/` | Electron shell: starts the core, opens the window |
 | `src/api` | HTTP API + SSE; `main.ts` wires everything |
 | `src/harness` | owns every turn, root and child |
-| `src/gateway` | the MCP server engines see: turn tokens, connectors, internal tools |
+| `src/gateway` | the MCP server engines see: turn tokens, connectors, internal tools, approval of sensitive calls |
 | `src/registry` | bots (`bots.json`) and the MCP catalog |
 | `src/drivers` | one driver per engine (`claude`, `fake`) |
 | `src/core` | events, bus, NDJSON store, fold |

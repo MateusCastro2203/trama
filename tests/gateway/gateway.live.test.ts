@@ -207,3 +207,131 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('a tool call longer than the C
     }
   }, 300_000);
 });
+
+describe.skipIf(process.env.COOKIES_LIVE !== '1')('a sensitive tool with the real claude CLI', () => {
+  const entry = join(import.meta.dirname, '../../src/api/main.ts');
+  const headers = { Authorization: 'Bearer live-secret', 'content-type': 'application/json' };
+  const thread = 'dm-cofre';
+  let home: string;
+  let core: ChildProcess;
+  let base: string;
+
+  beforeAll(async () => {
+    home = await mkdtemp(join(tmpdir(), 'cookies-approval-live-'));
+    core = spawn(process.execPath, [entry], {
+      env: { ...process.env, COOKIES_HOME: home, COOKIES_TOKEN: 'live-secret', COOKIES_PORT: '0' },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    const port = await new Promise<number>((resolve, reject) => {
+      let out = '';
+      core.stdout!.on('data', (chunk) => {
+        out += chunk;
+        const match = /^COOKIES_LISTENING (\{.*\})$/m.exec(out);
+        if (match) resolve(JSON.parse(match[1]!).port);
+      });
+      core.on('exit', (code) => reject(new Error(`core exited with ${code}`)));
+    });
+    base = `http://127.0.0.1:${port}`;
+    const created = await fetch(`${base}/bots`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: 'Cofre',
+        instructions: 'You answer from the notes, using your tools. If a tool call is refused, do not try it again: say plainly that you could not read the note. Be brief.',
+        model: 'claude/haiku',
+        mcpServers: ['notes'],
+        sensitiveTools: ['notes__read_note'],
+      }),
+    });
+    expect(created.status).toBe(201);
+  }, 30_000);
+
+  afterAll(async () => {
+    core?.kill('SIGTERM');
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await rm(home, { recursive: true, force: true });
+  });
+
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const events = async () => ((await (await fetch(`${base}/threads/${thread}/events`, { headers })).json()) as { events: Event[] }).events;
+  const send = async (text: string) => {
+    const res = await fetch(`${base}/threads/${thread}/messages`, { method: 'POST', headers, body: JSON.stringify({ botId: 'cofre', text }) });
+    expect(res.status).toBe(202);
+    return ((await res.json()) as { turnId: string }).turnId;
+  };
+  const ended = (list: Event[], turnId: string) => list.some((e) => e.turnId === turnId && (e.type === 'turn.completed' || e.type === 'turn.failed'));
+  /** Ids of the calls of this turn that asked for approval and have no answer yet. */
+  const waiting = (list: Event[], turnId: string) => {
+    const ofTurn = list.filter((e) => e.turnId === turnId);
+    const settled = new Set(ofTurn.filter((e) => e.type === 'tool.approved' || e.type === 'tool.denied').map((e) => e.data.toolId));
+    return ofTurn.filter((e) => e.type === 'tool.approval_needed' && !settled.has(e.data.toolId)).map((e) => String(e.data.toolId));
+  };
+  const decide = (toolId: string, decision: 'approve' | 'deny') =>
+    fetch(`${base}/threads/${thread}/approvals/${toolId}`, { method: 'POST', headers, body: JSON.stringify({ decision }) });
+
+  /** Sends a message and answers every approval request the same way until the turn ends. */
+  async function askAndDecide(text: string, decision: 'approve' | 'deny' | 'ignore', timeoutMs: number): Promise<Event[]> {
+    const before = (await events()).length;
+    const turnId = await send(text);
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const all = await events();
+      if (ended(all, turnId)) return all.slice(before);
+      if (decision !== 'ignore') for (const toolId of waiting(all, turnId)) await decide(toolId, decision);
+      if (Date.now() > deadline) throw new Error(`turn did not end: ${JSON.stringify(all.slice(before).map((e) => e.type))}`);
+      await sleep(500);
+    }
+  }
+  const textOf = (list: Event[]) => String(list.filter((e) => e.type === 'text.done').at(-1)?.data.text ?? '');
+  const question = 'Read the note segunda.md and tell me the day of the pilot.';
+
+  test('approved: the note is read only after the approval, and the answer uses it', async () => {
+    const list = await askAndDecide(question, 'approve', 150_000);
+    expect(list.at(-1)!.type).toBe('turn.completed');
+    const types = list.map((e) => e.type);
+    expect(types).toContain('tool.approved');
+    expect(types.indexOf('tool.approval_needed')).toBeLessThan(types.indexOf('tool.approved'));
+    expect(textOf(list)).toContain('20');
+  }, 180_000);
+
+  test('denied: the note is not read, the bot says so and the turn completes', async () => {
+    const list = await askAndDecide(`${question} (New request: use the tool again.)`, 'deny', 150_000);
+    expect(list.at(-1)!.type).toBe('turn.completed');
+    const denied = new Set(list.filter((e) => e.type === 'tool.denied').map((e) => e.data.toolId));
+    expect(denied.size).toBeGreaterThan(0);
+    expect(list.filter((e) => e.type === 'tool.approved')).toEqual([]);
+    expect(list.filter((e) => e.type === 'tool.result' && denied.has(e.data.toolId)).every((e) => e.data.ok === false)).toBe(true);
+    expect(textOf(list)).not.toBe('');
+  }, 180_000);
+
+  test('cancelled with the card open: the turn ends and no CLI is left', async () => {
+    const turnId = await send(`${question} (New request: use the tool again.)`);
+    const deadline = Date.now() + 120_000;
+    while (waiting(await events(), turnId).length === 0) {
+      if (Date.now() > deadline) throw new Error('the bot never asked for approval');
+      await sleep(500);
+    }
+    await fetch(`${base}/turns/${turnId}/cancel`, { method: 'POST', headers, body: '{}' });
+    while (!ended(await events(), turnId)) await sleep(200);
+    const list = (await events()).filter((e) => e.turnId === turnId);
+    expect(list.find((e) => e.type === 'turn.failed')).toMatchObject({ data: { code: 'cancelled' } });
+    expect(list.filter((e) => e.type === 'tool.approved')).toEqual([]);
+    await sleep(5_000);
+    let left: string[] = [];
+    try {
+      left = execFileSync('pgrep', ['-f', home], { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+    } catch {
+      // pgrep exits 1 when nothing matches.
+    }
+    expect(left).toEqual([]);
+  }, 180_000);
+
+  test('nobody answers for five minutes: the CLI is still there, the call is denied by timeout and the turn completes', async () => {
+    const started = Date.now();
+    const list = await askAndDecide(`${question} (New request: use the tool again.)`, 'ignore', 480_000);
+    expect(Date.now() - started).toBeGreaterThan(295_000);
+    expect(list.find((e) => e.type === 'tool.denied')).toMatchObject({ data: { reason: 'timeout' } });
+    expect(list.at(-1)!.type).toBe('turn.completed');
+    expect(textOf(list)).not.toBe('');
+  }, 500_000);
+});

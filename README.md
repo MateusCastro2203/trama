@@ -111,8 +111,8 @@ claude CLI ──HTTP MCP──► gateway (core) ──stdio MCP──► notes
   there on the next message. A configured server that fails to start is never
   silently missing: it shows under the message as `notes · connect failed`.
 - **What the core sees.** Each call and its result, as they happen. They are
-  recorded in the thread (`notes · read_note ok`). This is where approval of a
-  call will live in a later stage.
+  recorded in the thread (`notes · read_note ok`). This is also where a call
+  can be held for approval (next section).
 - **Two tokens.** The window has its token for the API. Each turn gets its own
   token for the gateway, valid only while that turn runs and only on `/mcp`.
   Neither opens the other door, and the gateway refuses any request that comes
@@ -130,6 +130,34 @@ claude CLI ──HTTP MCP──► gateway (core) ──stdio MCP──► notes
 A bot gets internal tools in the editor ("Internal tools"). The default bot
 Maestro has both and is told to pass questions about notes to Arquivista. It is
 created on a first run only; on an existing install, tick `delegate` on any bot.
+
+## Approval
+
+A tool can be marked, per bot, to **ask before running**. The bot still decides
+to call it; the gateway holds the call, the conversation shows a card with the
+tool and the exact input, and nothing runs until a person clicks Approve or
+Deny.
+
+```
+tool.requested → tool.approval_needed → tool.approved → (the tool runs) → tool.result
+                                      └→ tool.denied  → tool.result (failed; the tool never ran)
+```
+
+- **Marking.** In the bot editor, under each ticked connector: one box per tool
+  and one for the whole connector (which also covers tools the connector gains
+  later). Internal tools such as `delegate` have the box too. The same tool can
+  be free on one bot and ask on another.
+- **Only a person decides.** The decision goes through the API with the
+  window's token. A turn token does not open the API, so an engine cannot
+  approve its own call.
+- **When in doubt, it does not run.** The approval is written to the thread
+  before the tool is called. No answer in 5 minutes, a cancelled turn, a core
+  that restarted, an approval that could not be written: all count as denied.
+  The model is told (`the user denied this call`) and the turn goes on.
+- **What you approve is what you see.** The card shows the input as text. If it
+  was cut to fit, the card says so.
+- Every sensitive call asks again; there is no "always allow". A call inside a
+  delegated turn asks in the same way, on the delegated message.
 
 ## How it fits together
 
