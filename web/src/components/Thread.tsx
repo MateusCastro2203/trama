@@ -13,19 +13,46 @@ function failureText(t: Dict, error: string): string {
 /** How close to the bottom still counts as "following the conversation". */
 const FOLLOW_THRESHOLD_PX = 80;
 
+/** How long a card that just appeared ignores clicks. */
+const APPROVAL_ARM_MS = 600;
+
+/**
+ * Characters that hide or reorder text (zero-width, direction overrides) are
+ * shown as their code: what a person approves must read the way it will run.
+ */
+function visible(text: string): string {
+  return text.replace(
+    /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`,
+  );
+}
+
 /**
  * A tool call that waits for a person. Shows exactly what the bot asked to do;
  * nothing runs until one of the two buttons is clicked.
  */
-function ApprovalCard(props: { botName: string; tool: ToolCall; onDecide: (toolId: string, decision: Decision) => Promise<void> }) {
+function ApprovalCard(props: {
+  botName: string;
+  tool: ToolCall;
+  armMs: number;
+  onDecide: (toolId: string, decision: Decision) => Promise<void>;
+}) {
   const { t } = useT();
   const { tool } = props;
   /** Stays true after the answer: the card leaves with the event that follows. */
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A new card takes the place of the one just answered. Without this pause a
+  // second click meant for the old card would approve the new one unread.
+  const [armed, setArmed] = useState(props.armMs <= 0);
+  useEffect(() => {
+    if (armed) return;
+    const timer = setTimeout(() => setArmed(true), props.armMs);
+    return () => clearTimeout(timer);
+  }, [armed, props.armMs]);
 
   function decide(decision: Decision) {
-    if (sent) return;
+    if (sent || !armed) return;
     setSent(true);
     setError(null);
     props.onDecide(tool.id, decision).catch((failure: unknown) => {
@@ -40,9 +67,9 @@ function ApprovalCard(props: { botName: string; tool: ToolCall; onDecide: (toolI
   return (
     <li className="approval" role="group" aria-label={t.approval.title(props.botName, tool.name)}>
       <p className="approval-title">
-        {t.approval.wants(props.botName)} <code>{tool.name}</code>
+        {t.approval.wants(props.botName)} <code>{visible(tool.name)}</code>
       </p>
-      <pre className="approval-input">{tool.input}</pre>
+      <pre className="approval-input">{visible(tool.input)}</pre>
       {tool.inputTruncated && <p className="approval-warning">{t.approval.truncated}</p>}
       {error !== null && (
         <p className="approval-error" role="alert">
@@ -50,10 +77,10 @@ function ApprovalCard(props: { botName: string; tool: ToolCall; onDecide: (toolI
         </p>
       )}
       <div className="approval-actions">
-        <button type="button" className="secondary" disabled={sent} onClick={() => decide('deny')}>
+        <button type="button" className="secondary" disabled={sent || !armed} onClick={() => decide('deny')}>
           {t.approval.deny}
         </button>
-        <button type="button" disabled={sent} onClick={() => decide('approve')}>
+        <button type="button" disabled={sent || !armed} onClick={() => decide('approve')}>
           {t.approval.approve}
         </button>
       </div>
@@ -69,6 +96,8 @@ export function Thread(props: {
   thread: ThreadState;
   /** Sends a person's answer for a tool call that is waiting. */
   onDecide: (toolId: string, decision: Decision) => Promise<void>;
+  /** Only tests change this. */
+  approvalArmMs?: number;
 }) {
   const { t } = useT();
   const scroller = useRef<HTMLDivElement>(null);
@@ -133,7 +162,13 @@ export function Thread(props: {
                 <ul className="tools" aria-label={t.toolCalls}>
                   {message.tools.map((tool) =>
                     tool.status === 'waiting' && message.status === 'streaming' ? (
-                      <ApprovalCard key={tool.id} botName={nameOf(message.botId)} tool={tool} onDecide={props.onDecide} />
+                      <ApprovalCard
+                        key={tool.id}
+                        botName={nameOf(message.botId)}
+                        tool={tool}
+                        armMs={props.approvalArmMs ?? APPROVAL_ARM_MS}
+                        onDecide={props.onDecide}
+                      />
                     ) : (
                       <li key={tool.id} className="tool" data-status={tool.status}>
                         <code>{tool.name}</code>

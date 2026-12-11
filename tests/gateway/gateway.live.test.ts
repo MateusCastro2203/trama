@@ -211,7 +211,6 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('a tool call longer than the C
 describe.skipIf(process.env.COOKIES_LIVE !== '1')('a sensitive tool with the real claude CLI', () => {
   const entry = join(import.meta.dirname, '../../src/api/main.ts');
   const headers = { Authorization: 'Bearer live-secret', 'content-type': 'application/json' };
-  const thread = 'dm-cofre';
   let home: string;
   let core: ChildProcess;
   let base: string;
@@ -232,19 +231,27 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('a sensitive tool with the rea
       core.on('exit', (code) => reject(new Error(`core exited with ${code}`)));
     });
     base = `http://127.0.0.1:${port}`;
+  }, 30_000);
+
+  /** Each test talks to a bot of its own, so no test inherits another's conversation. */
+  let botId = '';
+  let thread = '';
+  async function freshBot(name: string) {
     const created = await fetch(`${base}/bots`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
-        name: 'Cofre',
-        instructions: 'You answer from the notes, using your tools. If a tool call is refused, do not try it again: say plainly that you could not read the note. Be brief.',
+        name,
+        instructions: 'You answer from the notes, always by reading the note with your tools first. If a tool call is refused, do not try it again: say plainly that you could not read the note. Be brief.',
         model: 'claude/haiku',
         mcpServers: ['notes'],
         sensitiveTools: ['notes__read_note'],
       }),
     });
     expect(created.status).toBe(201);
-  }, 30_000);
+    botId = ((await created.json()) as { bot: { id: string } }).bot.id;
+    thread = `dm-${botId}`;
+  }
 
   afterAll(async () => {
     core?.kill('SIGTERM');
@@ -255,7 +262,7 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('a sensitive tool with the rea
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   const events = async () => ((await (await fetch(`${base}/threads/${thread}/events`, { headers })).json()) as { events: Event[] }).events;
   const send = async (text: string) => {
-    const res = await fetch(`${base}/threads/${thread}/messages`, { method: 'POST', headers, body: JSON.stringify({ botId: 'cofre', text }) });
+    const res = await fetch(`${base}/threads/${thread}/messages`, { method: 'POST', headers, body: JSON.stringify({ botId, text }) });
     expect(res.status).toBe(202);
     return ((await res.json()) as { turnId: string }).turnId;
   };
@@ -286,6 +293,7 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('a sensitive tool with the rea
   const question = 'Read the note segunda.md and tell me the day of the pilot.';
 
   test('approved: the note is read only after the approval, and the answer uses it', async () => {
+    await freshBot('Cofre Um');
     const list = await askAndDecide(question, 'approve', 150_000);
     expect(list.at(-1)!.type).toBe('turn.completed');
     const types = list.map((e) => e.type);
@@ -295,7 +303,8 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('a sensitive tool with the rea
   }, 180_000);
 
   test('denied: the note is not read, the bot says so and the turn completes', async () => {
-    const list = await askAndDecide(`${question} (New request: use the tool again.)`, 'deny', 150_000);
+    await freshBot('Cofre Dois');
+    const list = await askAndDecide(question, 'deny', 150_000);
     expect(list.at(-1)!.type).toBe('turn.completed');
     const denied = new Set(list.filter((e) => e.type === 'tool.denied').map((e) => e.data.toolId));
     expect(denied.size).toBeGreaterThan(0);
@@ -305,10 +314,11 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('a sensitive tool with the rea
   }, 180_000);
 
   test('cancelled with the card open: the turn ends and no CLI is left', async () => {
-    const turnId = await send(`${question} (New request: use the tool again.)`);
+    await freshBot('Cofre Tres');
+    const turnId = await send(question);
     const deadline = Date.now() + 120_000;
     while (waiting(await events(), turnId).length === 0) {
-      if (Date.now() > deadline) throw new Error('the bot never asked for approval');
+      if (Date.now() > deadline || ended(await events(), turnId)) throw new Error('the bot never asked for approval');
       await sleep(500);
     }
     await fetch(`${base}/turns/${turnId}/cancel`, { method: 'POST', headers, body: '{}' });
@@ -327,8 +337,9 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('a sensitive tool with the rea
   }, 180_000);
 
   test('nobody answers for five minutes: the CLI is still there, the call is denied by timeout and the turn completes', async () => {
+    await freshBot('Cofre Quatro');
     const started = Date.now();
-    const list = await askAndDecide(`${question} (New request: use the tool again.)`, 'ignore', 480_000);
+    const list = await askAndDecide(question, 'ignore', 480_000);
     expect(Date.now() - started).toBeGreaterThan(295_000);
     expect(list.find((e) => e.type === 'tool.denied')).toMatchObject({ data: { reason: 'timeout' } });
     expect(list.at(-1)!.type).toBe('turn.completed');

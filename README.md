@@ -156,6 +156,9 @@ tool.requested → tool.approval_needed → tool.approved → (the tool runs) �
   The model is told (`the user denied this call`) and the turn goes on.
 - **What you approve is what you see.** The card shows the input as text. If it
   was cut to fit, the card says so.
+- **A mark belongs to one bot.** If bot A may `delegate` to bot B and B has the
+  same tool unmarked, A can get it done through B with no card. Mark `delegate`
+  on A, or the tool on B as well.
 - Every sensitive call asks again; there is no "always allow". A call inside a
   delegated turn asks in the same way, on the delegated message.
 

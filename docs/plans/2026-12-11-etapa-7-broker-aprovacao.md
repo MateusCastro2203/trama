@@ -56,7 +56,7 @@ turno. Como a espera fica no gateway, vale igual para qualquer engine e para tur
 ## Review Focus
 
 1. Duas decisões para a mesma chamada (duplo clique, duas janelas) → só a primeira vale; a
-   segunda recebe 409 e não gera evento.
+   segunda recebe 404 e não gera evento.
 2. Decisão para chamada de outra thread, já encerrada ou inventada → 404, nada muda.
 3. Cancelar o turno com cartão aberto → a espera termina na hora, a ferramenta não roda, o
    cartão fecha. Vale também para o cancelamento em cascata de um filho.

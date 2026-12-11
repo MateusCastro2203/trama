@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ApiError } from '../../web/src/api.ts';
 import type { ThreadState } from '../../src/core/fold.ts';
@@ -126,7 +126,7 @@ describe('Thread', () => {
     const button = (name: string) => within(card()).getByRole('button', { name }) as HTMLButtonElement;
 
     test('shows who wants to use what, with the exact input, and two buttons', () => {
-      render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread()} />);
+      render(<Thread approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread()} />);
       expect(card().textContent).toContain(en.approval.wants('Biscoito'));
       expect(card().querySelector('pre')!.textContent).toBe('{"name":"segunda.md"}');
       expect(button(en.approval.approve).disabled).toBe(false);
@@ -137,20 +137,20 @@ describe('Thread', () => {
     });
 
     test('the input is shown as text, never as markup', () => {
-      render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ input: '<img src=x onerror=alert(1)>' })} />);
+      render(<Thread approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ input: '<img src=x onerror=alert(1)>' })} />);
       expect(card().querySelector('img')).toBeNull();
       expect(card().querySelector('pre')!.textContent).toBe('<img src=x onerror=alert(1)>');
     });
 
     test('says so when the input shown may not be all of it', () => {
-      render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ inputTruncated: true })} />);
+      render(<Thread approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ inputTruncated: true })} />);
       expect(card().textContent).toContain(en.approval.truncated);
     });
 
     test.each([['approve', () => en.approval.approve], ['deny', () => en.approval.deny]] as const)('%s sends that decision once and locks both buttons', async (decision, label) => {
       let release = () => {};
       const onDecide = vi.fn(() => new Promise<void>((resolve) => (release = resolve)));
-      render(<Thread onDecide={onDecide} bot={bot} bots={[bot]} thread={waitingThread()} />);
+      render(<Thread approvalArmMs={0} onDecide={onDecide} bot={bot} bots={[bot]} thread={waitingThread()} />);
       fireEvent.click(button(label()));
       fireEvent.click(button(label()));
       expect(onDecide).toHaveBeenCalledTimes(1);
@@ -164,7 +164,7 @@ describe('Thread', () => {
 
     test('a failure is shown in the card and the buttons work again', async () => {
       const onDecide = vi.fn(async () => Promise.reject(new ApiError('network', 0)));
-      render(<Thread onDecide={onDecide} bot={bot} bots={[bot]} thread={waitingThread()} />);
+      render(<Thread approvalArmMs={0} onDecide={onDecide} bot={bot} bots={[bot]} thread={waitingThread()} />);
       fireEvent.click(button(en.approval.approve));
       expect(await within(card()).findByRole('alert')).toBeTruthy();
       expect(within(card()).getByRole('alert').textContent).toBe(en.errors.network);
@@ -173,7 +173,7 @@ describe('Thread', () => {
 
     test('a call someone else already decided shows no error', async () => {
       const onDecide = vi.fn(async () => Promise.reject(new ApiError('approval_not_found', 404)));
-      render(<Thread onDecide={onDecide} bot={bot} bots={[bot]} thread={waitingThread()} />);
+      render(<Thread approvalArmMs={0} onDecide={onDecide} bot={bot} bots={[bot]} thread={waitingThread()} />);
       fireEvent.click(button(en.approval.approve));
       await waitFor(() => expect(onDecide).toHaveBeenCalled());
       expect(within(card()).queryByRole('alert')).toBeNull();
@@ -181,18 +181,54 @@ describe('Thread', () => {
     });
 
     test('there is a card only while the call waits in a turn that is running', () => {
-      const { rerender } = render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ status: 'running' })} />);
+      const { rerender } = render(<Thread approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ status: 'running' })} />);
       expect(screen.queryByRole('group')).toBeNull();
-      rerender(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({}, 'done')} />);
+      rerender(<Thread approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({}, 'done')} />);
       expect(screen.queryByRole('group')).toBeNull();
       expect(screen.queryByRole('button', { name: en.approval.approve })).toBeNull();
     });
 
     test('a denied call is a chip that says denied', () => {
-      render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ status: 'denied' })} />);
+      render(<Thread approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ status: 'denied' })} />);
       const chip = document.querySelector('li.tool')!;
       expect(chip.textContent).toBe(`notes · read_note${en.tool.denied}`);
       expect(chip.getAttribute('data-status')).toBe('denied');
+    });
+
+    test('a card that just appeared ignores clicks for a moment, so a click meant for the previous card approves nothing', () => {
+      vi.useFakeTimers();
+      try {
+        const onDecide = vi.fn(async () => {});
+        render(<Thread onDecide={onDecide} bot={bot} bots={[bot]} thread={waitingThread()} />);
+        expect(button(en.approval.approve).disabled).toBe(true);
+        expect(button(en.approval.deny).disabled).toBe(true);
+        fireEvent.click(button(en.approval.approve));
+        act(() => void vi.advanceTimersByTime(599));
+        expect(button(en.approval.approve).disabled).toBe(true);
+        expect(onDecide).not.toHaveBeenCalled();
+        act(() => void vi.advanceTimersByTime(1));
+        expect(button(en.approval.approve).disabled).toBe(false);
+        fireEvent.click(button(en.approval.approve));
+        expect(onDecide).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    test('characters that hide or reorder text are shown as codes, in the input and in the tool name', () => {
+      const tricky = waitingThread({ name: 'notes · read\u202Enote', input: '{"name":"a\u202Eb\u200Bc\u2066d\uFEFF"}' });
+      render(<Thread approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot]} thread={tricky} />);
+      const shown = screen.getByRole('group');
+      expect(shown.querySelector('pre')!.textContent).toBe('{"name":"a\\u202Eb\\u200Bc\\u2066d\\uFEFF"}');
+      expect(shown.querySelector('.approval-title code')!.textContent).toBe('notes · read\\u202Enote');
+    });
+
+    test('the whole input is on screen: its box is never clipped or scrolled', async () => {
+      const { readFile } = await import('node:fs/promises');
+      // Tests run from the repository root.
+      const css = await readFile('web/src/styles.css', 'utf8');
+      const rule = /\.approval-input\s*\{([^}]*)\}/.exec(css)![1]!;
+      expect(rule).not.toMatch(/max-height|overflow\s*:\s*(auto|hidden|scroll)/);
     });
 
     test('the card of a child turn names the bot that is asking', () => {
@@ -202,7 +238,7 @@ describe('Thread', () => {
         { ...thread.messages[0]!, tools: [] },
         { ...thread.messages[0]!, id: 'c1', botId: 'arquivista', parentTurnId: 't1', task: 'read it' },
       ];
-      render(<Thread onDecide={noDecision} bot={bot} bots={[bot, helper]} thread={thread} />);
+      render(<Thread approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot, helper]} thread={thread} />);
       expect(screen.getByRole('group', { name: en.approval.title('Arquivista', 'notes · read_note') })).toBeTruthy();
     });
   });
