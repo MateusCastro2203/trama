@@ -234,7 +234,7 @@ export class Gateway {
     }
 
     let outcome: ToolOutcome | null = null;
-    if (target.sensitive) outcome = await this.holdForApproval(ctx, toolId, signal);
+    if (target.sensitive) outcome = await this.holdForApproval(grant, ctx, toolId, signal);
     if (outcome === null) {
       try {
         outcome = await target.run(args, signal);
@@ -259,11 +259,19 @@ export class Gateway {
    * instead. When in doubt the call does not run: only an approval that was
    * written to the log lets it through.
    */
-  private async holdForApproval(ctx: EventContext, toolId: string, signal: AbortSignal): Promise<ToolOutcome | null> {
+  private async holdForApproval(
+    grant: TurnGrant,
+    ctx: EventContext,
+    toolId: string,
+    signal: AbortSignal,
+  ): Promise<ToolOutcome | null> {
     let verdict: ApprovalVerdict;
     try {
       await this.emit(makeEvent('tool.approval_needed', ctx, { toolId }));
-      verdict = await this.approvals.wait({ threadId: ctx.threadId, toolId }, signal);
+      // A model may simply try again after a request went unanswered. Waiting the
+      // full time for each try would hold the turn for as long as it keeps trying.
+      verdict = grant.unattended ? 'timeout' : await this.approvals.wait({ threadId: ctx.threadId, toolId }, signal);
+      if (verdict === 'timeout') grant.unattended = true;
     } catch (error) {
       return { text: `the approval request could not be recorded: ${messageOf(error)}`, isError: true };
     }

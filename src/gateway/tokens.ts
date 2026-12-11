@@ -22,6 +22,11 @@ export type TurnGrant = {
    * A turn that ends without it never had its tools.
    */
   reached?: boolean;
+  /**
+   * Set when an approval request of this turn got no answer in time. Nobody is
+   * there, so later sensitive calls of the turn are denied without waiting again.
+   */
+  unattended?: boolean;
 };
 
 export class TurnTokens {

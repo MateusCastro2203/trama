@@ -359,6 +359,30 @@ describe('a sensitive tool waits for a person', () => {
     expect(events[2]).toMatchObject({ type: 'tool.denied', data: { reason: 'timeout' } });
   });
 
+  test('after one request went unanswered, later sensitive calls of that turn are denied at once: a model that retries cannot hold the turn for ever', async () => {
+    sensitive(['notes__read_note']);
+    approvals = new Approvals({ timeoutMs: 300 });
+    const gateway = build();
+    const turn = grant();
+    await gateway.callTool(turn, 'notes__read_note', {}, never);
+    events.length = 0;
+
+    const started = Date.now();
+    const again = await gateway.callTool(turn, 'notes__read_note', {}, never);
+    expect(Date.now() - started).toBeLessThan(150);
+    expect(again).toEqual({ text: 'no one answered the approval request in time', isError: true });
+    expect(types()).toEqual(['tool.requested', 'tool.approval_needed', 'tool.denied', 'tool.result']);
+    expect(events[2]).toMatchObject({ data: { reason: 'timeout' } });
+    expect(calls).toEqual([]);
+
+    // A tool that is not sensitive still runs, and so does the next turn.
+    expect((await gateway.callTool(turn, 'notes__list_notes', {}, never)).isError).toBe(false);
+    const next = gateway.callTool(grant(), 'notes__read_note', {}, never);
+    await vi.waitFor(() => expect(approvals.pending('dm-a')).toHaveLength(1));
+    approvals.decide('dm-a', approvals.pending('dm-a')[0]!, 'approve');
+    expect((await next).isError).toBe(false);
+  });
+
   test.each(['the turn is cancelled', 'the engine hangs up'])('%s while it waits: nothing runs', async (how) => {
     sensitive(['notes__read_note']);
     const turn = new AbortController();

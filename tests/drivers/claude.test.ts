@@ -492,7 +492,9 @@ describe('ClaudeDriver process', () => {
 
     await driver.stop();
 
-    expect(isAlive(pid)).toBe(false);
+    // Killed for certain by now. The system may take a moment to clear the dead
+    // process away, and until then it still answers a signal check.
+    expect(await waitFor(() => !isAlive(pid))).toBe(true);
     await run;
   });
 

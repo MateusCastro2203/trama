@@ -336,6 +336,7 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('a sensitive tool with the rea
     expect(left).toEqual([]);
   }, 180_000);
 
+  // Measured 2026-12-11: the CLI waits the whole five minutes, and haiku then tried the tool a second time.
   test('nobody answers for five minutes: the CLI is still there, the call is denied by timeout and the turn completes', async () => {
     await freshBot('Cofre Quatro');
     const started = Date.now();

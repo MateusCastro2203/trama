@@ -151,7 +151,8 @@ tool.requested → tool.approval_needed → tool.approved → (the tool runs) �
   window's token. A turn token does not open the API, so an engine cannot
   approve its own call.
 - **When in doubt, it does not run.** The approval is written to the thread
-  before the tool is called. No answer in 5 minutes, a cancelled turn, a core
+  before the tool is called. No answer in 5 minutes (after that, the rest of
+  the turn does not wait again), a cancelled turn, a core
   that restarted, an approval that could not be written: all count as denied.
   The model is told (`the user denied this call`) and the turn goes on.
 - **What you approve is what you see.** The card shows the input as text. If it
