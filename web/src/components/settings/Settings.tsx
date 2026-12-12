@@ -9,11 +9,12 @@ import { Data } from './Data.tsx';
 import { Engines } from './Engines.tsx';
 import { General, type ShellExtras } from './General.tsx';
 import { Spending } from './Spending.tsx';
+import { Transfer } from './Transfer.tsx';
 import { You } from './You.tsx';
 
 export type { AddMcpResult, AddMcpServer, McpServerDraft } from './Connectors.tsx';
 
-const SECTIONS = ['connectors', 'engines', 'you', 'spending', 'data', 'appearance', 'general', 'about'] as const;
+const SECTIONS = ['connectors', 'engines', 'you', 'spending', 'data', 'transfer', 'appearance', 'general', 'about'] as const;
 export type SettingsSection = (typeof SECTIONS)[number];
 
 /**
@@ -21,7 +22,7 @@ export type SettingsSection = (typeof SECTIONS)[number];
  * section is one more name in SECTIONS and one more branch here.
  */
 export function Settings(props: {
-  api: Pick<Api, 'listMcpCatalog' | 'listConnectorTools' | 'deleteMcpServer' | 'updateBot' | 'listEngines' | 'listModels' | 'modelsFile' | 'getProfile' | 'saveProfile' | 'getData' | 'removeOrphans' | 'getSpending'>;
+  api: Pick<Api, 'listMcpCatalog' | 'listConnectorTools' | 'deleteMcpServer' | 'updateBot' | 'listEngines' | 'listModels' | 'modelsFile' | 'getProfile' | 'saveProfile' | 'getData' | 'removeOrphans' | 'getSpending' | 'getExport' | 'previewImport' | 'importBots'>;
   /** Null outside the desktop app: only the shell can ask the person and add. */
   addMcpServer: AddMcpServer | null;
   /** Null outside the desktop app: notices and opening at login are the shell's to do. */
@@ -62,6 +63,8 @@ export function Settings(props: {
           <Spending api={props.api} bots={props.bots} />
         ) : section === 'data' ? (
           <Data api={props.api} shell={props.shell ?? null} />
+        ) : section === 'transfer' ? (
+          <Transfer api={props.api} addMcpServer={props.addMcpServer} onBotsChanged={props.onBotsChanged} />
         ) : section === 'appearance' ? (
           <Appearance />
         ) : section === 'general' ? (

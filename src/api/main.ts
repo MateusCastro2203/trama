@@ -14,6 +14,7 @@ import { ClaudeDriver } from '../drivers/claude.ts';
 import type { Driver } from '../drivers/driver.ts';
 import { removeOrphans, summarizeData } from '../core/data.ts';
 import { spendingOf } from '../team/spending.ts';
+import { exportOf, importBots, previewTransfer } from '../team/transfer.ts';
 import { FakeDriver, loadFakeScript } from '../drivers/fake.ts';
 import { Profile } from '../registry/profile.ts';
 import { Connectors } from '../gateway/connectors.ts';
@@ -216,6 +217,18 @@ const app = createApp({
   models: loadModels,
   modelsFile: join(home, 'models.yaml'),
   profile,
+  transfer: {
+    export: () => exportOf({ bots: registry.list(), servers: userMcp.list(), now: new Date() }),
+    preview: (file) => previewTransfer(file, { bots: registry.list(), servers: userMcp.list() }),
+    importBots: (file) =>
+      importBots(file, {
+        existing: () => registry.list(),
+        engines: () => ENGINE_MODELS,
+        servers: () => [...userMcp.names()],
+        create: (input) => registry.create(input),
+        update: (id, input) => registry.update(id, input),
+      }),
+  },
   spending: async (since) => {
     const events = (await Promise.all((await store.listThreads()).map((id) => store.read(id)))).flat();
     return spendingOf(events, await loadModels(), since);

@@ -9,10 +9,11 @@ import type { BotInput } from '../../src/registry/registry.ts';
 import type { ThreadConfig, ThreadInput } from '../../src/registry/threads.ts';
 import type { DataSummary } from '../../src/core/data.ts';
 import type { Spending as SpendingSums } from '../../src/team/spending.ts';
+import type { TransferFile, TransferImport, TransferPreview } from '../../src/team/transfer.ts';
 import type { ProfileData } from '../../src/registry/profile.ts';
 import type { TeamInstall } from '../../src/team/example-team.ts';
 
-export type { ProfileData };
+export type { ProfileData, TransferImport, TransferPreview };
 /** What each bot used. `days` and `since` are null for the whole history. */
 export type SpendingInfo = SpendingSums & { days: number | null; since: string | null };
 /** What is on disk. `modelsFile` is null when the core has no model table. */
@@ -69,6 +70,12 @@ export type Api = {
   listModels(): Promise<ModelTable>;
   /** Where the model table is on disk. */
   modelsFile(): Promise<string>;
+  /** Bots and the person's connectors as one file: no conversation, no variable value. */
+  getExport(): Promise<TransferFile>;
+  /** What importing this file's text would meet here. Changes nothing. */
+  previewImport(text: string): Promise<TransferPreview>;
+  /** Creates the bots of this file's text that are not here. Never adds a connector. */
+  importBots(text: string): Promise<TransferImport>;
   /** What each bot used in the last `days` (1, 7 or 30), or in the whole history when null. */
   getSpending(days: number | null): Promise<SpendingInfo>;
   /** What is on disk and where. */
@@ -210,6 +217,18 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
 
     async modelsFile() {
       return (await request<{ file: string }>('/models/file')).file;
+    },
+
+    async getExport() {
+      return request<TransferFile>('/export');
+    },
+
+    async previewImport(text) {
+      return request<TransferPreview>('/import/preview', { method: 'POST', body: text });
+    },
+
+    async importBots(text) {
+      return request<TransferImport>('/import/bots', { method: 'POST', body: text });
     },
 
     async getSpending(days) {

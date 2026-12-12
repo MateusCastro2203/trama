@@ -651,6 +651,64 @@ describe('the profile: about the person, rules for every bot, limits', () => {
   });
 });
 
+describe('export and import', () => {
+  const file = { format: 'trama-export', version: 1, exportedAt: '2026-12-12T15:00:00.000Z', bots: [], connectors: [] };
+  const make = () => {
+    const imported: unknown[] = [];
+    const transfer = {
+      export: () => file as never,
+      preview: (given: unknown) => ({ bots: [], connectors: [], seen: given }) as never,
+      importBots: async (given: unknown) => {
+        imported.push(given);
+        return { created: [], existing: [], notCreated: [], refused: [], changed: [] };
+      },
+    };
+    return { imported, api: createApp({ harness, bus, registry, drivers: {}, mcpCatalog: {}, token: TOKEN, allowedOrigins: [], transfer }) };
+  };
+  const post = (api: ReturnType<typeof make>['api'], path: string, body: string, headers: Record<string, string> = auth) => api.request(path, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body });
+
+  test('GET /export gives the file', async () => {
+    const { api } = make();
+    expect(await (await api.request('/export', { headers: auth })).json()).toEqual(file);
+  });
+
+  test('POST /import/preview reads the file and changes nothing', async () => {
+    const { api, imported } = make();
+    const res = await post(api, '/import/preview', JSON.stringify(file));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ bots: [], connectors: [], seen: file });
+    expect(imported).toEqual([]);
+  });
+
+  test('POST /import/bots imports the file it was given', async () => {
+    const { api, imported } = make();
+    const res = await post(api, '/import/bots', JSON.stringify(file));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ created: [], existing: [], notCreated: [], refused: [], changed: [] });
+    expect(imported).toEqual([file]);
+  });
+
+  test.each([['text that is not JSON', '{oops'], ['another format', JSON.stringify({ ...file, format: 'x' })], ['an extra field', JSON.stringify({ ...file, extra: 1 })], ['a file that is too large', JSON.stringify({ ...file, pad: 'x'.repeat(2_000_001) })]])('%s is refused on both routes and nothing is imported', async (_label, body) => {
+    const { api, imported } = make();
+    for (const path of ['/import/preview', '/import/bots']) {
+      const res = await post(api, path, body);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'invalid_import' });
+    }
+    expect(imported).toEqual([]);
+  });
+
+  test('all three need the window token; without the dependency there is no route', async () => {
+    const { api, imported } = make();
+    expect((await api.request('/export')).status).toBe(401);
+    expect((await post(api, '/import/preview', JSON.stringify(file), {})).status).toBe(401);
+    expect((await post(api, '/import/bots', JSON.stringify(file), {})).status).toBe(401);
+    expect(imported).toEqual([]);
+    expect((await app.request('/export', { headers: auth })).status).toBe(404);
+    expect((await app.request('/import/bots', { method: 'POST', headers: auth, body: '{}' })).status).toBe(404);
+  });
+});
+
 describe('spending', () => {
   const row = { turns: 1, inputTokens: 10, outputTokens: 5, weightedTokens: 0.015, unmeasured: 0 };
   const make = () => {

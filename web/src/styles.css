@@ -288,12 +288,12 @@ code { font: 0.86em var(--mono); color: var(--muted); }
 .settings-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 14px; color: var(--muted); }
 .settings-row-text strong { color: var(--ink); font-size: 15px; font-weight: 600; }
 .settings-row-actions { flex: none; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.settings-row-actions button, .settings button.ghost { padding: 5px 13px; border-radius: 99px; font-size: 13px; font-weight: 600; background: var(--surface-2); color: var(--ink); }
+.settings-row-actions button, .transfer-list button, .settings button.ghost { padding: 5px 13px; border-radius: 99px; font-size: 13px; font-weight: 600; background: var(--surface-2); color: var(--ink); }
 .settings-row-actions button.danger { background: var(--danger-soft); color: var(--danger); }
-.settings-row-actions button:disabled { opacity: 0.4; }
+.settings-row-actions button:disabled, .transfer-list button:disabled { opacity: 0.4; }
 .settings button.ghost { align-self: flex-start; }
 .settings-label, .settings-section label { margin: 10px 0 0; font-size: 14px; font-weight: 600; color: var(--ink); }
-.settings-section input[type="text"], .settings-section textarea, .settings-section select { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14.5px; }
+.settings-section input[type="text"], .settings-section input[type="password"], .settings-section textarea, .settings-section select { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14.5px; }
 .settings-section textarea { min-height: 120px; resize: vertical; }
 .settings-section textarea.short { min-height: 68px; }
 .settings-section .mono { font-family: var(--mono); font-size: 13.5px; }
@@ -321,6 +321,17 @@ label.settings-row-text { margin: 0; font-weight: 400; }
 .settings-table th:first-child { text-align: left; width: 40%; }
 .settings-table tbody th { font-weight: 600; overflow-wrap: anywhere; }
 .settings-table tfoot th, .settings-table tfoot td { font-weight: 600; }
+
+.transfer-list { list-style: none; margin: 0; padding: 0; }
+.transfer-list li { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; border-top: 1px solid var(--line); }
+.transfer-list li:first-child { border-top: 0; }
+.transfer-list li > span { color: var(--muted); font-size: 14px; }
+.transfer-list .transfer-env { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+.transfer-list .transfer-env label { margin: 0; font-family: var(--mono, ui-monospace, monospace); font-size: 13px; font-weight: 400; }
+.transfer-list button { align-self: flex-start; }
+.transfer-file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.transfer-file + label { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; margin: 0; border-radius: 99px; background: var(--surface-2); font-weight: 600; font-size: 14px; cursor: pointer; }
+.transfer-file:focus-visible + label { outline: 2px solid var(--silver, #c8c8d0); outline-offset: 2px; }
 
 /* A connector in the list, and what opens under it. */
 .connector-name { font-family: var(--mono); }

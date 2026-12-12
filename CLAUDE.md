@@ -26,7 +26,7 @@ Obsidian project note: `Projetos/Trama/Trama.md`.
 | `src/registry` | bots (`bots.json`), group threads (`threads.json`), the MCP catalog and the servers the person added (`user-mcp.ts`, kept in `<home>/mcp-servers.json`); `profile.ts`: about the person, rules for every bot and limits (`<home>/settings.json`) |
 | `src/drivers` | one driver per engine (`claude`, `fake`) |
 | `src/router` | model table (`models.yaml`), task classifier, model choice |
-| `src/team` | the example team: install, cost of a request, rubric, comparison; `spending.ts`: what each bot used, summed from the events |
+| `src/team` | the example team: install, cost of a request, rubric, comparison; `spending.ts`: what each bot used, summed from the events; `transfer.ts`: the export file and the import of bots |
 | `scripts/` | `compare-team.ts`: team in auto against fixed on the largest model; `package-app.ts` and `make-icon.mjs`: the installable app |
 | `src/package` | the closed list of files that go into the app (`stage.ts`) |
 | `src/core` | events, bus, NDJSON store, fold; `data.ts`: what is on disk and the conversations no bot owns |
@@ -82,4 +82,6 @@ TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens
 - Hiding tool calls (`showTools` off) never hides a call that waits for approval.
 - The conversation's width and text size are CSS variables on `.app` (`--chat-width`, `--chat-text`): do not write `760px` or `16.5px` again.
 - Spending is never shown as money: tokens, and tokens times the table's cost weight. It is summed from the conversations on disk at each request; a deleted conversation leaves the sum.
+- An export file never holds a conversation or the value of a connector's variable. Importing creates bots only: a connector of the file is added by the person through the same native box, one at a time.
+- A text function in `web/src/i18n` takes plain values (text, number), never a list: `tests/web/i18n.test.ts` calls every one with a string.
 - The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).

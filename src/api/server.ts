@@ -15,6 +15,7 @@ import type { CanonicalEvent } from '../core/events.ts';
 import { InvalidThreadIdError } from '../core/store.ts';
 import type { DataSummary } from '../core/data.ts';
 import type { Spending } from '../team/spending.ts';
+import { parseTransfer, type TransferFile, type TransferImport, type TransferPreview } from '../team/transfer.ts';
 import type { Driver, ProbeResult } from '../drivers/driver.ts';
 import { InvalidProfileError, type Profile } from '../registry/profile.ts';
 import type { Approvals } from '../gateway/approvals.ts';
@@ -97,6 +98,8 @@ export type AppDeps = {
   modelsFile?: string;
   /** About the person, rules for every bot, limits. */
   profile?: Pick<Profile, 'get' | 'update'>;
+  /** Bots and the person's connectors as one file, and bots created from such a file. Never adds a connector. */
+  transfer?: { export(): TransferFile; preview(file: TransferFile): TransferPreview; importBots(file: TransferFile): Promise<TransferImport> };
   /** What each bot used since a moment, or in all the history when null. */
   spending?: (since: Date | null) => Promise<Spending>;
   /** The clock. Only tests change it. */
@@ -129,6 +132,8 @@ function tokenMatches(header: string | undefined, token: string): boolean {
 }
 
 const SPENDING_DAYS = ['1', '7', '30'];
+/** Fifty bots of twenty thousand characters fit in half of this. */
+const MAX_IMPORT_CHARS = 2_000_000;
 
 export function createApp(deps: AppDeps): Hono {
   const { harness, bus, registry, drivers, mcpCatalog, token, allowedOrigins } = deps;
@@ -207,6 +212,36 @@ export function createApp(deps: AppDeps): Hono {
     // A thread must not keep naming a bot that is gone.
     if (deps.threads && (await deps.threads.forgetBot(id)).length > 0) announceThreads();
     return c.json({ deleted: true });
+  });
+
+  app.get('/export', (c) => (deps.transfer ? c.json(deps.transfer.export()) : c.json({ error: 'not_found' }, 404)));
+
+  /** The file a person handed in, or null when it is not one. */
+  async function transferFile(c: { req: { text(): Promise<string> } }): Promise<TransferFile | null> {
+    try {
+      const text = await c.req.text();
+      return text.length > MAX_IMPORT_CHARS ? null : parseTransfer(JSON.parse(text));
+    } catch {
+      return null;
+    }
+  }
+
+  app.post('/import/preview', async (c) => {
+    if (!deps.transfer) return c.json({ error: 'not_found' }, 404);
+    const file = await transferFile(c);
+    return file === null ? c.json({ error: 'invalid_import' }, 400) : c.json(deps.transfer.preview(file));
+  });
+
+  // Creates bots only. A connector in the file is added by the person, one at a time, through the shell's box.
+  let importQueue: Promise<unknown> = Promise.resolve();
+  app.post('/import/bots', async (c) => {
+    const transfer = deps.transfer;
+    if (!transfer) return c.json({ error: 'not_found' }, 404);
+    const file = await transferFile(c);
+    if (file === null) return c.json({ error: 'invalid_import' }, 400);
+    const run = importQueue.then(() => transfer.importBots(file));
+    importQueue = run.catch(() => {});
+    return c.json(await run);
   });
 
   // `days` is 1, 7 or 30; left out, the whole history.
