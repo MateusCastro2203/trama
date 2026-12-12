@@ -13,6 +13,16 @@ import { TurnTokens } from '../../src/gateway/tokens.ts';
 import { Harness, type BotConfig } from '../../src/harness/harness.ts';
 import { BotRegistry } from '../../src/registry/registry.ts';
 
+import type { ModelTable } from '../../src/router/models.ts';
+import { RateLimits } from '../../src/router/router.ts';
+const flatScores = (score: number) => ({ conversation: score, extraction: score, synthesis: score, code: score, reasoning: score });
+const MODEL_TABLE: ModelTable = {
+  minScore: { low: 50, medium: 70, high: 85 },
+  models: [
+    { model: 'fake/fast', costWeight: 1, source: 'test', scores: flatScores(60) },
+    { model: 'fake/careful', costWeight: 5, source: 'test', scores: flatScores(90) },
+  ],
+};
 const TOKEN = 'test-token';
 const ORIGIN = 'http://localhost:5173';
 const auth = { Authorization: `Bearer ${TOKEN}` };
@@ -71,7 +81,14 @@ async function build(delayMs = 0, limit?: BotConfig[]) {
   tokens = new TurnTokens();
   approvals = new Approvals();
   connectorTools = async () => [{ name: 'read_note', description: 'Reads a note', inputSchema: { secret: '/secret/schema' } }];
-  harness = new Harness({ bus, store: new ThreadStore(root), drivers, bots: registry, tokens });
+  harness = new Harness({
+    bus,
+    store: new ThreadStore(root),
+    drivers,
+    bots: registry,
+    tokens,
+    router: { table: async () => MODEL_TABLE, available: async () => ({ fake: ['fast', 'careful'] }), rateLimits: new RateLimits() },
+  });
   app = createApp({
     harness,
     bus,
@@ -82,6 +99,7 @@ async function build(delayMs = 0, limit?: BotConfig[]) {
     allowedOrigins: [ORIGIN],
     approvals,
     listConnectorTools: (name) => connectorTools(name),
+    models: async () => MODEL_TABLE,
     gateway: { tokens, gateway: { listTools: async () => [], callTool: async () => ({ text: 'ran', isError: false }) } },
   });
 }
@@ -684,3 +702,48 @@ describe('sensitive tools of a bot', () => {
   });
 });
 
+describe('the model table and bots in auto', () => {
+  const auto = { name: 'Chooser', instructions: '', model: 'auto', mcpServers: [] };
+
+  test('GET /models serves the table, behind the window token', async () => {
+    const res = await app.request('/models', { headers: auth });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(MODEL_TABLE);
+    expect((await app.request('/models')).status).toBe(401);
+  });
+
+  test('a bot is created and edited in auto, with the engines it may use', async () => {
+    const created = await post('/bots', { ...auto, allowedEngines: ['fake'] });
+    expect(created.status).toBe(201);
+    expect(((await created.json()) as { bot: BotConfig }).bot).toMatchObject({ model: 'auto', allowedEngines: ['fake'] });
+    const edited = await send('PUT', '/bots/chooser', auto);
+    expect(((await edited.json()) as { bot: BotConfig }).bot).toMatchObject({ model: 'auto', allowedEngines: [] });
+  });
+
+  test.each([
+    ['an engine that does not exist', ['nope']],
+    ['something that is not a list', 'fake'],
+  ])('%s as allowed engine → 400 invalid_bot', async (_name, allowedEngines) => {
+    const res = await post('/bots', { ...auto, allowedEngines });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: allowedEngines === 'fake' ? 'invalid_body' : 'invalid_bot' });
+  });
+
+  test('an easy message and a hard one to a bot in auto are answered by different models, and the history says which', async () => {
+    await post('/bots', auto);
+    const ask = async (text: string) => {
+      expect((await post('/threads/dm-chooser/messages', { botId: 'chooser', text })).status).toBe(202);
+      await harness.idle();
+    };
+    await ask('oi');
+    await ask('Planeje a arquitetura do serviço, passo a passo');
+    const { events } = (await (await app.request('/threads/dm-chooser/events', { headers: auth })).json()) as { events: CanonicalEvent[] };
+    const routes = events.filter((e) => e.type === 'route.decided').map((e) => (e.data as { chosen: string }).chosen);
+    expect(routes).toEqual(['fake/fast', 'fake/careful']);
+    expect(events.filter((e) => e.type === 'turn.started').map((e) => e.data)).toEqual([
+      { engine: 'auto', model: 'auto' },
+      { engine: 'auto', model: 'auto' },
+    ]);
+    expect(events.filter((e) => e.type === 'turn.completed')).toHaveLength(2);
+  });
+});

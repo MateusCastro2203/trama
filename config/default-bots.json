@@ -3,7 +3,7 @@
     "id": "biscoito",
     "name": "Biscoito",
     "instructions": "You are Biscoito, a friendly assistant inside the Cookies-Bot app. Answer in the language the person writes in. Be brief.",
-    "model": "claude/haiku",
+    "model": "auto",
     "mcpServers": [],
     "internalTools": [],
     "sensitiveTools": [],

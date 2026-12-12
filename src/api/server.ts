@@ -20,6 +20,7 @@ import { mountGateway } from '../gateway/http.ts';
 import type { TurnTokens } from '../gateway/tokens.ts';
 import { EngineUnavailableError, TurnActiveError, UnknownBotError, type Harness } from '../harness/harness.ts';
 import type { McpServerEntry } from '../registry/mcp-catalog.ts';
+import type { ModelTable } from '../router/models.ts';
 import { BotLimitError, INTERNAL_TOOLS, InvalidBotError, type BotInput, type BotRegistry } from '../registry/registry.ts';
 
 const MAX_TEXT_LENGTH = 200_000;
@@ -63,6 +64,8 @@ export type AppDeps = {
   /** Per-launch secret. Without it any page open in the browser could drive the core. */
   token: string;
   allowedOrigins: string[];
+  /** Reads the router's model table. */
+  models?: () => Promise<ModelTable>;
   /** The calls waiting for a person. Only this API, behind the window token, settles them. */
   approvals?: Pick<Approvals, 'decide'>;
   /** Starts a connector if needed and lists its tools, for the bot editor. */
@@ -171,6 +174,12 @@ export function createApp(deps: AppDeps): Hono {
 
   /** Tools of the core itself that a bot can be given. The window shows them as checkboxes. */
   app.get('/internal-tools', (c) => c.json({ tools: INTERNAL_TOOLS }));
+
+  /** The router's model table, for reading. It is edited as a file, never through the API. */
+  app.get('/models', async (c) => {
+    if (!deps.models) return c.json({ error: 'not_found' }, 404);
+    return c.json(await deps.models());
+  });
 
   app.get('/threads/:id/events', async (c) => {
     return c.json({ events: await harness.history(c.req.param('id')) });

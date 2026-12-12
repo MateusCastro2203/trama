@@ -23,6 +23,13 @@ function fakeApi(overrides: Partial<Api> = {}) {
       { name: 'list_notes', description: 'Lists the notes' },
       { name: 'read_note', description: 'Reads one note' },
     ]),
+    listModels: vi.fn(async () => ({
+      minScore: { low: 50, medium: 70, high: 85 },
+      models: [
+        { model: 'fake/fast', costWeight: 1, source: 'made up', scores: { conversation: 61, extraction: 62, synthesis: 63, code: 64, reasoning: 65 } },
+        { model: 'fake/careful', costWeight: 5, source: 'made up', scores: { conversation: 91, extraction: 92, synthesis: 93, code: 94, reasoning: 95 } },
+      ],
+    })),
     createBot: vi.fn(async (input) => ({ id: 'new-bot', ...input })),
     updateBot: vi.fn(async (id, input) => ({ id, ...input })),
     deleteBot: vi.fn(async () => {}),
@@ -91,9 +98,10 @@ describe('BotEditor', () => {
   test('an engine that is not installed or not logged in cannot be chosen, and says why', async () => {
     await open(fakeApi());
     const options = Array.from(field(en.editor.engine).options);
-    expect(options.map((o) => [o.value, o.disabled])).toEqual([['fake', false], ['claude', true], ['other', true]]);
-    expect(options[1]!.textContent).toContain(en.editor.notLoggedIn);
-    expect(options[2]!.textContent).toContain(en.editor.notInstalled);
+    expect(options.map((o) => [o.value, o.disabled])).toEqual([['auto', false], ['fake', false], ['claude', true], ['other', true]]);
+    expect(options[0]!.textContent).toBe(en.editor.auto);
+    expect(options[2]!.textContent).toContain(en.editor.notLoggedIn);
+    expect(options[3]!.textContent).toContain(en.editor.notInstalled);
   });
 
   test('a field the core refuses is marked with its message and nothing typed is lost', async () => {
@@ -327,5 +335,88 @@ describe('BotEditor', () => {
       click(en.editor.save);
       expect(await screen.findByText(en.editor.fieldErrors.sensitiveTools)).toBeTruthy();
     });
+  });
+});
+
+describe('BotEditor: automatic model', () => {
+  const autoBot: BotConfig = { ...existing, model: 'auto', allowedEngines: ['fake'] };
+  const box = (name: string) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
+
+  test('choosing Automatic hides the model, and the bot is saved in auto', async () => {
+    const api = fakeApi();
+    await open(api);
+    type(en.editor.name, 'Chooser');
+    type(en.editor.engine, 'auto');
+    expect(screen.queryByLabelText(en.editor.model)).toBeNull();
+    click(en.editor.save);
+    await waitFor(() => expect(api.createBot).toHaveBeenCalledWith(expect.objectContaining({ model: 'auto', allowedEngines: [] })));
+  });
+
+  test('the engines the router may use are boxes; ticking one saves it, and an engine that is not usable cannot be ticked', async () => {
+    const api = fakeApi();
+    await open(api);
+    type(en.editor.name, 'Chooser');
+    type(en.editor.engine, 'auto');
+    expect(box(en.editor.allowEngine('other')).disabled).toBe(true);
+    fireEvent.click(box(en.editor.allowEngine('fake')));
+    click(en.editor.save);
+    await waitFor(() => expect(api.createBot).toHaveBeenCalledWith(expect.objectContaining({ model: 'auto', allowedEngines: ['fake'] })));
+  });
+
+  test('a bot already in auto opens that way, with its engines ticked', async () => {
+    await open(fakeApi(), autoBot);
+    expect(field(en.editor.engine).value).toBe('auto');
+    expect(box(en.editor.allowEngine('fake')).checked).toBe(true);
+    expect(box(en.editor.allowEngine('claude')).checked).toBe(false);
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  test('going to Automatic and back keeps the model that was chosen', async () => {
+    await open(fakeApi(), existing);
+    type(en.editor.engine, 'auto');
+    type(en.editor.engine, 'fake');
+    expect(field(en.editor.model).value).toBe('careful');
+  });
+
+  test('a fixed bot is saved without allowed engines, even if some were ticked while in Automatic', async () => {
+    const api = fakeApi();
+    await open(api, autoBot);
+    type(en.editor.engine, 'fake');
+    click(en.editor.save);
+    await waitFor(() =>
+      expect(api.updateBot).toHaveBeenCalledWith('helper', expect.objectContaining({ model: 'fake/fast', allowedEngines: [] })),
+    );
+  });
+
+  test('in Automatic the model table is shown for reading, with where to edit it', async () => {
+    const api = fakeApi();
+    await open(api);
+    expect(api.listModels).not.toHaveBeenCalled();
+    type(en.editor.engine, 'auto');
+    const table = await screen.findByRole('table', { name: en.editor.modelTable });
+    const rows = within(table).getAllByRole('row');
+    expect(rows).toHaveLength(3);
+    expect(within(rows[1]!).getByText('fake/fast')).toBeTruthy();
+    expect(within(rows[2]!).getByText('95')).toBeTruthy();
+    expect(screen.getByText(/models\.yaml/)).toBeTruthy();
+    expect(table.querySelector('input, select, button')).toBeNull();
+  });
+
+  test('a table that cannot be read says so and does not block saving', async () => {
+    const api = fakeApi({ listModels: vi.fn(async () => Promise.reject(new ApiError('generic', 500))) });
+    await open(api);
+    type(en.editor.name, 'Chooser');
+    type(en.editor.engine, 'auto');
+    expect(await screen.findByText(en.editor.modelTableUnavailable)).toBeTruthy();
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  test('a refused list of engines is explained under the boxes', async () => {
+    const api = fakeApi({ createBot: vi.fn(async () => Promise.reject(new ApiError('invalid_bot', 400, 'allowedEngines'))) });
+    await open(api);
+    type(en.editor.name, 'Chooser');
+    type(en.editor.engine, 'auto');
+    click(en.editor.save);
+    expect(await screen.findByText(en.editor.fieldErrors.allowedEngines)).toBeTruthy();
   });
 });

@@ -128,14 +128,14 @@ describe('core process', () => {
     expect((await fetch(`http://127.0.0.1:${port}/health`)).status).toBe(200);
   }, 20_000);
 
-  async function runBiscoitoTurn(env: Record<string, string>) {
+  async function runBiscoitoTurn(env: Record<string, string>, botId = 'biscoito') {
     const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0', ...env });
     const base = `http://127.0.0.1:${await core.port}`;
     const headers = { Authorization: 'Bearer secret', 'content-type': 'application/json' };
-    const sent = await fetch(`${base}/threads/dm-biscoito/messages`, {
+    const sent = await fetch(`${base}/threads/dm-${botId}/messages`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ botId: 'biscoito', text: 'oi' }),
+      body: JSON.stringify({ botId, text: 'oi' }),
     });
     expect(sent.status).toBe(202);
 
@@ -143,27 +143,43 @@ describe('core process', () => {
     const ended = () => events.some((e) => e.type === 'turn.completed' || e.type === 'turn.failed');
     for (let attempt = 0; attempt < 200 && !ended(); attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 50));
-      events = ((await (await fetch(`${base}/threads/dm-biscoito/events`, { headers })).json()) as { events: typeof events }).events;
+      events = ((await (await fetch(`${base}/threads/dm-${botId}/events`, { headers })).json()) as { events: typeof events }).events;
     }
     return { base, events };
   }
 
-  test('Biscoito answers through the claude CLI and its session is recorded', async () => {
+  test('Biscoito, in auto, is routed to the cheapest claude model, answers through the CLI and its session is recorded', async () => {
     const { events } = await runBiscoitoTurn({ COOKIES_CLAUDE_BIN: fakeClaude, FAKE_CLAUDE_MODE: 'ok' });
 
     expect(events.at(-1)!.type).toBe('turn.completed');
-    expect(events.find((e) => e.type === 'turn.started')!.data).toEqual({ engine: 'claude', model: 'haiku' });
+    expect(events.find((e) => e.type === 'turn.started')!.data).toEqual({ engine: 'auto', model: 'auto' });
+    expect(events.find((e) => e.type === 'route.decided')!.data).toMatchObject({
+      chosen: 'claude/haiku',
+      classifiedBy: 'rules',
+      reason: 'cheapest_eligible',
+    });
     expect(events.find((e) => e.type === 'text.done')!.data).toEqual({ text: 'hello from the probe' });
     expect(events.find((e) => e.type === 'session.ref')!.data).toMatchObject({ engine: 'claude' });
   }, 20_000);
 
   test('without the claude CLI the turn fails clearly and the core keeps running', async () => {
-    const { base, events } = await runBiscoitoTurn({ COOKIES_CLAUDE_BIN: '/no/such/claude' });
+    const { base, events } = await runBiscoitoTurn({ COOKIES_CLAUDE_BIN: '/no/such/claude' }, 'arquivista');
 
     expect(events.at(-1)).toMatchObject({
       type: 'turn.failed',
       data: { code: 'driver_error', message: 'claude CLI not found' },
     });
+    expect((await fetch(`${base}/health`)).status).toBe(200);
+  }, 20_000);
+
+  test('without the claude CLI a bot in auto has no model to run on, and says so', async () => {
+    const { base, events } = await runBiscoitoTurn({ COOKIES_CLAUDE_BIN: '/no/such/claude' });
+
+    expect(events.at(-1)).toMatchObject({
+      type: 'turn.failed',
+      data: { code: 'driver_error', message: 'no model is available for this bot' },
+    });
+    expect(events.some((e) => e.type === 'route.decided')).toBe(false);
     expect((await fetch(`${base}/health`)).status).toBe(200);
   }, 20_000);
 
@@ -432,6 +448,22 @@ describe('core process', () => {
       expect(await core.exited).toBe(0);
     }, 40_000);
   });
+
+  test('the model table is copied to the data folder on first run and served', async () => {
+    const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0', COOKIES_CLAUDE_BIN: fakeClaude });
+    const base = `http://127.0.0.1:${await core.port}`;
+    const table = (await (await fetch(`${base}/models`, { headers: { Authorization: 'Bearer secret' } })).json()) as {
+      models: { model: string }[];
+    };
+    expect(table.models.map((m) => m.model)).toEqual(['claude/haiku', 'claude/sonnet', 'claude/opus', 'claude/fable']);
+    expect(await readFile(join(home, 'models.yaml'), 'utf8')).toBe(
+      await readFile(join(import.meta.dirname, '../../config/models.yaml'), 'utf8'),
+    );
+    const engines = (await (await fetch(`${base}/engines`, { headers: { Authorization: 'Bearer secret' } })).json()) as {
+      engines: { id: string; models: string[] }[];
+    };
+    expect(engines.engines.find((e) => e.id === 'claude')!.models).toContain('fable');
+  }, 20_000);
 
   test('a port that is not a number is rejected with code 1', async () => {
     const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: 'abc' });

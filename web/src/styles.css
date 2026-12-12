@@ -165,3 +165,12 @@ code { font: 0.82em var(--mono); color: var(--muted); }
 /* A turn one bot ran for another: set in from the edge, with the task it was given. */
 .message[data-child] { margin-left: 28px; padding-left: 10px; border-left: 2px solid var(--line, var(--muted)); }
 .task { margin: 0; padding: 0 4px; font-size: 0.78rem; color: var(--muted); font-style: italic; max-width: 100%; overflow-wrap: anywhere; }
+
+/* The model the router chose for a message, and why. */
+.route { margin: 0; padding: 0 4px; font-size: 0.75rem; color: var(--muted); max-width: 100%; overflow-wrap: anywhere; }
+
+/* The router's model table in the editor: for reading only. */
+.model-table { border-collapse: collapse; font-size: 0.8rem; width: 100%; }
+.model-table th, .model-table td { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: right; font-weight: 400; }
+.model-table th:first-child { text-align: left; }
+.model-table thead th { color: var(--muted); }

@@ -244,3 +244,62 @@ describe('Thread', () => {
     });
   });
 });
+
+describe('Thread: the model the router chose', () => {
+  const autoBot: BotConfig = { ...bot, model: 'auto' };
+  const routed = (change: Partial<ThreadState['messages'][number]> = {}): ThreadState => ({
+    threadId: 'dm-biscoito',
+    activeTurnId: null,
+    seenIds: new Set(),
+    messages: [
+      {
+        id: 't1', role: 'bot', botId: 'biscoito', text: 'done', status: 'done', error: null, usage: null, tools: [], parentTurnId: null, task: null,
+        route: { chosen: 'claude/sonnet', taskType: 'synthesis', difficulty: 'medium', reason: 'cheapest_eligible' },
+        ...change,
+      },
+    ],
+  });
+  const show = (thread: ThreadState, of: BotConfig = autoBot) => render(<Thread onDecide={noDecision} bot={of} bots={[of]} thread={thread} />);
+
+  test('under the answer: the model, the kind of task and why, in words', () => {
+    show(routed());
+    const line = screen.getByText(/claude\/sonnet/).closest('p')!;
+    expect(line.textContent).toBe(`claude/sonnet · ${en.route.taskType.synthesis}, ${en.route.difficulty.medium} · ${en.route.reason.cheapest_eligible}`);
+  });
+
+  test.each(['cheapest_eligible', 'best_available', 'retry_after_rate_limit'] as const)('the reason %s has its own sentence', (reason) => {
+    show(routed({ route: { chosen: 'claude/opus', taskType: 'code', difficulty: 'high', reason } }));
+    expect(screen.getByText(new RegExp(en.route.reason[reason].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeTruthy();
+  });
+
+  test('every reason, kind and difficulty has a different text', () => {
+    for (const group of [en.route.reason, en.route.taskType, en.route.difficulty]) {
+      const texts = Object.values(group);
+      expect(new Set(texts).size).toBe(texts.length);
+    }
+  });
+
+  test('while the model is being chosen the message says so', () => {
+    show(routed({ text: '', status: 'streaming', route: null }));
+    expect(screen.getByText(en.route.choosing)).toBeTruthy();
+  });
+
+  test('once text arrives without a route, nothing claims to be choosing', () => {
+    show(routed({ text: 'hello', status: 'streaming', route: null }));
+    expect(screen.queryByText(en.route.choosing)).toBeNull();
+  });
+
+  test('a bot with a fixed model shows neither', () => {
+    show(routed({ text: '', status: 'streaming', route: null }), bot);
+    expect(screen.queryByText(en.route.choosing)).toBeNull();
+    cleanup();
+    show(routed({ route: null }), bot);
+    expect(screen.queryByText(/·/)).toBeNull();
+  });
+
+  test('no model to choose from is explained in the interface language', () => {
+    show(routed({ text: '', status: 'failed', route: null, error: 'no model is available for this bot' }));
+    expect(screen.getByText(new RegExp(en.errors.no_model.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeTruthy();
+    expect(screen.queryByText(/no model is available/)).toBeNull();
+  });
+});

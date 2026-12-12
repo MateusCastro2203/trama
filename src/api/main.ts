@@ -138,6 +138,7 @@ const app = createApp({
   allowedOrigins,
   approvals,
   listConnectorTools: (name) => connectors.listTools(name),
+  models: loadModels,
   gateway: { gateway, tokens },
 });
 

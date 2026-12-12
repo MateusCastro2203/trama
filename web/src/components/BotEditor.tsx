@@ -8,11 +8,14 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import type { BotConfig } from '../../../src/harness/harness.ts';
 import type { InternalTool } from '../../../src/registry/registry.ts';
-import { ApiError, type Api, type ConnectorTool, type EngineInfo, type McpServerInfo } from '../api.ts';
+import { ApiError, type Api, type ConnectorTool, type EngineInfo, type McpServerInfo, type ModelTable } from '../api.ts';
 import { errorText, useT } from '../i18n/index.ts';
 
-type Field = 'name' | 'instructions' | 'model' | 'mcpServers' | 'internalTools' | 'sensitiveTools';
-const FIELDS: readonly string[] = ['name', 'instructions', 'model', 'mcpServers', 'internalTools', 'sensitiveTools'];
+type Field = 'name' | 'instructions' | 'model' | 'mcpServers' | 'internalTools' | 'sensitiveTools' | 'allowedEngines';
+const FIELDS: readonly string[] = ['name', 'instructions', 'model', 'mcpServers', 'internalTools', 'sensitiveTools', 'allowedEngines'];
+/** In the engine list, the choice that hands the model to the router. Also what such a bot has as its model. */
+const AUTO = 'auto';
+const TASK_TYPES = ['conversation', 'extraction', 'synthesis', 'code', 'reasoning'] as const;
 /** Joins a connector's name to a tool's name, as in the registry. */
 const SEPARATOR = '__';
 
@@ -43,6 +46,11 @@ export function BotEditor(props: {
   const [servers, setServers] = useState<string[]>(bot?.mcpServers ?? []);
   const [internal, setInternal] = useState<string[]>(bot?.internalTools ?? []);
   const [sensitive, setSensitive] = useState<string[]>(bot?.sensitiveTools ?? []);
+  const [allowed, setAllowed] = useState<string[]>(bot?.allowedEngines ?? []);
+  /** What was chosen before switching to automatic, so switching back does not lose it. */
+  const [lastFixed, setLastFixed] = useState<{ engine: string; model: string } | null>(null);
+  /** The router's table, asked for only when automatic is chosen. */
+  const [table, setTable] = useState<ModelTable | 'error' | null>(null);
 
   /** Tools of each checked connector: the list, 'error', or absent while loading. */
   const [toolsOf, setToolsOf] = useState<Record<string, ConnectorTool[] | 'error'>>({});
@@ -93,6 +101,19 @@ export function BotEditor(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, checkedServers, options]);
 
+  const isAuto = engine === AUTO;
+  useEffect(() => {
+    if (!isAuto) return;
+    let alive = true;
+    api.listModels().then(
+      (loaded) => alive && setTable(loaded),
+      () => alive && setTable('error'),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [api, isAuto]);
+
   const title = bot ? t.editor.titleEdit(bot.name) : t.editor.titleNew;
 
   if (options === null) {
@@ -120,13 +141,23 @@ export function BotEditor(props: {
   /** The bot's own engine and model may be kept even while that engine is logged out. */
   const keepsOwnModel = bot !== null && bot.model === `${engine}/${model}`;
   const modelOk =
-    engineInfo !== undefined && model !== '' && (offered.includes(model) || (!usable(engineInfo) && keepsOwnModel));
+    isAuto ||
+    (engineInfo !== undefined && model !== '' && (offered.includes(model) || (!usable(engineInfo) && keepsOwnModel)));
   const staleServers = servers.filter((server) => !options.servers.some((s) => s.name === server));
   const canSave = !busy && name.trim() !== '' && modelOk && staleServers.length === 0;
 
   function chooseEngine(id: string) {
+    if (id === AUTO) {
+      if (!isAuto) setLastFixed({ engine, model });
+      setEngine(AUTO);
+      return;
+    }
     setEngine(id);
-    setModel(options?.engines.find((e) => e.id === id)?.models[0] ?? '');
+    setModel(lastFixed?.engine === id ? lastFixed.model : (options?.engines.find((e) => e.id === id)?.models[0] ?? ''));
+  }
+
+  function toggleAllowed(id: string) {
+    setAllowed((all) => (all.includes(id) ? all.filter((x) => x !== id) : [...all, id]));
   }
 
   function toggleServer(server: string) {
@@ -208,7 +239,16 @@ export function BotEditor(props: {
     setBusy(true);
     setFieldError(null);
     setNotice(null);
-    const input = { name, instructions, model: `${engine}/${model}`, mcpServers: servers, internalTools: internal as InternalTool[], sensitiveTools: sensitive, allowedEngines: bot?.allowedEngines ?? [] };
+    const input = {
+      name,
+      instructions,
+      model: isAuto ? AUTO : `${engine}/${model}`,
+      mcpServers: servers,
+      internalTools: internal as InternalTool[],
+      sensitiveTools: sensitive,
+      // The list only means something to the router.
+      allowedEngines: isAuto ? allowed : [],
+    };
     try {
       props.onSaved(bot ? await api.updateBot(bot.id, input) : await api.createBot(input));
     } catch (error) {
@@ -276,7 +316,8 @@ export function BotEditor(props: {
         <div>
           <label htmlFor={`${ids}-engine`}>{t.editor.engine}</label>
           <select id={`${ids}-engine`} value={engine} onChange={(e) => chooseEngine(e.target.value)} {...invalid('model')}>
-            {engine !== '' && !engineInfo && (
+            <option value={AUTO}>{t.editor.auto}</option>
+            {engine !== '' && !isAuto && !engineInfo && (
               <option value={engine}>
                 {engine} ({t.editor.unavailable})
               </option>
@@ -289,21 +330,81 @@ export function BotEditor(props: {
             ))}
           </select>
         </div>
-        <div>
-          <label htmlFor={`${ids}-model`}>{t.editor.model}</label>
-          <select id={`${ids}-model`} value={model} onChange={(e) => setModel(e.target.value)} {...invalid('model')}>
-            {!offered.includes(model) && (
-              <option value={model}>{model === '' ? '' : `${model} (${t.editor.unavailable})`}</option>
-            )}
-            {offered.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!isAuto && (
+          <div>
+            <label htmlFor={`${ids}-model`}>{t.editor.model}</label>
+            <select id={`${ids}-model`} value={model} onChange={(e) => setModel(e.target.value)} {...invalid('model')}>
+              {!offered.includes(model) && (
+                <option value={model}>{model === '' ? '' : `${model} (${t.editor.unavailable})`}</option>
+              )}
+              {offered.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
       {errorFor('model')}
+
+      {isAuto && (
+        <>
+          <p className="field-hint">{t.editor.autoHint}</p>
+          <fieldset>
+            <legend>{t.editor.allowedEngines}</legend>
+            {options.engines.map((e) => (
+              <label key={e.id} className="check">
+                <input
+                  type="checkbox"
+                  aria-label={t.editor.allowEngine(e.id)}
+                  checked={allowed.includes(e.id)}
+                  disabled={!usable(e) && !allowed.includes(e.id)}
+                  onChange={() => toggleAllowed(e.id)}
+                />
+                <span>{engineLabel(e)}</span>
+              </label>
+            ))}
+            <p className="field-hint">{t.editor.allowedEnginesHint}</p>
+          </fieldset>
+          {errorFor('allowedEngines')}
+
+          {table === null && <p className="field-hint">{t.editor.loadingTable}</p>}
+          {table === 'error' && <p className="field-hint">{t.editor.modelTableUnavailable}</p>}
+          {table !== null && table !== 'error' && (
+            <>
+              <table className="model-table" aria-label={t.editor.modelTable}>
+                <thead>
+                  <tr>
+                    <th scope="col">{t.editor.modelColumn}</th>
+                    <th scope="col">{t.editor.cost}</th>
+                    {TASK_TYPES.map((type) => (
+                      <th key={type} scope="col">
+                        {t.route.taskType[type]}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {table.models.map((entry) => (
+                    <tr key={entry.model} title={entry.source}>
+                      <th scope="row">
+                        <code>{entry.model}</code>
+                      </th>
+                      <td>{entry.costWeight}</td>
+                      {TASK_TYPES.map((type) => (
+                        <td key={type}>{entry.scores[type]}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="field-hint">{t.editor.minScore(table.minScore.low, table.minScore.medium, table.minScore.high)}</p>
+              <p className="field-hint">{t.editor.modelTableHint}</p>
+            </>
+          )}
+        </>
+      )}
 
       <fieldset>
         <legend>{t.editor.mcpServers}</legend>

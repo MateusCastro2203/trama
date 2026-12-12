@@ -7,7 +7,10 @@ import type { Dict } from '../i18n/pt.ts';
 
 /** Engine failures the window knows how to say in the person's language; the rest is shown as it came. */
 function failureText(t: Dict, error: string): string {
-  return error === 'claude CLI not found' ? t.errors.engine_missing : error;
+  if (error === 'claude CLI not found') return t.errors.engine_missing;
+  if (error === 'no model is available for this bot') return t.errors.no_model;
+  if (error === 'the model hit its rate limit and no other model is available') return t.errors.rate_limited;
+  return error;
 }
 
 /** How close to the bottom still counts as "following the conversation". */
@@ -112,6 +115,15 @@ export function Thread(props: {
     return parent ? nameOf(parent.botId) : null;
   };
 
+  /** A bot in auto whose turn has started and has no model yet. */
+  const choosing = (message: (typeof messages)[number]) =>
+    message.role === 'bot' &&
+    message.status === 'streaming' &&
+    message.route === null &&
+    message.text === '' &&
+    message.tools.length === 0 &&
+    props.bots.find((bot) => bot.id === message.botId)?.model === 'auto';
+
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -158,6 +170,12 @@ export function Thread(props: {
                 {message.text}
                 {message.status === 'streaming' && <span className="cursor" aria-label={t.working} />}
               </div>
+              {message.route !== null && (
+                <p className="route">
+                  {`${message.route.chosen} · ${t.route.taskType[message.route.taskType]}, ${t.route.difficulty[message.route.difficulty]} · ${t.route.reason[message.route.reason]}`}
+                </p>
+              )}
+              {choosing(message) && <p className="route">{t.route.choosing}</p>}
               {message.tools.length > 0 && (
                 <ul className="tools" aria-label={t.toolCalls}>
                   {message.tools.map((tool) =>

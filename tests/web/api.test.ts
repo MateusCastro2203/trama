@@ -97,6 +97,14 @@ describe('createApi', () => {
     expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe('http://127.0.0.1:9999/mcp-servers/notes/tools');
   });
 
+  test('listModels returns the model table', async () => {
+    const table = { minScore: { low: 1, medium: 2, high: 3 }, models: [] };
+    const fetchMock = vi.fn(async () => jsonResponse(200, table));
+    const api = createApi(cfg, fetchMock as unknown as typeof fetch);
+    expect(await api.listModels()).toEqual(table);
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe('http://127.0.0.1:9999/models');
+  });
+
   test('cancel returns the cancelled flag', async () => {
     const api = createApi(cfg, (async () => jsonResponse(200, { cancelled: true })) as typeof fetch);
     expect(await api.cancel('t1')).toBe(true);
