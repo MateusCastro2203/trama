@@ -13,7 +13,7 @@ export type BotConfig = {
   id: string;
   name: string;
   instructions: string;
-  /** `engine/model`, e.g. `claude/haiku`. */
+  /** `engine/model`, e.g. `claude/haiku`, or `auto`: the router picks one for each turn. */
   model: string;
   /** Names from the MCP server catalog. */
   mcpServers: string[];
@@ -25,14 +25,19 @@ export type BotConfig = {
    * internal tool (`delegate`).
    */
   sensitiveTools: string[];
+  /** For a bot in `auto`: the engines the router may pick from. Empty means any. */
+  allowedEngines: string[];
 };
+
+export const AUTO_MODEL = 'auto';
 
 export const INTERNAL_TOOLS = ['delegate', 'read_thread'] as const;
 export type InternalTool = (typeof INTERNAL_TOOLS)[number];
 
-export type BotInput = Omit<BotConfig, 'id' | 'internalTools' | 'sensitiveTools'> & {
+export type BotInput = Omit<BotConfig, 'id' | 'internalTools' | 'sensitiveTools' | 'allowedEngines'> & {
   internalTools?: InternalTool[];
   sensitiveTools?: string[];
+  allowedEngines?: string[];
 };
 
 export const MAX_SENSITIVE_TOOLS = 50;
@@ -61,7 +66,7 @@ export class UnknownBotError extends Error {
 }
 
 export class InvalidBotError extends Error {
-  readonly field: 'name' | 'instructions' | 'model' | 'mcpServers' | 'internalTools' | 'sensitiveTools';
+  readonly field: 'name' | 'instructions' | 'model' | 'mcpServers' | 'internalTools' | 'sensitiveTools' | 'allowedEngines';
 
   constructor(field: InvalidBotError['field'], message: string) {
     super(message);
@@ -97,6 +102,7 @@ const fileSchema = z.strictObject({
         mcpServers: z.array(z.string().min(1).max(40)).max(50),
         internalTools: z.array(z.enum(INTERNAL_TOOLS)).max(INTERNAL_TOOLS.length).default([]),
         sensitiveTools: z.array(z.string().min(1).max(120)).max(MAX_SENSITIVE_TOOLS).default([]),
+        allowedEngines: z.array(z.string().min(1).max(40)).max(20).default([]),
       }),
     )
     .max(MAX_BOTS)
@@ -109,6 +115,7 @@ const copy = (bot: BotConfig): BotConfig => ({
   mcpServers: [...bot.mcpServers],
   internalTools: [...bot.internalTools],
   sensitiveTools: [...bot.sensitiveTools],
+  allowedEngines: [...bot.allowedEngines],
 });
 
 /** "Café com Leite!" → "cafe-com-leite". */
@@ -238,7 +245,7 @@ export class BotRegistry implements BotSource {
     const engines = this.engines();
     const engine = separator > 0 ? input.model.slice(0, separator) : '';
     const models = Object.hasOwn(engines, engine) ? engines[engine] : undefined;
-    if (!models || !models.includes(input.model.slice(separator + 1))) {
+    if (input.model !== AUTO_MODEL && (!models || !models.includes(input.model.slice(separator + 1)))) {
       throw new InvalidBotError('model', `unknown engine or model: ${String(input.model)}`);
     }
 
@@ -279,6 +286,15 @@ export class BotRegistry implements BotSource {
       throw new InvalidBotError('sensitiveTools', 'a sensitive tool must belong to a connector or internal tool of this bot');
     }
 
+    const allowed = input.allowedEngines ?? [];
+    if (
+      !Array.isArray(allowed) ||
+      new Set(allowed).size !== allowed.length ||
+      allowed.some((id) => typeof id !== 'string' || !Object.hasOwn(engines, id))
+    ) {
+      throw new InvalidBotError('allowedEngines', 'unknown or repeated engine');
+    }
+
     return {
       name,
       instructions: input.instructions,
@@ -286,6 +302,7 @@ export class BotRegistry implements BotSource {
       mcpServers: [...servers],
       internalTools: [...internal],
       sensitiveTools: [...sensitive],
+      allowedEngines: [...allowed],
     };
   }
 

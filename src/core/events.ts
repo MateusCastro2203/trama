@@ -25,6 +25,18 @@ export const TASK_MAX_CHARS = 4_000;
 export const TOOL_INPUT_MAX_CHARS = 2_000;
 export const TOOL_PREVIEW_MAX_CHARS = 500;
 
+export const TASK_TYPES = ['conversation', 'extraction', 'synthesis', 'code', 'reasoning'] as const;
+export type TaskType = (typeof TASK_TYPES)[number];
+export const DIFFICULTIES = ['low', 'medium', 'high'] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number];
+export const CANDIDATE_STATUSES = ['eligible', 'below_minimum', 'not_allowed', 'unavailable', 'rate_limited'] as const;
+export type CandidateStatus = (typeof CANDIDATE_STATUSES)[number];
+export const ROUTE_REASONS = ['cheapest_eligible', 'best_available', 'retry_after_rate_limit'] as const;
+export type RouteReason = (typeof ROUTE_REASONS)[number];
+export const MAX_ROUTE_CANDIDATES = 30;
+/** `engine/model`, as in a bot's configuration. */
+const modelName = z.string().min(1).max(200);
+
 const toolRef = z.strictObject({ toolId: z.string().min(1).max(TOOL_ID_MAX_CHARS) });
 
 const eventSchema = z.discriminatedUnion('type', [
@@ -85,6 +97,34 @@ const eventSchema = z.discriminatedUnion('type', [
       preview: z.string().max(TOOL_PREVIEW_MAX_CHARS),
     }),
   }),
+  z.strictObject({
+    ...base,
+    type: z.literal('route.decided'),
+    data: z.strictObject({
+      taskType: z.enum(TASK_TYPES),
+      difficulty: z.enum(DIFFICULTIES),
+      classifiedBy: z.enum(['rules', 'model', 'default']),
+      classifier: z
+        .strictObject({
+          model: modelName,
+          inputTokens: z.number().int().nonnegative(),
+          outputTokens: z.number().int().nonnegative(),
+        })
+        .optional(),
+      candidates: z
+        .array(
+          z.strictObject({
+            model: modelName,
+            score: z.number(),
+            costWeight: z.number(),
+            status: z.enum(CANDIDATE_STATUSES),
+          }),
+        )
+        .max(MAX_ROUTE_CANDIDATES),
+      chosen: modelName,
+      reason: z.enum(ROUTE_REASONS),
+    }),
+  }),
   z.strictObject({ ...base, type: z.literal('tool.approval_needed'), data: toolRef }),
   z.strictObject({ ...base, type: z.literal('tool.approved'), data: toolRef }),
   z.strictObject({
@@ -110,7 +150,8 @@ export type EventType =
   | 'tool.result'
   | 'tool.approval_needed'
   | 'tool.approved'
-  | 'tool.denied';
+  | 'tool.denied'
+  | 'route.decided';
 
 export type EventData = {
   'user.message': { text: string };
@@ -143,6 +184,23 @@ export type EventData = {
   'tool.approval_needed': { toolId: string };
   'tool.approved': { toolId: string };
   'tool.denied': { toolId: string; reason: 'user' | 'timeout' | 'cancelled' };
+  /**
+   * A bot in `auto` had its model picked for this turn. Its `turn.started`
+   * says engine and model `auto`; this event, right after, says what was
+   * chosen, among which candidates, and why. A turn redone after a rate limit
+   * has a second one.
+   */
+  'route.decided': {
+    taskType: TaskType;
+    difficulty: Difficulty;
+    /** `default`: the rules did not decide and the model could not be asked. */
+    classifiedBy: 'rules' | 'model' | 'default';
+    /** What asking a model to classify cost. Only when `classifiedBy` is `model`. */
+    classifier?: { model: string; inputTokens: number; outputTokens: number };
+    candidates: { model: string; score: number; costWeight: number; status: CandidateStatus }[];
+    chosen: string;
+    reason: RouteReason;
+  };
 };
 
 export type CanonicalEvent<T extends EventType = EventType> = {

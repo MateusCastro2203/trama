@@ -12,7 +12,7 @@ const engines = [
   { id: 'other', installed: false, loggedIn: false, models: [] },
 ];
 const servers = [{ name: 'notes', description: { pt: 'Notas de exemplo', en: 'Sample notes' } }];
-const existing: BotConfig = { id: 'helper', name: 'Helper', instructions: 'help', model: 'fake/careful', mcpServers: ['notes'], internalTools: [], sensitiveTools: [] };
+const existing: BotConfig = { id: 'helper', name: 'Helper', instructions: 'help', model: 'fake/careful', mcpServers: ['notes'], internalTools: [], sensitiveTools: [], allowedEngines: [] };
 
 function fakeApi(overrides: Partial<Api> = {}) {
   const api = {
@@ -60,7 +60,7 @@ describe('BotEditor', () => {
     click(en.editor.save);
 
     await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
-    const created = { name: 'Scribe', instructions: 'Write things down.', model: 'fake/careful', mcpServers: ['notes'], internalTools: [], sensitiveTools: [] };
+    const created = { name: 'Scribe', instructions: 'Write things down.', model: 'fake/careful', mcpServers: ['notes'], internalTools: [], sensitiveTools: [], allowedEngines: [] };
     expect(api.createBot).toHaveBeenCalledWith(created);
     expect(handlers.onSaved).toHaveBeenCalledWith({ id: 'new-bot', ...created });
   });
@@ -83,7 +83,7 @@ describe('BotEditor', () => {
       instructions: 'help',
       model: 'fake/careful',
       mcpServers: ['notes'],
-      internalTools: [], sensitiveTools: [],
+      internalTools: [], sensitiveTools: [], allowedEngines: [],
     });
     expect(api.createBot).not.toHaveBeenCalled();
   });
@@ -128,7 +128,7 @@ describe('BotEditor', () => {
   });
 
   test('a server or engine that no longer exists is shown as unavailable and blocks saving until replaced', async () => {
-    const stale: BotConfig = { ...existing, model: 'gone/big', mcpServers: ['vanished'], internalTools: [], sensitiveTools: [] };
+    const stale: BotConfig = { ...existing, model: 'gone/big', mcpServers: ['vanished'], internalTools: [], sensitiveTools: [], allowedEngines: [] };
     await open(fakeApi(), stale);
 
     expect(field(en.editor.engine).value).toBe('gone');
@@ -147,7 +147,7 @@ describe('BotEditor', () => {
 
   test('a bot on an engine that is merely logged out can still be renamed', async () => {
     const api = fakeApi();
-    const handlers = await open(api, { ...existing, model: 'claude/haiku', mcpServers: [], internalTools: [], sensitiveTools: [] });
+    const handlers = await open(api, { ...existing, model: 'claude/haiku', mcpServers: [], internalTools: [], sensitiveTools: [], allowedEngines: [] });
     expect(field(en.editor.engine).value).toBe('claude');
     type(en.editor.name, 'Still mine');
     click(en.editor.save);
@@ -209,18 +209,18 @@ describe('BotEditor', () => {
       fireEvent.click(box(/^delegate/));
       click(en.editor.save);
       await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
-      expect(api.createBot).toHaveBeenCalledWith(expect.objectContaining({ name: 'Boss', internalTools: ['delegate'], sensitiveTools: [] }));
+      expect(api.createBot).toHaveBeenCalledWith(expect.objectContaining({ name: 'Boss', internalTools: ['delegate'], sensitiveTools: [], allowedEngines: [] }));
     });
 
     test('an existing bot opens with its internal tools checked and can lose one', async () => {
       const api = fakeApi();
-      const handlers = await open(api, { ...existing, internalTools: ['delegate', 'read_thread'], sensitiveTools: [] });
+      const handlers = await open(api, { ...existing, internalTools: ['delegate', 'read_thread'], sensitiveTools: [], allowedEngines: [] });
       expect(box(/^delegate/).checked).toBe(true);
       expect(box(/^read_thread/).checked).toBe(true);
       fireEvent.click(box(/^read_thread/));
       click(en.editor.save);
       await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
-      expect(api.updateBot).toHaveBeenCalledWith('helper', expect.objectContaining({ internalTools: ['delegate'], sensitiveTools: [] }));
+      expect(api.updateBot).toHaveBeenCalledWith('helper', expect.objectContaining({ internalTools: ['delegate'], sensitiveTools: [], allowedEngines: [] }));
     });
 
     test('a refused internal tool is explained next to the boxes', async () => {
@@ -265,7 +265,7 @@ describe('BotEditor', () => {
 
     test('an existing bot opens with its marks; the whole connector covers and locks each tool', async () => {
       const api = fakeApi();
-      const handlers = await open(api, { ...existing, sensitiveTools: ['notes__read_note'] });
+      const handlers = await open(api, { ...existing, sensitiveTools: ['notes__read_note'], allowedEngines: [] });
       await screen.findByText('Reads one note');
       expect(ask('read_note').checked).toBe(true);
       expect(ask('list_notes').checked).toBe(false);
@@ -280,7 +280,7 @@ describe('BotEditor', () => {
 
     test('unchecking the connector drops its marks', async () => {
       const api = fakeApi();
-      const handlers = await open(api, { ...existing, internalTools: ['delegate'], sensitiveTools: ['notes', 'notes__read_note', 'delegate'] });
+      const handlers = await open(api, { ...existing, internalTools: ['delegate'], sensitiveTools: ['notes', 'notes__read_note', 'delegate'], allowedEngines: [] });
       await screen.findByText('Reads one note');
       fireEvent.click(screen.getByRole('checkbox', { name: /^notes/ }));
       click(en.editor.save);
@@ -312,7 +312,7 @@ describe('BotEditor', () => {
 
     test('a mark on a tool the connector no longer has is shown and can be removed', async () => {
       const api = fakeApi();
-      const handlers = await open(api, { ...existing, sensitiveTools: ['notes__old_tool'] });
+      const handlers = await open(api, { ...existing, sensitiveTools: ['notes__old_tool'], allowedEngines: [] });
       await screen.findByText('Reads one note');
       expect(ask('old_tool').checked).toBe(true);
       fireEvent.click(ask('old_tool'));

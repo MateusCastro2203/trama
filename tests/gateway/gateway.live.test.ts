@@ -245,7 +245,7 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('a sensitive tool with the rea
         instructions: 'You answer from the notes, always by reading the note with your tools first. If a tool call is refused, do not try it again: say plainly that you could not read the note. Be brief.',
         model: 'claude/haiku',
         mcpServers: ['notes'],
-        sensitiveTools: ['notes__read_note'],
+        sensitiveTools: ['notes__read_note'], allowedEngines: [],
       }),
     });
     expect(created.status).toBe(201);

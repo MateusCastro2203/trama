@@ -5,7 +5,7 @@
 //
 // This file must stay free of Node imports: the window bundles it too.
 
-import type { CanonicalEvent } from './events.ts';
+import type { CanonicalEvent, Difficulty, RouteReason, TaskType } from './events.ts';
 
 /** Same number as TOOL_INPUT_MAX_CHARS in events.ts, repeated because this file imports no code. */
 const INPUT_LIMIT = 2_000;
@@ -35,6 +35,8 @@ export type Message = {
   /** For a child turn: the turn that delegated to it, and the task it was given. */
   parentTurnId: string | null;
   task: string | null;
+  /** For a bot in `auto`: the model picked for this turn and why. */
+  route: { chosen: string; taskType: TaskType; difficulty: Difficulty; reason: RouteReason } | null;
 };
 
 export type ThreadState = {
@@ -120,7 +122,7 @@ export function foldEvent(state: ThreadState, e: CanonicalEvent): ThreadState {
     case 'user.message':
       messages = [
         ...state.messages,
-        { id: e.id, role: 'user', botId: null, text: e.data.text, status: 'done', error: null, usage: null, tools: [], parentTurnId: null, task: null },
+        { id: e.id, role: 'user', botId: null, text: e.data.text, status: 'done', error: null, usage: null, tools: [], parentTurnId: null, task: null, route: null },
       ];
       break;
 
@@ -139,6 +141,7 @@ export function foldEvent(state: ThreadState, e: CanonicalEvent): ThreadState {
           tools: [],
           parentTurnId: e.data.parentTurnId ?? null,
           task: e.data.task ?? null,
+          route: null,
         },
       ];
       // The thread's active turn is the root one: a child runs inside it.
@@ -204,6 +207,17 @@ export function foldEvent(state: ThreadState, e: CanonicalEvent): ThreadState {
     case 'tool.denied':
       messages = moveTool(state, e.turnId, e.data.toolId, 'waiting', 'denied');
       break;
+
+    case 'route.decided': {
+      const { chosen, taskType, difficulty, reason } = e.data;
+      // A second route means the first model was given up: what it wrote goes with it.
+      messages = updateStreaming(state, e.turnId, (m) => ({
+        ...m,
+        route: { chosen, taskType, difficulty, reason },
+        text: m.route === null ? m.text : '',
+      }));
+      break;
+    }
 
     case 'session.ref':
       // Bookkeeping for the harness; nothing on screen changes.

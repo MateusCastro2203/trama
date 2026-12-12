@@ -21,7 +21,7 @@ import { UnknownBotError, type BotConfig, type BotSource } from '../registry/reg
 
 export { UnknownBotError, type BotConfig, type BotSource };
 
-type ToolFields = 'mcpServers' | 'internalTools' | 'sensitiveTools';
+type ToolFields = 'mcpServers' | 'internalTools' | 'sensitiveTools' | 'allowedEngines';
 
 /** A fixed list of bots, for tests and simple setups. The tool lists may be left out. */
 export function fixedBots(bots: (Omit<BotConfig, ToolFields> & Partial<Pick<BotConfig, ToolFields>>)[]): BotSource {
@@ -30,6 +30,7 @@ export function fixedBots(bots: (Omit<BotConfig, ToolFields> & Partial<Pick<BotC
     mcpServers: bot.mcpServers ?? [],
     internalTools: bot.internalTools ?? [],
     sensitiveTools: bot.sensitiveTools ?? [],
+    allowedEngines: bot.allowedEngines ?? [],
   }));
   return { list: () => full, get: (id) => full.find((bot) => bot.id === id) ?? null };
 }

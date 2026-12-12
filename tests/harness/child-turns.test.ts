@@ -86,7 +86,7 @@ function build(limits?: { maxDepth?: number; maxChildren?: number; childTimeoutM
       { id: 'c', name: 'C', instructions: '', model: 'eng/m' },
       { id: 'ghost', name: 'Ghost', instructions: '', model: 'missing/m' },
       { id: 'tooled', name: 'Tooled', instructions: '', model: 'eng/m', mcpServers: ['notes'] },
-      { id: 'boss', name: 'Boss', instructions: '', model: 'eng/m', internalTools: ['delegate'], sensitiveTools: [] },
+      { id: 'boss', name: 'Boss', instructions: '', model: 'eng/m', internalTools: ['delegate'], sensitiveTools: [], allowedEngines: [] },
     ]),
     tokens,
     gatewayUrl: () => gatewayUrl,

@@ -208,7 +208,7 @@ export function BotEditor(props: {
     setBusy(true);
     setFieldError(null);
     setNotice(null);
-    const input = { name, instructions, model: `${engine}/${model}`, mcpServers: servers, internalTools: internal as InternalTool[], sensitiveTools: sensitive };
+    const input = { name, instructions, model: `${engine}/${model}`, mcpServers: servers, internalTools: internal as InternalTool[], sensitiveTools: sensitive, allowedEngines: bot?.allowedEngines ?? [] };
     try {
       props.onSaved(bot ? await api.updateBot(bot.id, input) : await api.createBot(input));
     } catch (error) {

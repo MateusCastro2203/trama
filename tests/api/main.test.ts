@@ -226,7 +226,7 @@ describe('core process', () => {
     const created = await fetch(`http://127.0.0.1:${await first.port}/bots`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ name: 'Padeiro', instructions: 'Talk about bread.', model: 'fake/fast', mcpServers: ['notes'], internalTools: [], sensitiveTools: [] }),
+      body: JSON.stringify({ name: 'Padeiro', instructions: 'Talk about bread.', model: 'fake/fast', mcpServers: ['notes'], internalTools: [], sensitiveTools: [], allowedEngines: [] }),
     });
     expect(created.status).toBe(201);
     first.proc.kill('SIGTERM');
@@ -406,7 +406,7 @@ describe('core process', () => {
       const edited = await fetch(`${base}/bots/farelo`, {
         method: 'PUT',
         headers,
-        body: JSON.stringify({ name: 'Farelo', instructions: '', model: 'fake/fast', mcpServers: ['notes'], sensitiveTools: ['notes__list_notes'] }),
+        body: JSON.stringify({ name: 'Farelo', instructions: '', model: 'fake/fast', mcpServers: ['notes'], sensitiveTools: ['notes__list_notes'], allowedEngines: [] }),
       });
       expect(edited.status).toBe(200);
 

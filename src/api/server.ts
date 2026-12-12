@@ -49,6 +49,7 @@ const botBody = z.strictObject({
   mcpServers: z.array(z.string()),
   internalTools: z.array(z.string()).optional(),
   sensitiveTools: z.array(z.string()).optional(),
+  allowedEngines: z.array(z.string()).optional(),
 });
 
 const decisionBody = z.strictObject({ decision: z.enum(['approve', 'deny']) });

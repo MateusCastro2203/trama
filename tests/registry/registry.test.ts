@@ -13,11 +13,11 @@ import {
 } from '../../src/registry/registry.ts';
 
 const defaults: BotConfig[] = [
-  { id: 'biscoito', name: 'Biscoito', instructions: 'be nice', model: 'claude/haiku', mcpServers: [], internalTools: [], sensitiveTools: [] },
-  { id: 'farelo', name: 'Farelo', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [] },
+  { id: 'biscoito', name: 'Biscoito', instructions: 'be nice', model: 'claude/haiku', mcpServers: [], internalTools: [], sensitiveTools: [], allowedEngines: [] },
+  { id: 'farelo', name: 'Farelo', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [], allowedEngines: [] },
 ];
 const engines = () => ({ fake: ['fast', 'careful'], claude: ['haiku', 'sonnet'] });
-const valid: BotInput = { name: 'Helper', instructions: 'help', model: 'fake/fast', mcpServers: ['notes'], internalTools: [], sensitiveTools: [] };
+const valid: BotInput = { name: 'Helper', instructions: 'help', model: 'fake/fast', mcpServers: ['notes'], internalTools: [], sensitiveTools: [], allowedEngines: [] };
 
 let dir: string;
 const file = () => join(dir, 'bots.json');
@@ -40,7 +40,7 @@ describe('BotRegistry.open', () => {
   });
 
   test('an existing file wins over the defaults', async () => {
-    const mine = [{ id: 'x', name: 'Mine', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [] }];
+    const mine = [{ id: 'x', name: 'Mine', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [], allowedEngines: [] }];
     await writeFile(file(), JSON.stringify({ version: 1, bots: mine }));
     expect((await open()).list()).toEqual(mine);
   });
@@ -49,7 +49,7 @@ describe('BotRegistry.open', () => {
     ['cut-off JSON', '{"version":1,"bots":[{"id":"x","na'],
     ['the wrong shape', JSON.stringify({ version: 1, bots: [{ id: 'x' }] })],
     ['an unknown version', JSON.stringify({ version: 99, bots: [] })],
-    ['a bot id that could escape a path', JSON.stringify({ version: 1, bots: [{ id: '../x', name: 'n', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [] }] })],
+    ['a bot id that could escape a path', JSON.stringify({ version: 1, bots: [{ id: '../x', name: 'n', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [], allowedEngines: [] }] })],
     ['two bots with the same id', JSON.stringify({ version: 1, bots: [defaults[0], defaults[0]] })],
   ])('a file with %s is set aside as .broken and the defaults are used', async (_name, content) => {
     await writeFile(file(), content);
@@ -63,7 +63,7 @@ describe('BotRegistry.open', () => {
   });
 
   test('a bot whose engine or MCP server no longer exists is still listed', async () => {
-    const stale = [{ id: 'old', name: 'Old', instructions: '', model: 'gone/model', mcpServers: ['vanished'], internalTools: [], sensitiveTools: [] }];
+    const stale = [{ id: 'old', name: 'Old', instructions: '', model: 'gone/model', mcpServers: ['vanished'], internalTools: [], sensitiveTools: [], allowedEngines: [] }];
     await writeFile(file(), JSON.stringify({ version: 1, bots: stale }));
     expect((await open()).list()).toEqual(stale);
   });
@@ -111,8 +111,8 @@ describe('BotRegistry create, update, remove', () => {
     ['model', { model: 'nope/fast' }],
     ['model', { model: 'fake/huge' }],
     ['model', { model: '/fast' }],
-    ['mcpServers', { mcpServers: ['missing'], internalTools: [], sensitiveTools: [] }],
-    ['mcpServers', { mcpServers: ['notes', 'notes'], internalTools: [], sensitiveTools: [] }],
+    ['mcpServers', { mcpServers: ['missing'], internalTools: [], sensitiveTools: [], allowedEngines: [] }],
+    ['mcpServers', { mcpServers: ['notes', 'notes'], internalTools: [], sensitiveTools: [], allowedEngines: [] }],
   ])('create refuses a bad %s (%j)', async (field, change) => {
     const registry = await open();
     const error = await registry.create({ ...valid, ...change }).catch((e) => e);
@@ -123,9 +123,9 @@ describe('BotRegistry create, update, remove', () => {
 
   test('update changes everything but the id and persists', async () => {
     const registry = await open();
-    const updated = await registry.update('biscoito', { name: 'Bolacha', instructions: 'new', model: 'fake/careful', mcpServers: ['other'], internalTools: [], sensitiveTools: [] });
+    const updated = await registry.update('biscoito', { name: 'Bolacha', instructions: 'new', model: 'fake/careful', mcpServers: ['other'], internalTools: [], sensitiveTools: [], allowedEngines: [] });
 
-    expect(updated).toEqual({ id: 'biscoito', name: 'Bolacha', instructions: 'new', model: 'fake/careful', mcpServers: ['other'], internalTools: [], sensitiveTools: [] });
+    expect(updated).toEqual({ id: 'biscoito', name: 'Bolacha', instructions: 'new', model: 'fake/careful', mcpServers: ['other'], internalTools: [], sensitiveTools: [], allowedEngines: [] });
     expect(registry.list()[0]).toEqual(updated);
     expect((await open()).get('biscoito')).toEqual(updated);
   });
@@ -194,7 +194,7 @@ describe('BotRegistry create, update, remove', () => {
   test('a bot may be given internal tools; they default to none', async () => {
     const registry = await open();
     expect((await registry.create(valid)).internalTools).toEqual([]);
-    const maestro = await registry.create({ ...valid, name: 'Maestro', internalTools: ['delegate', 'read_thread'], sensitiveTools: [] });
+    const maestro = await registry.create({ ...valid, name: 'Maestro', internalTools: ['delegate', 'read_thread'], sensitiveTools: [], allowedEngines: [] });
     expect(maestro.internalTools).toEqual(['delegate', 'read_thread']);
     expect((await open()).get('maestro')!.internalTools).toEqual(['delegate', 'read_thread']);
     expect((await registry.update('maestro', { ...valid, name: 'Maestro' })).internalTools).toEqual([]);
@@ -207,7 +207,7 @@ describe('BotRegistry create, update, remove', () => {
   });
 
   test('a file written before internal tools existed opens with none', async () => {
-    await writeFile(file(), JSON.stringify({ version: 1, bots: [{ id: 'x', name: 'X', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [] }] }));
+    await writeFile(file(), JSON.stringify({ version: 1, bots: [{ id: 'x', name: 'X', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [], allowedEngines: [] }] }));
     expect((await open()).get('x')!.internalTools).toEqual([]);
   });
 
@@ -259,7 +259,7 @@ describe('sensitive tools', () => {
   test('default to none; a connector, one tool of it and an internal tool can be marked', async () => {
     const registry = await open();
     expect((await registry.create(valid)).sensitiveTools).toEqual([]);
-    const careful = await registry.create({ ...withTools, name: 'Careful', sensitiveTools: ['notes', 'notes__read_note', 'delegate'] });
+    const careful = await registry.create({ ...withTools, name: 'Careful', sensitiveTools: ['notes', 'notes__read_note', 'delegate'], allowedEngines: [] });
     expect(careful.sensitiveTools).toEqual(['notes', 'notes__read_note', 'delegate']);
     expect((await open()).get('careful')!.sensitiveTools).toEqual(['notes', 'notes__read_note', 'delegate']);
   });
@@ -285,7 +285,7 @@ describe('sensitive tools', () => {
         version: 1,
         bots: [
           { id: 'x', name: 'X', instructions: '', model: 'fake/fast', mcpServers: [] },
-          { id: 'y', name: 'Y', instructions: '', model: 'fake/fast', mcpServers: [], sensitiveTools: ['vanished__tool'] },
+          { id: 'y', name: 'Y', instructions: '', model: 'fake/fast', mcpServers: [], sensitiveTools: ['vanished__tool'], allowedEngines: [] },
         ],
       }),
     );
@@ -296,7 +296,7 @@ describe('sensitive tools', () => {
 
   test('the list handed out is a copy', async () => {
     const registry = await open();
-    await registry.create({ ...withTools, sensitiveTools: ['notes'] });
+    await registry.create({ ...withTools, sensitiveTools: ['notes'], allowedEngines: [] });
     registry.get('helper')!.sensitiveTools.push('delegate');
     expect(registry.get('helper')!.sensitiveTools).toEqual(['notes']);
   });
@@ -304,7 +304,7 @@ describe('sensitive tools', () => {
 
 describe('isSensitive', () => {
   const bot = (sensitiveTools: string[]): BotConfig => ({
-    id: 'a', name: 'A', instructions: '', model: 'fake/fast', mcpServers: ['notes', 'notes2'], internalTools: ['delegate'], sensitiveTools,
+    id: 'a', name: 'A', instructions: '', model: 'fake/fast', mcpServers: ['notes', 'notes2'], internalTools: ['delegate'], sensitiveTools, allowedEngines: [],
   });
 
   test('one tool, a whole connector, an internal tool', () => {
@@ -320,3 +320,42 @@ describe('isSensitive', () => {
     expect(isSensitive(bot(['notes2__x']), 'notes__x')).toBe(false);
   });
 });
+
+describe('a bot in auto', () => {
+  test('model auto is accepted without naming an engine, and survives a reopen', async () => {
+    const registry = await open();
+    const bot = await registry.create({ ...valid, model: 'auto' });
+    expect(bot.model).toBe('auto');
+    expect(bot.allowedEngines).toEqual([]);
+    expect((await open()).get('helper')!.model).toBe('auto');
+  });
+
+  test('allowed engines are saved', async () => {
+    const registry = await open();
+    expect((await registry.create({ ...valid, model: 'auto', allowedEngines: ['fake'] })).allowedEngines).toEqual(['fake']);
+  });
+
+  test.each([
+    ['an engine that does not exist', ['missing']],
+    ['a repeated engine', ['fake', 'fake']],
+    ['something that is not a list', 'fake'],
+    ['something that is not text', [1]],
+  ])('%s is refused naming the field', async (_name, allowedEngines) => {
+    const registry = await open();
+    const error = await registry.create({ ...valid, model: 'auto', allowedEngines: allowedEngines as string[] }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(InvalidBotError);
+    expect((error as InvalidBotError).field).toBe('allowedEngines');
+  });
+
+  test.each(['auto/x', 'Auto', 'auto '])('%j is not auto: it is an unknown model', async (model) => {
+    const registry = await open();
+    const error = await registry.create({ ...valid, model }).catch((e: unknown) => e);
+    expect((error as InvalidBotError).field).toBe('model');
+  });
+
+  test('a file without allowedEngines opens with none', async () => {
+    await writeFile(file(), JSON.stringify({ version: 1, bots: [{ id: 'x', name: 'X', instructions: '', model: 'auto', mcpServers: [] }] }));
+    expect((await open()).get('x')).toMatchObject({ model: 'auto', allowedEngines: [] });
+  });
+});
+

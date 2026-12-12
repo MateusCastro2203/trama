@@ -6,7 +6,8 @@
     "model": "claude/haiku",
     "mcpServers": [],
     "internalTools": [],
-    "sensitiveTools": []
+    "sensitiveTools": [],
+    "allowedEngines": []
   },
   {
     "id": "arquivista",
@@ -17,7 +18,8 @@
       "notes"
     ],
     "internalTools": [],
-    "sensitiveTools": []
+    "sensitiveTools": [],
+    "allowedEngines": []
   },
   {
     "id": "migalha",
@@ -26,7 +28,8 @@
     "model": "fake/careful",
     "mcpServers": [],
     "internalTools": [],
-    "sensitiveTools": []
+    "sensitiveTools": [],
+    "allowedEngines": []
   },
   {
     "id": "farelo",
@@ -35,7 +38,8 @@
     "model": "fake/fast",
     "mcpServers": [],
     "internalTools": [],
-    "sensitiveTools": []
+    "sensitiveTools": [],
+    "allowedEngines": []
   },
   {
     "id": "maestro",
@@ -47,6 +51,7 @@
       "delegate",
       "read_thread"
     ],
-    "sensitiveTools": []
+    "sensitiveTools": [],
+    "allowedEngines": []
   }
 ]

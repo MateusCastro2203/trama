@@ -7,8 +7,8 @@ import { ApiError, type Api, type ConnectionStatus } from '../../web/src/api.ts'
 import { threadIdFor, useThreads } from '../../web/src/useThreads.ts';
 
 const bots: BotConfig[] = [
-  { id: 'a', name: 'Bot A', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [] },
-  { id: 'b', name: 'Bot B', instructions: '', model: 'fake/careful', mcpServers: [], internalTools: [], sensitiveTools: [] },
+  { id: 'a', name: 'Bot A', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [], allowedEngines: [] },
+  { id: 'b', name: 'Bot B', instructions: '', model: 'fake/careful', mcpServers: [], internalTools: [], sensitiveTools: [], allowedEngines: [] },
 ];
 
 const ctx = { threadId: 'dm-a', turnId: 't1', botId: 'a' };
@@ -147,7 +147,7 @@ describe('useThreads', () => {
     fake.status('connected');
     await waitFor(() => expect(result.current.bots).toHaveLength(2));
 
-    const added = { id: 'c', name: 'Bot C', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [] };
+    const added = { id: 'c', name: 'Bot C', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [], allowedEngines: [] };
     fake.setBots([...bots, added]);
     await act(() => result.current.reload());
 

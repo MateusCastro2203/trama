@@ -24,7 +24,7 @@ describe('turn.started for a child turn', () => {
 
 describe('folding child turns', () => {
   test('a root message has no parent and no task', () => {
-    expect(fold([rootStarted]).messages[0]).toMatchObject({ parentTurnId: null, task: null });
+    expect(fold([rootStarted]).messages[0]).toMatchObject({ parentTurnId: null, task: null, route: null });
   });
 
   test('a child turn becomes a message of the other bot, with its parent and task, and the root stays the active turn', () => {
