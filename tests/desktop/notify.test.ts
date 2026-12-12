@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { createLoginItem, createNotifier } from '../../desktop/extras.mjs';
+import { createLoginItem, createNotifier, createRevealer } from '../../desktop/extras.mjs';
 
 describe('createNotifier', () => {
   const make = (focused = false) => {
@@ -75,5 +75,54 @@ describe('createLoginItem', () => {
     const item = createLoginItem({ app, platform: 'darwin' });
     expect(item.set('yes' as never)).toEqual({ supported: true, enabled: false });
     expect(app.setLoginItemSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe('createRevealer', () => {
+  const make = (data: unknown = { home: '/Users/me/.trama', modelsFile: '/Users/me/.trama/models.yaml' }) => {
+    const openFolder = vi.fn(async () => '');
+    const showFile = vi.fn();
+    const fetchData = vi.fn(async () => data);
+    return { openFolder, showFile, fetchData, reveal: createRevealer({ fetchData, logFile: () => '/Users/me/Library/Application Support/Trama/logs/core.log', openFolder, showFile }) };
+  };
+
+  test('the data folder is opened: the path comes from the core, never from the page', async () => {
+    const { reveal, openFolder, showFile } = make();
+    expect(await reveal('home')).toEqual({ ok: true });
+    expect(openFolder).toHaveBeenCalledWith('/Users/me/.trama');
+    expect(showFile).not.toHaveBeenCalled();
+  });
+
+  test('the model table and the log are shown in their folders', async () => {
+    const { reveal, showFile, fetchData } = make();
+    expect(await reveal('models')).toEqual({ ok: true });
+    expect(showFile).toHaveBeenLastCalledWith('/Users/me/.trama/models.yaml');
+    expect(await reveal('log')).toEqual({ ok: true });
+    expect(showFile).toHaveBeenLastCalledWith('/Users/me/Library/Application Support/Trama/logs/core.log');
+    // The log is the shell's own file: the core is not asked.
+    expect(fetchData).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([['a path'], ['/etc/passwd'], [null], [{ target: 'home' }], ['HOME']])('anything but the three names is refused: %j', async (target) => {
+    const { reveal, openFolder, showFile, fetchData } = make();
+    expect(await reveal(target)).toEqual({ ok: false, error: 'forbidden' });
+    expect(openFolder).not.toHaveBeenCalled();
+    expect(showFile).not.toHaveBeenCalled();
+    expect(fetchData).not.toHaveBeenCalled();
+  });
+
+  test.each([['no answer', null], ['a relative path', { home: 'relative/dir', modelsFile: 'x' }], ['a path that is not text', { home: 7, modelsFile: 7 }]])('a core that gives %s opens nothing', async (_label, data) => {
+    const { reveal, openFolder, showFile } = make(data);
+    expect(await reveal('home')).toEqual({ ok: false, error: 'failed' });
+    expect(await reveal('models')).toEqual({ ok: false, error: 'failed' });
+    expect(openFolder).not.toHaveBeenCalled();
+    expect(showFile).not.toHaveBeenCalled();
+  });
+
+  test('a core that cannot be reached, or a folder the system will not open, is a failure and not a crash', async () => {
+    const failing = createRevealer({ fetchData: async () => Promise.reject(new Error('down')), logFile: () => '/l', openFolder: async () => '', showFile: () => {} });
+    expect(await failing('home')).toEqual({ ok: false, error: 'failed' });
+    const refused = createRevealer({ fetchData: async () => ({ home: '/h', modelsFile: '/m' }), logFile: () => '/l', openFolder: async () => 'no such folder', showFile: () => {} });
+    expect(await refused('home')).toEqual({ ok: false, error: 'failed' });
   });
 });

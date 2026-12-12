@@ -13,6 +13,7 @@ import { z } from 'zod';
 import type { EventBus } from '../core/bus.ts';
 import type { CanonicalEvent } from '../core/events.ts';
 import { InvalidThreadIdError } from '../core/store.ts';
+import type { DataSummary } from '../core/data.ts';
 import type { Driver, ProbeResult } from '../drivers/driver.ts';
 import { InvalidProfileError, type Profile } from '../registry/profile.ts';
 import type { Approvals } from '../gateway/approvals.ts';
@@ -95,6 +96,8 @@ export type AppDeps = {
   modelsFile?: string;
   /** About the person, rules for every bot, limits. */
   profile?: Pick<Profile, 'get' | 'update'>;
+  /** What is on disk, and deleting the conversations nobody owns. */
+  data?: { summary(): Promise<DataSummary>; removeOrphans(): Promise<{ removed: string[]; bytes: number }> };
   /** The calls waiting for a person. Only this API, behind the window token, settles them. */
   approvals?: Pick<Approvals, 'decide'>;
   /** Starts a connector if needed and lists its tools, for the bot editor. */
@@ -197,6 +200,17 @@ export function createApp(deps: AppDeps): Hono {
     // A thread must not keep naming a bot that is gone.
     if (deps.threads && (await deps.threads.forgetBot(id)).length > 0) announceThreads();
     return c.json({ deleted: true });
+  });
+
+  app.get('/data', async (c) => {
+    if (!deps.data) return c.json({ error: 'not_found' }, 404);
+    return c.json({ ...(await deps.data.summary()), modelsFile: deps.modelsFile ?? null });
+  });
+
+  // Cannot be undone. The window asks the person first; here the window token is what counts.
+  app.delete('/data/orphans', async (c) => {
+    if (!deps.data) return c.json({ error: 'not_found' }, 404);
+    return c.json(await deps.data.removeOrphans());
   });
 
   app.get('/profile', (c) => (deps.profile ? c.json({ profile: deps.profile.get() }) : c.json({ error: 'not_found' }, 404)));

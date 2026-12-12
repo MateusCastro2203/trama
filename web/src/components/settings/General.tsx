@@ -3,7 +3,10 @@ import { useT, type Lang } from '../../i18n/index.ts';
 import { usePrefs, type SendKey } from '../../prefs.ts';
 
 /** What only the desktop shell can do for the page. */
+export type RevealTarget = 'home' | 'models' | 'log';
 export type ShellExtras = {
+  /** Opens the data folder, or shows the model table or the log in its folder. A name, never a path. */
+  reveal: (target: RevealTarget) => Promise<{ ok: boolean }>;
   notify: (notice: { title: string; body: string }) => unknown;
   getOpenAtLogin: () => Promise<{ supported: boolean; enabled: boolean }>;
   setOpenAtLogin: (enabled: boolean) => Promise<{ supported: boolean; enabled: boolean }>;

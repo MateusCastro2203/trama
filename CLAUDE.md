@@ -19,7 +19,7 @@ Obsidian project note: `Projetos/Trama/Trama.md`.
 
 | Path | Role |
 |---|---|
-| `desktop/` | Electron shell: starts the core, opens the window; `runtime.mjs`: how the core is started, engine `PATH`, log file; `mcp-confirm.mjs`: the native box that confirms a new MCP server; `extras.mjs`: system notices and open-at-login |
+| `desktop/` | Electron shell: starts the core, opens the window; `runtime.mjs`: how the core is started, engine `PATH`, log file; `mcp-confirm.mjs`: the native box that confirms a new MCP server; `extras.mjs`: system notices, open-at-login and opening the data folder |
 | `src/api` | HTTP API + SSE; `main.ts` wires everything |
 | `src/harness` | owns every turn, root and child; decides which bot a message is for (`address.ts`) |
 | `src/gateway` | the MCP server engines see: turn tokens, connectors, internal tools, approval of sensitive calls |
@@ -29,7 +29,7 @@ Obsidian project note: `Projetos/Trama/Trama.md`.
 | `src/team` | the example team: install, cost of a request, rubric, comparison |
 | `scripts/` | `compare-team.ts`: team in auto against fixed on the largest model; `package-app.ts` and `make-icon.mjs`: the installable app |
 | `src/package` | the closed list of files that go into the app (`stage.ts`) |
-| `src/core` | events, bus, NDJSON store, fold |
+| `src/core` | events, bus, NDJSON store, fold; `data.ts`: what is on disk and the conversations no bot owns |
 | `web/` | React window; `components/settings/`: the settings, one file per section; `connector-input.ts`: a pasted command line or `mcpServers` JSON turned into command, arguments and variables |
 | `docs/specs`, `docs/plans` | design spec; one plan per stage |
 | `docs/mockups` | static HTML sketches of the window, approved before the code |
@@ -77,4 +77,6 @@ TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens
 - A system notice names the bot and what happened, never text from the conversation; the shell shows none while the window is in front.
 - Open-at-login exists only in the packaged app. Never call `app.setLoginItemSettings` from a test or a drive script: it changes the person's real login items.
 - The profile's texts are appended to every bot's instructions at each turn. An empty profile leaves them byte-identical on purpose; any change to the texts changes the instructions hash, so every bot starts a new engine session.
+- The page asks the shell to open a place by name (`home`, `models`, `log`), never by path: the shell gets the path from the core or from itself.
+- Only a conversation with no owner can be deleted (`DELETE /data/orphans`): no live bot's `dm-<bot>`, no registered group.
 - The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).

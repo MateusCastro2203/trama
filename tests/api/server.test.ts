@@ -651,6 +651,47 @@ describe('the profile: about the person, rules for every bot, limits', () => {
   });
 });
 
+describe('the data on disk', () => {
+  const make = () => {
+    const removed: string[] = [];
+    const data = {
+      summary: async () => ({ home: '/home/me/.trama', threads: { count: 3, bytes: 300 }, orphans: { count: 1, bytes: 100, ids: ['dm-gone'] } }),
+      removeOrphans: async () => {
+        removed.push('dm-gone');
+        return { removed: ['dm-gone'], bytes: 100 };
+      },
+    };
+    return { removed, api: createApp({ harness, bus, registry, drivers: {}, mcpCatalog: {}, token: TOKEN, allowedOrigins: [], data, modelsFile: '/home/me/.trama/models.yaml' }) };
+  };
+
+  test('GET /data says where the data is, how much there is and what has no owner', async () => {
+    const { api } = make();
+    expect(await (await api.request('/data', { headers: auth })).json()).toEqual({
+      home: '/home/me/.trama',
+      modelsFile: '/home/me/.trama/models.yaml',
+      threads: { count: 3, bytes: 300 },
+      orphans: { count: 1, bytes: 100, ids: ['dm-gone'] },
+    });
+  });
+
+  test('DELETE /data/orphans deletes them and says what went', async () => {
+    const { api, removed } = make();
+    const res = await api.request('/data/orphans', { method: 'DELETE', headers: auth });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ removed: ['dm-gone'], bytes: 100 });
+    expect(removed).toEqual(['dm-gone']);
+  });
+
+  test('both need the window token; without the dependency there is no route', async () => {
+    const { api, removed } = make();
+    expect((await api.request('/data')).status).toBe(401);
+    expect((await api.request('/data/orphans', { method: 'DELETE' })).status).toBe(401);
+    expect(removed).toEqual([]);
+    expect((await app.request('/data', { headers: auth })).status).toBe(404);
+    expect((await app.request('/data/orphans', { method: 'DELETE', headers: auth })).status).toBe(404);
+  });
+});
+
 describe('review fixes: races and missing engines', () => {
   test('a delete racing a message that is being accepted is refused', async () => {
     // The message is accepted but its turn is not registered yet: not awaited on purpose.

@@ -2,7 +2,7 @@
 // The file is the source of truth; a conversation's state is always rebuilt
 // by re-reading and folding these events (see fold.ts).
 
-import { appendFile, mkdir, open, readdir, readFile } from 'node:fs/promises';
+import { appendFile, mkdir, open, readdir, readFile, stat, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parseEvent, THREAD_ID_RE, type CanonicalEvent } from './events.ts';
@@ -92,6 +92,48 @@ export class ThreadStore {
       }
     }
     return events;
+  }
+
+  /** Every conversation on disk with the size of its file. */
+  async sizes(): Promise<{ id: string; bytes: number }[]> {
+    const sizes: { id: string; bytes: number }[] = [];
+    for (const id of await this.listThreads()) {
+      try {
+        sizes.push({ id, bytes: (await stat(this.pathFor(id))).size });
+      } catch (error) {
+        // Removed between the listing and the look: it is simply not there.
+        if (!isMissing(error)) throw error;
+      }
+    }
+    return sizes;
+  }
+
+  /**
+   * Deletes one conversation's file, after whatever was still being written
+   * to it. True when there was a file. This cannot be undone.
+   */
+  async remove(threadId: string): Promise<boolean> {
+    const file = this.pathFor(threadId);
+    const previous = this.queues.get(threadId) ?? Promise.resolve();
+    const done = previous.then(async () => {
+      this.checked.delete(threadId);
+      try {
+        await unlink(file);
+        return true;
+      } catch (error) {
+        if (isMissing(error)) return false;
+        throw error;
+      }
+    });
+    const tail = done.then(
+      () => {},
+      () => {},
+    );
+    this.queues.set(threadId, tail);
+    void tail.then(() => {
+      if (this.queues.get(threadId) === tail) this.queues.delete(threadId);
+    });
+    return done;
   }
 
   async listThreads(): Promise<string[]> {

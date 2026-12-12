@@ -21,6 +21,7 @@ const tg = en.settings.general;
 const shell = (supported = true, enabled = false): ShellExtras => {
   let on = enabled;
   return {
+    reveal: vi.fn(async () => ({ ok: true })),
     notify: vi.fn(),
     getOpenAtLogin: vi.fn(async () => ({ supported, enabled: on })),
     setOpenAtLogin: vi.fn(async (next: boolean) => ({ supported, enabled: supported ? (on = next) : false })),

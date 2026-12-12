@@ -33,6 +33,6 @@ export function readAddMcpServer(): AddMcpServer | null {
 /** Notices and opening at login, which only the shell can do. Null in a plain browser or with an older shell. */
 export function readShellExtras(): ShellExtras | null {
   const shell = window.trama;
-  if (typeof shell?.notify !== 'function' || typeof shell.getOpenAtLogin !== 'function' || typeof shell.setOpenAtLogin !== 'function') return null;
-  return { notify: shell.notify, getOpenAtLogin: shell.getOpenAtLogin, setOpenAtLogin: shell.setOpenAtLogin };
+  if (typeof shell?.notify !== 'function' || typeof shell.getOpenAtLogin !== 'function' || typeof shell.setOpenAtLogin !== 'function' || typeof shell.reveal !== 'function') return null;
+  return { reveal: shell.reveal, notify: shell.notify, getOpenAtLogin: shell.getOpenAtLogin, setOpenAtLogin: shell.setOpenAtLogin };
 }

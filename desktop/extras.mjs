@@ -49,3 +49,33 @@ export function createLoginItem({ app, platform = process.platform }) {
     },
   };
 }
+
+const isAbsolute = (path) => typeof path === 'string' && path.startsWith('/') && !path.includes('\0');
+
+/**
+ * `reveal(target)` opens the data folder, or shows the model table or the
+ * core's log in its folder. The page gives one of three names and nothing
+ * else: where each thing is comes from the core (asked by the shell itself)
+ * or from the shell, so a page gone wrong cannot have any other path opened.
+ * @param {{ fetchData: () => Promise<unknown>, logFile: () => string, openFolder: (path: string) => Promise<string>, showFile: (path: string) => void }} deps
+ */
+export function createRevealer({ fetchData, logFile, openFolder, showFile }) {
+  return async (target) => {
+    if (target !== 'home' && target !== 'models' && target !== 'log') return { ok: false, error: 'forbidden' };
+    try {
+      if (target === 'log') {
+        showFile(logFile());
+        return { ok: true };
+      }
+      const data = await fetchData();
+      const path = typeof data === 'object' && data !== null ? (target === 'home' ? data.home : data.modelsFile) : null;
+      if (!isAbsolute(path)) return { ok: false, error: 'failed' };
+      if (target === 'models') showFile(path);
+      // Electron answers with an error text, empty when the folder opened.
+      else if ((await openFolder(path)) !== '') return { ok: false, error: 'failed' };
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'failed' };
+    }
+  };
+}

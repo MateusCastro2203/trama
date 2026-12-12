@@ -12,6 +12,7 @@ import { LEGACY_HOME_NAME, migrateLegacyHome, staleEnvNames } from '../core/migr
 import { resolveHome, ThreadStore } from '../core/store.ts';
 import { ClaudeDriver } from '../drivers/claude.ts';
 import type { Driver } from '../drivers/driver.ts';
+import { removeOrphans, summarizeData } from '../core/data.ts';
 import { FakeDriver, loadFakeScript } from '../drivers/fake.ts';
 import { Profile } from '../registry/profile.ts';
 import { Connectors } from '../gateway/connectors.ts';
@@ -171,6 +172,9 @@ let gatewayUrl: string | null = null;
 // About the person, rules for every bot and the limits: read at each turn and each call.
 const profile = await Profile.open({ file: join(home, 'settings.json') });
 
+/** The conversations that have an owner: one per bot, and each group. */
+const liveThreadIds = () => [...registry.list().map((bot) => `dm-${bot.id}`), ...threads.list().map((thread) => thread.id)];
+
 const harness = new Harness({
   profile: () => profile.get(),
   bus,
@@ -211,6 +215,10 @@ const app = createApp({
   models: loadModels,
   modelsFile: join(home, 'models.yaml'),
   profile,
+  data: {
+    summary: () => summarizeData({ home, store, live: liveThreadIds }),
+    removeOrphans: () => removeOrphans({ store, live: liveThreadIds }),
+  },
   exampleTeam: async () =>
     installTeam(await loadExampleTeam(join(REPO_ROOT, 'config/example-team.json')), { suffix: '', model: null }, {
       existing: () => registry.list(),

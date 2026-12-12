@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, Notification, session, shell } from 'electron';
-import { createLoginItem, createNotifier } from './extras.mjs';
+import { createLoginItem, createNotifier, createRevealer } from './extras.mjs';
 import { createMcpAdder } from './mcp-confirm.mjs';
 import { appendLog, coreCommand, enginePath } from './runtime.mjs';
 
@@ -263,6 +263,20 @@ if (!app.requestSingleInstanceLock()) {
     if (!window || !Notification.isSupported()) return false;
     return createNotifierFor(window)(input);
   });
+
+  // "Open the data folder", "show the model table", "show the log": three names, no path from the page.
+  const reveal = createRevealer({
+    logFile,
+    openFolder: (path) => shell.openPath(path),
+    showFile: (path) => shell.showItemInFolder(path),
+    fetchData: async () => {
+      if (!config) throw new Error('the core is not running');
+      const response = await fetch(`${config.apiBase}/data`, { headers: { Authorization: `Bearer ${config.token}` } });
+      if (!response.ok) throw new Error(`core answered ${response.status}`);
+      return response.json();
+    },
+  });
+  ipcMain.handle('trama:reveal', (event, target) => (ownWindow(event) ? reveal(target) : { ok: false, error: 'forbidden' }));
 
   const loginItem = createLoginItem({ app });
   ipcMain.handle('trama:get-open-at-login', (event) => (ownWindow(event) ? loginItem.get() : { supported: false, enabled: false }));

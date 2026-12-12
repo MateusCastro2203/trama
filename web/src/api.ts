@@ -7,10 +7,13 @@ import type { ModelTable } from '../../src/router/models.ts';
 import type { BotConfig } from '../../src/harness/harness.ts';
 import type { BotInput } from '../../src/registry/registry.ts';
 import type { ThreadConfig, ThreadInput } from '../../src/registry/threads.ts';
+import type { DataSummary } from '../../src/core/data.ts';
 import type { ProfileData } from '../../src/registry/profile.ts';
 import type { TeamInstall } from '../../src/team/example-team.ts';
 
 export type { ProfileData };
+/** What is on disk. `modelsFile` is null when the core has no model table. */
+export type DataInfo = DataSummary & { modelsFile: string | null };
 export type EngineInfo = { id: string; installed: boolean; loggedIn: boolean; models: string[]; version?: string };
 /** A built-in server shows name and description. One the person added also shows its command; never the value of a variable. */
 export type McpServerInfo =
@@ -63,6 +66,10 @@ export type Api = {
   listModels(): Promise<ModelTable>;
   /** Where the model table is on disk. */
   modelsFile(): Promise<string>;
+  /** What is on disk and where. */
+  getData(): Promise<DataInfo>;
+  /** Deletes the conversations no bot or group owns. Cannot be undone. */
+  removeOrphans(): Promise<{ removed: string[]; bytes: number }>;
   /** About the person, rules for every bot, limits. */
   getProfile(): Promise<ProfileData>;
   /** Changes the fields given and keeps the rest. */
@@ -198,6 +205,14 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
 
     async modelsFile() {
       return (await request<{ file: string }>('/models/file')).file;
+    },
+
+    async getData() {
+      return request<DataInfo>('/data');
+    },
+
+    async removeOrphans() {
+      return request<{ removed: string[]; bytes: number }>('/data/orphans', { method: 'DELETE' });
     },
 
     async getProfile() {
