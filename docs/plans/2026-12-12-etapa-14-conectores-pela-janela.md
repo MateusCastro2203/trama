@@ -69,6 +69,21 @@ formulário (página) ──IPC──▶ casca: caixa nativa "Adicionar este com
 3. **Janela:** `Settings.tsx`, botão na lista lateral, textos. Commit: `feat: settings screen for connectors`
 4. **App real, docs (`CLAUDE.md`: regra nova), revisão independente.**
 
+## Decisões tomadas na execução
+
+- **O segredo da casca vai num cabeçalho próprio** (`X-Trama-Shell`), junto com o token da janela. O CORS não libera esse cabeçalho: uma página não consegue nem enviá-lo de outra origem.
+- **O núcleo lê `TRAMA_SHELL_TOKEN` uma vez e apaga do próprio ambiente**; igual ao token da janela, o núcleo recusa subir.
+- **Catálogo vivo:** um objeto só, alterado no lugar. Registry e gateway passaram a aceitar uma função/consulta em vez de uma lista fixa.
+- **A casca reconstrói o que a página mandou** em valores simples (`normalizeMcpInput`) antes de mostrar: o texto mostrado e o enviado saem da mesma cópia.
+- **Uma caixa por vez**; pedido com outra aberta responde `busy`. Só o quadro principal da página do app pode pedir.
+- **Limite baixou de 4000 para 2000 caracteres** (comando + argumentos + variáveis): a caixa do sistema não rola.
+- **Sem esboço em `docs/mockups`:** a tela reusa o formulário dos editores, sem visual novo. Se o Mateus quiser outro desenho, o esboço vem antes.
+- **A caixa mostra o valor das variáveis** (a pessoa acabou de digitar e precisa conferir o que roda); depois de salvo a tela mostra só os nomes.
+
+## Conferido no app real (pasta isolada)
+
+Roteiro com `dialog.showMessageBox` trocado por uma resposta programada (a caixa nativa não dá para clicar de um teste): com "Cancelar", nada é adicionado; com "Adicionar", `minhas-notas` (`node` + `mcp-servers/notes.mjs`) aparece na lista, "Testar" lista `list_notes, read_note`, o editor de bot já oferece o conector, e "Remover" o tira. A página sozinha, com o token da janela (e também mandando o token no cabeçalho da casca), recebe 403. `window.trama` tem só `apiBase`, `token` e `addMcpServer`. Arquivo `mcp-servers.json` em modo 0600. **Não conferido por mim:** a caixa nativa de verdade na tela (texto conferido, aparência não).
+
 ## Fora desta etapa
 
 Servidor remoto por URL, editar conector, importar conectores de outro app, catálogo pronto de conectores.

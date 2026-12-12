@@ -26,6 +26,25 @@ pnpm test       # unit and integration tests
 pnpm typecheck
 ```
 
+## Connectors (MCP servers)
+
+Settings, at the bottom of the bot list, shows the connectors: the one that
+comes with the app (`notes`) and the ones you add. A connector is a command that
+runs on this computer, so adding one takes two steps: you fill the form (name,
+command, one argument per line, `NAME=value` variables), and the app shows the
+exact command in a system box. Only "Add" in that box adds it. The page itself
+cannot: the core refuses an addition that does not carry a secret only the app's
+shell has.
+
+- Added connectors are kept in `~/.trama/mcp-servers.json` (readable by you
+  only). The value of a variable is not shown again after saving.
+- "Test" starts the connector and lists its tools, or says it did not answer.
+- After adding, turn the connector on in each bot (Edit).
+- To change a connector, remove it and add it again.
+- `node` as the command means the Node inside the app; any other command is
+  looked for in the same folders as the engine CLIs (see below).
+- Only local commands for now; a remote server by URL is not supported.
+
 ## Install on the Mac
 
 ```bash

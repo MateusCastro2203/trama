@@ -9,7 +9,7 @@ Obsidian project note: `Projetos/Trama/Trama.md`.
 - Code identifiers and core error messages in English. Window text in Portuguese and English. Docs in Portuguese.
 - Subscription login only: never an API key or token.
 - Synthetic or personal data only; no corporate data or connectors.
-- An MCP server command comes only from `config/mcp-servers.json`, never from the API or the window.
+- An MCP server command comes from `config/mcp-servers.json` or from the person, confirmed in a native box of the shell. The page and the window token alone can never add one: `POST /mcp-servers` takes the shell's secret (`TRAMA_SHELL_TOKEN`), which the page never receives.
 - A sensitive tool runs only after its `tool.approved` event is on disk. Only the window token can approve.
 - The window is dark only, in black, grey and silver. Drawings (black hole, avatars) are SVG made here: no image from outside.
 - Commit and push only when Mateus asks.
@@ -19,11 +19,11 @@ Obsidian project note: `Projetos/Trama/Trama.md`.
 
 | Path | Role |
 |---|---|
-| `desktop/` | Electron shell: starts the core, opens the window; `runtime.mjs`: how the core is started, engine `PATH`, log file |
+| `desktop/` | Electron shell: starts the core, opens the window; `runtime.mjs`: how the core is started, engine `PATH`, log file; `mcp-confirm.mjs`: the native box that confirms a new MCP server |
 | `src/api` | HTTP API + SSE; `main.ts` wires everything |
 | `src/harness` | owns every turn, root and child; decides which bot a message is for (`address.ts`) |
 | `src/gateway` | the MCP server engines see: turn tokens, connectors, internal tools, approval of sensitive calls |
-| `src/registry` | bots (`bots.json`), group threads (`threads.json`) and the MCP catalog |
+| `src/registry` | bots (`bots.json`), group threads (`threads.json`), the MCP catalog and the servers the person added (`user-mcp.ts`, kept in `<home>/mcp-servers.json`) |
 | `src/drivers` | one driver per engine (`claude`, `fake`) |
 | `src/router` | model table (`models.yaml`), task classifier, model choice |
 | `src/team` | the example team: install, cost of a request, rubric, comparison |
@@ -67,4 +67,8 @@ TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens
 - A new file the app needs at run time must be added to `src/package/stage.ts`, or the packaged app opens without it. No asar: the core starts processes from files inside the app.
 - `open` from a terminal hands the app the terminal's `PATH`: it does not imitate Finder. To test the Finder case, start `Trama.app/Contents/MacOS/Trama` with `PATH=/usr/bin:/bin`.
 - The packaged app writes the core's stderr to `<userData>/logs/core.log`; unpackaged runs write it too, under their own `--user-data-dir`.
+- The MCP catalog is one object changed in place (`UserMcpServers.entries`): the registry, the gateway and the connector pool all read it live, so a server added or removed needs no restart.
+- What the native box shows is what is stored and run: neither the shell nor the core trims or rewrites a command, argument or variable. A check that would change the text belongs before the box, as a refusal.
+- The values of a server's variables never go back to the page (`envNames` only); the file is mode 0600.
+- A native dialog cannot be clicked from a test: a script that drives the app replaces `dialog.showMessageBox` before importing `desktop/main.mjs`.
 - The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).
