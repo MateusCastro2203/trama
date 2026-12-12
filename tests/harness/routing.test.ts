@@ -447,6 +447,17 @@ describe('the conversation when the router changes model', () => {
     expect(input.prompt.match(new RegExp(HARD, 'g'))).toHaveLength(1);
   });
 
+  test('the summary holds only what was said to this bot, not to another bot of the same thread', async () => {
+    const drivers = pair();
+    const { harness } = build(drivers, { table });
+    await ask(harness, EASY);
+    await ask(harness, 'something for the other bot', 'fixed', 'dm-auto');
+    await ask(harness, HARD);
+    const input = drivers.other.inputs[0]!;
+    expect(input.prompt).toContain(`User: ${EASY}`);
+    expect(input.prompt).not.toContain('something for the other bot');
+  });
+
   test('back to the first engine: its old session is not resumed, because it missed part of the conversation', async () => {
     const drivers = pair();
     const { harness } = build(drivers, { table });

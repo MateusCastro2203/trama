@@ -45,7 +45,7 @@ function build(options: { connectorTimeoutMs?: number; warmTimeoutMs?: number; e
   return new Gateway({
     bots: { list: () => bots, get: (id) => bots.find((b) => b.id === id) ?? null },
     connectors,
-    internal: { delegate: handler('delegate'), read_thread: handler('read_thread') },
+    internal: { delegate: handler('delegate'), read_thread: handler('read_thread'), post_to_thread: handler('post_to_thread') },
     catalog: ['notes', 'files', 'broken'],
     emit: options.emit ?? (async (e) => void events.push(e)),
     approvals,

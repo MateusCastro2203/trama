@@ -15,7 +15,7 @@ import {
   type CanonicalEvent,
   type EventContext,
 } from '../core/events.ts';
-import { INTERNAL_TOOLS, isSensitive, type BotSource, type InternalTool } from '../registry/registry.ts';
+import { INTERNAL_TOOLS, isSensitive, type BotConfig, type BotSource, type InternalTool } from '../registry/registry.ts';
 import type { Approvals, ApprovalVerdict } from './approvals.ts';
 import type { TurnGrant } from './tokens.ts';
 
@@ -58,6 +58,8 @@ type GatewayDeps = {
   bots: BotSource;
   connectors: ConnectorPool;
   internal: Record<InternalTool, InternalToolHandler>;
+  /** The threads with several bots. */
+  threads?: { get(id: string): { botIds: string[] } | null };
   /** Names of the servers in the catalog. */
   catalog: string[];
   /** Persists and publishes an event (the harness's emit). */
@@ -121,6 +123,7 @@ export class Gateway {
   private readonly bots: BotSource;
   private readonly connectors: ConnectorPool;
   private readonly internal: Record<InternalTool, InternalToolHandler>;
+  private readonly threads: { get(id: string): { botIds: string[] } | null } | null;
   private readonly catalog: ReadonlySet<string>;
   private readonly emit: (event: CanonicalEvent) => Promise<void>;
   private readonly approvals: Approvals;
@@ -131,6 +134,7 @@ export class Gateway {
     this.bots = deps.bots;
     this.connectors = deps.connectors;
     this.internal = deps.internal;
+    this.threads = deps.threads ?? null;
     this.catalog = new Set(deps.catalog);
     this.emit = deps.emit;
     this.approvals = deps.approvals;
@@ -183,7 +187,7 @@ export class Gateway {
       }
     }
 
-    for (const tool of bot.internalTools) {
+    for (const tool of this.internalToolsOf(bot, grant)) {
       if (!Object.hasOwn(this.internal, tool) || taken.has(tool)) continue;
       taken.add(tool);
       tools.push({ ...(await this.internal[tool].spec(grant)), name: tool });
@@ -294,6 +298,16 @@ export class Gateway {
     return DENIED[reason];
   }
 
+  /**
+   * The internal tools of the bot in this turn. In a thread with several bots
+   * every member can read the thread, ticked or not: a bot sees only its own
+   * conversation, and without this it would answer blind.
+   */
+  private internalToolsOf(bot: BotConfig, grant: TurnGrant): InternalTool[] {
+    const inGroup = this.threads?.get(grant.threadId)?.botIds.includes(bot.id) ?? false;
+    return inGroup && !bot.internalTools.includes('read_thread') ? [...bot.internalTools, 'read_thread'] : bot.internalTools;
+  }
+
   /** Finds the tool behind an exposed name, only if this turn's bot is allowed to use it. */
   private resolve(grant: TurnGrant, name: string): ResolvedTool | null {
     const bot = this.bots.get(grant.botId);
@@ -301,7 +315,7 @@ export class Gateway {
 
     if ((INTERNAL_TOOLS as readonly string[]).includes(name)) {
       const tool = name as InternalTool;
-      if (!bot.internalTools.includes(tool)) return null;
+      if (!this.internalToolsOf(bot, grant).includes(tool)) return null;
       // No time limit here: an internal tool such as delegate sets its own.
       return {
         display: tool,

@@ -3,6 +3,8 @@
 // a driver emits, stamps it with thread/turn/bot, persists it, and only then
 // publishes it. Nothing else in the system starts or stops an engine.
 
+import { GROUP_PREFIX, UnknownThreadError, type ThreadConfig } from '../registry/threads.ts';
+import { resolveAddressee } from './address.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { EventBus } from '../core/bus.ts';
 import {
@@ -13,6 +15,7 @@ import {
   type CanonicalEvent,
   type EventContext,
   type EventData,
+  POST_MAX_CHARS,
 } from '../core/events.ts';
 import { foldThread } from '../core/fold.ts';
 import { InvalidThreadIdError, type ThreadStore } from '../core/store.ts';
@@ -44,6 +47,44 @@ export class EngineUnavailableError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'EngineUnavailableError';
+  }
+}
+
+/** What the harness needs to know about threads with several bots. */
+export type ThreadSource = { get(id: string): ThreadConfig | null };
+
+/** Put in front of a message when others spoke in the thread since the bot's last turn. */
+export const UNSEEN_NOTE = 'Others spoke in this conversation since your last turn. Call read_thread to read them.';
+export const MAX_POSTS_PER_TURN = 10;
+
+export class UnknownAddresseeError extends Error {
+  constructor() {
+    super('the message names a bot that is not in this thread');
+    this.name = 'UnknownAddresseeError';
+  }
+}
+export class EmptyMessageError extends Error {
+  constructor() {
+    super('the message has no text');
+    this.name = 'EmptyMessageError';
+  }
+}
+export class BotNotInThreadError extends Error {
+  constructor(botId: string) {
+    super(`${botId} is not in this thread`);
+    this.name = 'BotNotInThreadError';
+  }
+}
+export class ThreadHasNoBotsError extends Error {
+  constructor(threadId: string) {
+    super(`thread ${threadId} has no bots`);
+    this.name = 'ThreadHasNoBotsError';
+  }
+}
+export class PostError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PostError';
   }
 }
 
@@ -135,6 +176,8 @@ type HarnessDeps = {
   /** Picks the model for bots in `auto`. Without it such a bot cannot run. */
   router?: RouterDeps;
   classifyTimeoutMs?: number;
+  /** The threads with several bots. Without it every thread is a conversation with the bot the client names. */
+  threads?: ThreadSource;
 };
 
 function abortError(): Error {
@@ -174,6 +217,9 @@ export class Harness {
   /** Turns that have asked for a tool. Such a turn is never redone on another model. */
   private readonly toolTurns = new Set<string>();
   private readonly router: RouterDeps | null;
+  private readonly threads: ThreadSource | null;
+  /** How many notes each running turn has posted to its thread. */
+  private readonly posts = new Map<string, number>();
   private readonly classifyTimeoutMs: number;
 
   constructor(deps: HarnessDeps) {
@@ -186,6 +232,7 @@ export class Harness {
     this.prepareTools = deps.prepareTools ?? (async () => {});
     this.limits = { ...DEFAULT_LIMITS, ...deps.limits };
     this.router = deps.router ?? null;
+    this.threads = deps.threads ?? null;
     this.classifyTimeoutMs = deps.classifyTimeoutMs ?? CLASSIFY_TIMEOUT_MS;
   }
 
@@ -211,10 +258,37 @@ export class Harness {
    * Records the user message, starts the turn and returns. The rest of the
    * turn runs in the background; follow it through the bus.
    */
-  async sendMessage(input: { threadId: string; botId: string; text: string }): Promise<{ turnId: string }> {
-    const { threadId, botId, text } = input;
+  async sendMessage(input: { threadId: string; botId?: string; text: string }): Promise<{ turnId: string; botId: string }> {
+    const { threadId } = input;
     if (typeof threadId !== 'string' || !THREAD_ID_RE.test(threadId)) {
       throw new InvalidThreadIdError(threadId);
+    }
+
+    // A thread with several bots: the message goes to one of them. Everything
+    // here is decided before the first await, so a refused message leaves nothing behind.
+    const thread = this.threads?.get(threadId) ?? null;
+    let botId: string;
+    let text: string;
+    if (thread) {
+      if (thread.botIds.length === 0 || thread.defaultBotId === null) throw new ThreadHasNoBotsError(threadId);
+      if (input.botId !== undefined) {
+        if (!thread.botIds.includes(input.botId)) throw new BotNotInThreadError(input.botId);
+        if (typeof input.text !== 'string' || input.text.trim() === '') throw new EmptyMessageError();
+        botId = input.botId;
+        text = input.text.trim();
+      } else {
+        const members = thread.botIds.flatMap((id) => this.bots.get(id) ?? []);
+        const addressed = resolveAddressee(String(input.text), members, thread.defaultBotId);
+        if ('error' in addressed) throw addressed.error === 'empty_message' ? new EmptyMessageError() : new UnknownAddresseeError();
+        botId = addressed.botId;
+        text = addressed.text;
+      }
+    } else {
+      // A group id nobody registered is a thread that was removed, not a new conversation.
+      if (this.threads && threadId.startsWith(GROUP_PREFIX)) throw new UnknownThreadError(threadId);
+      if (input.botId === undefined) throw new UnknownAddresseeError();
+      botId = input.botId;
+      text = input.text;
     }
 
     // Read at the start of every turn, so an edit applies from the next message on.
@@ -231,8 +305,12 @@ export class Harness {
     this.roots.set(turnId, 0);
 
     const ctx: EventContext = { threadId, turnId, botId };
+    let prompt = text;
     try {
-      await this.emit(makeEvent('user.message', { threadId, turnId: null, botId: null }, { text }));
+      // A bot sees only its own conversation. What it is told is that there is something to read.
+      if (thread && (await this.othersSpoke(threadId, botId))) prompt = `${UNSEEN_NOTE}\n\n${text}`;
+      // The event keeps what the person typed, mention included.
+      await this.emit(makeEvent('user.message', { threadId, turnId: null, botId: null }, { text: input.text, to: botId }));
       await this.emit(makeEvent('turn.started', ctx, startedAs(target)));
     } catch (error) {
       this.activeByThread.delete(threadId);
@@ -244,12 +322,12 @@ export class Harness {
     const finished = this.execute(
       { threadId, turnId, botId },
       controller,
-      requestFor(bot, target, text),
+      requestFor(bot, target, prompt, thread !== null),
       { rootTurnId: turnId, depth: 0, child: false },
     ).then(() => undefined);
     this.turns.set(turnId, { threadId, botId, controller, finished });
 
-    return { turnId };
+    return { turnId, botId };
   }
 
   /**
@@ -305,7 +383,7 @@ export class Harness {
       const outcome = await this.execute(
         ctx,
         controller,
-        requestFor(bot, target, task),
+        requestFor(bot, target, task, this.isGroupMember(parent.threadId, botId)),
         { rootTurnId: parent.rootTurnId, depth, child: true },
         () => (timedOut ? 'the delegated task took too long' : null),
       );
@@ -435,7 +513,8 @@ export class Harness {
     const { messages } = foldThread(ctx.threadId, await this.store.read(ctx.threadId));
     const current = messages.findIndex((m) => m.id === ctx.turnId);
     const before = (current === -1 ? messages : messages.slice(0, current)).filter(
-      (m) => m.role === 'user' || (m.botId === ctx.botId && m.parentTurnId === null && m.text !== ''),
+      // In a thread with several bots, only what was said to this bot. A message recorded before threads had several bots names nobody.
+      (m) => (m.role === 'user' && (m.to === null || m.to === ctx.botId)) || (m.botId === ctx.botId && m.parentTurnId === null && m.text !== ''),
     );
     // The last user message before this turn is the prompt itself.
     if (before.at(-1)?.role === 'user') before.pop();
@@ -479,6 +558,35 @@ export class Harness {
       }
     }
     return recovered;
+  }
+
+  /** True when the thread is registered as one with several bots and this bot is in it. */
+  isGroupMember(threadId: string, botId: string): boolean {
+    return this.threads?.get(threadId)?.botIds.includes(botId) ?? false;
+  }
+
+  /** Whether somebody else was written to, or answered, in this thread since this bot's last turn in it. */
+  private async othersSpoke(threadId: string, botId: string): Promise<boolean> {
+    const { messages } = foldThread(threadId, await this.store.read(threadId));
+    const last = messages.findLastIndex((m) => m.role === 'bot' && m.botId === botId && m.parentTurnId === null);
+    return messages
+      .slice(last + 1)
+      .some((m) => (m.role === 'user' ? m.to !== null && m.to !== botId : m.botId !== botId && m.parentTurnId === null && m.status === 'done'));
+  }
+
+  /**
+   * A note a bot leaves in the thread in the middle of its turn. It is shown
+   * to the person and read by whoever calls read_thread; it starts no turn.
+   */
+  async postToThread(grant: TurnGrant, text: unknown): Promise<void> {
+    if (grant.signal.aborted || !this.turns.has(grant.turnId)) throw new PostError('the turn has ended');
+    const note = typeof text === 'string' ? text.trim() : '';
+    if (note === '' || note.length > POST_MAX_CHARS) throw new PostError(`a note must have between 1 and ${POST_MAX_CHARS} characters`);
+    const posted = this.posts.get(grant.turnId) ?? 0;
+    if (posted >= MAX_POSTS_PER_TURN) throw new PostError(`a turn can post at most ${MAX_POSTS_PER_TURN} notes`);
+    // Counted before the await: two notes asked at once cannot both take the last slot.
+    this.posts.set(grant.turnId, posted + 1);
+    await this.emit(makeEvent('bot.posted', { threadId: grant.threadId, turnId: grant.turnId, botId: grant.botId }, { text: note }));
   }
 
   /** Asks every running turn to stop. Used when the core shuts down. */
@@ -685,6 +793,7 @@ export class Harness {
       // Whatever happened, the thread is free again and the turn is forgotten.
       this.turns.delete(ctx.turnId);
       this.toolTurns.delete(ctx.turnId);
+      this.posts.delete(ctx.turnId);
       if (!scope.child) {
         this.roots.delete(ctx.turnId);
         if (this.activeByThread.get(ctx.threadId)?.turnId === ctx.turnId) this.activeByThread.delete(ctx.threadId);
@@ -706,8 +815,9 @@ function startedAs(target: Target | null): { engine: string; model: string } {
   return target === null ? { engine: AUTO_MODEL, model: AUTO_MODEL } : { engine: target.engine, model: target.model };
 }
 
-function requestFor(bot: BotConfig, target: Target | null, prompt: string): TurnRequest {
-  return { target, allowedEngines: bot.allowedEngines, prompt, systemPrompt: bot.instructions, hasTools: hasTools(bot) };
+/** `inGroup`: a member of a thread with several bots can always read the thread, so it has a tool. */
+function requestFor(bot: BotConfig, target: Target | null, prompt: string, inGroup: boolean): TurnRequest {
+  return { target, allowedEngines: bot.allowedEngines, prompt, systemPrompt: bot.instructions, hasTools: inGroup || hasTools(bot) };
 }
 
 function sessionKey(threadId: string, botId: string | null, engine: string): string {

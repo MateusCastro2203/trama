@@ -31,7 +31,7 @@ export type BotConfig = {
 
 export const AUTO_MODEL = 'auto';
 
-export const INTERNAL_TOOLS = ['delegate', 'read_thread'] as const;
+export const INTERNAL_TOOLS = ['delegate', 'read_thread', 'post_to_thread'] as const;
 export type InternalTool = (typeof INTERNAL_TOOLS)[number];
 
 export type BotInput = Omit<BotConfig, 'id' | 'internalTools' | 'sensitiveTools' | 'allowedEngines'> & {

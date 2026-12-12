@@ -296,7 +296,7 @@ describe('messages', () => {
     await post('/threads/dm-a/messages', { botId: 'a', text: '  spaced  ' });
     await harness.idle();
     const events = await harness.history('dm-a');
-    expect(events[0]!.data).toEqual({ text: '  spaced  ' });
+    expect(events[0]!.data).toEqual({ text: '  spaced  ', to: 'a' });
   });
 });
 
@@ -535,7 +535,7 @@ describe('internal tools of a bot', () => {
 
   test('GET /internal-tools lists what a bot can be given', async () => {
     const res = await app.request('/internal-tools', { headers: auth });
-    expect(await res.json()).toEqual({ tools: ['delegate', 'read_thread'] });
+    expect(await res.json()).toEqual({ tools: ['delegate', 'read_thread', 'post_to_thread'] });
     expect((await app.request('/internal-tools')).status).toBe(401);
   });
 

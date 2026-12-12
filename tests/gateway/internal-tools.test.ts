@@ -27,6 +27,7 @@ const tools = () =>
       async history(threadId) {
         return histories[threadId] ?? [];
       },
+      async postToThread() {},
     },
   });
 
@@ -137,6 +138,7 @@ describe('read_thread', () => {
       bots,
       harness: {
         runChildTurn: async () => '',
+        postToThread: async () => {},
         history: async () => {
           throw new Error('disk gone');
         },

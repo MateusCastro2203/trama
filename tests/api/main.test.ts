@@ -393,7 +393,7 @@ describe('core process', () => {
     test('the internal tools are listed for the editor', async () => {
       const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' });
       const res = await fetch(`http://127.0.0.1:${await core.port}/internal-tools`, { headers });
-      expect(await res.json()).toEqual({ tools: ['delegate', 'read_thread'] });
+      expect(await res.json()).toEqual({ tools: ['delegate', 'read_thread', 'post_to_thread'] });
     }, 20_000);
 
     test('a sensitive tool waits for the window: approved it runs, denied it does not; the tools of a connector can be listed', async () => {

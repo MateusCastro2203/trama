@@ -13,7 +13,10 @@ type Deps = {
   harness: {
     runChildTurn(parent: TurnGrant, input: { botId: string; task: string }, signal?: AbortSignal): Promise<string>;
     history(threadId: string): Promise<CanonicalEvent[]>;
+    postToThread(grant: TurnGrant, text: unknown): Promise<void>;
   };
+  /** The threads with several bots. In one of them a bot delegates only to its members. */
+  threads?: { get(id: string): { botIds: string[] } | null };
 };
 
 const READ_THREAD_MAX_MESSAGES = 50;
@@ -23,10 +26,15 @@ const SEPARATOR = '\n\n';
 const failure = (error: unknown): ToolOutcome => ({ text: error instanceof Error ? error.message : String(error), isError: true });
 
 export function internalTools(deps: Deps): Record<InternalTool, InternalToolHandler> {
+  /** Members of the turn's thread when it has several bots; null when it is a conversation with one bot. */
+  const membersOf = (grant: TurnGrant) => deps.threads?.get(grant.threadId)?.botIds ?? null;
+  const mayAsk = (grant: TurnGrant, botId: string) => membersOf(grant)?.includes(botId) ?? true;
+  const reachable = (grant: TurnGrant) => deps.bots.list().filter((bot) => bot.id !== grant.botId && mayAsk(grant, bot.id));
+
   const delegate: InternalToolHandler = {
     // Built per turn: the list of bots changes when the person edits them.
     async spec(grant) {
-      const others = deps.bots.list().filter((bot) => bot.id !== grant.botId);
+      const others = reachable(grant);
       const list = others.length > 0 ? others.map((bot) => `- ${bot.id}: ${bot.name}`).join('\n') : '(there is no other bot right now)';
       return {
         name: 'delegate',
@@ -49,6 +57,7 @@ export function internalTools(deps: Deps): Record<InternalTool, InternalToolHand
       if (typeof input !== 'object' || input === null || typeof input.bot !== 'string' || typeof input.task !== 'string') {
         return { text: 'delegate needs { bot: string, task: string }', isError: true };
       }
+      if (!mayAsk(grant, input.bot)) return { text: `${input.bot} is not in this conversation`, isError: true };
       try {
         const answer = await deps.harness.runChildTurn(grant, { botId: input.bot, task: input.task }, signal);
         return { text: answer.trim() === '' ? '(the bot answered with no text)' : answer, isError: false };
@@ -70,12 +79,16 @@ export function internalTools(deps: Deps): Record<InternalTool, InternalToolHand
     async run(grant) {
       try {
         const state = foldThread(grant.threadId, await deps.harness.history(grant.threadId));
+        const group = membersOf(grant) !== null;
         const lines = state.messages
-          .filter((message) => message.status === 'done' && message.text !== '')
+          .filter((message) => message.status === 'done' && (message.text !== '' || message.posts.length > 0))
           .slice(-READ_THREAD_MAX_MESSAGES)
-          .map((message) => {
-            const who = message.role === 'user' ? 'User' : (deps.bots.get(message.botId ?? '')?.name ?? message.botId ?? 'bot');
-            return `${who}: ${message.text}`;
+          .flatMap((message) => {
+            const nameOf = (botId: string | null) => deps.bots.get(botId ?? '')?.name ?? botId ?? 'bot';
+            // With several bots in the thread, who a message was for is part of what was said.
+            if (message.role === 'user') return [`User${group && message.to !== null ? ` (to ${nameOf(message.to)})` : ''}: ${message.text}`];
+            const who = nameOf(message.botId);
+            return [...message.posts.map((post) => `${who} (note): ${post.text}`), ...(message.text === '' ? [] : [`${who}: ${message.text}`])];
           });
         // Too long: the oldest messages go first, the newest are what matters.
         while (lines.length > 1 && lines.join(SEPARATOR).length > READ_THREAD_MAX_CHARS) lines.shift();
@@ -87,5 +100,25 @@ export function internalTools(deps: Deps): Record<InternalTool, InternalToolHand
     },
   };
 
-  return { delegate, read_thread: readThread };
+  const postToThread: InternalToolHandler = {
+    async spec() {
+      return {
+        name: 'post_to_thread',
+        description:
+          'Leave a short note in the conversation while you work, for example to say how far you are. ' +
+          'The person sees it at once. It does not end your turn and nobody answers it: keep working after it.',
+        inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+      };
+    },
+    async run(grant, args) {
+      try {
+        await deps.harness.postToThread(grant, (args as { text?: unknown } | null)?.text);
+        return { text: 'posted', isError: false };
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+
+  return { delegate, read_thread: readThread, post_to_thread: postToThread };
 }
