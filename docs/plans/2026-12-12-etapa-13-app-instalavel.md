@@ -66,9 +66,10 @@ decide o ícone: o buraco negro em prata de `web/src/components/BlackHole.tsx`.
    (aviso de pasta movida invisível).
 8. **Sem asar.** O núcleo sobe processos a partir de arquivos do app (`mcp-servers/notes.mjs`) e
    passa pastas a eles (`config/notes-sample`); dentro de um arquivo asar isso não é caminho real.
-9. **Ícone:** um SVG simples no repositório (fios cruzados, em duas cores), convertido em `.icns`
-   por um script com `sips` e `iconutil`, que já vêm no macOS. O `.icns` gerado é commitado. O
-   desenho é proposta minha; trocar o SVG e rodar o script muda o ícone.
+9. **Ícone:** o buraco negro em prata da etapa 12, num SVG próprio (`desktop/icon.svg`: fundo
+   preto de cantos arredondados, o buraco negro no centro), convertido em `.icns` por um script
+   com `sips` e `iconutil`, que já vêm no macOS. O `.icns` gerado é commitado; trocar o SVG e
+   rodar o script muda o ícone.
 10. **O app e `pnpm start` usam a mesma trava de instância única** (mesma pasta de preferências):
     com um aberto, o outro só traz a janela para a frente. Fica assim.
 
@@ -88,6 +89,23 @@ decide o ícone: o buraco negro em prata de `web/src/components/BlackHole.tsx`.
    `PATH=/usr/bin:/bin` mais a pasta dele?
 
 Resultados entram neste plano em "Medido".
+
+## Medido (2026-12-12, Electron 45.6.2, macOS arm64)
+
+1. **Núcleo em arquivo único: funciona.** `vite build --ssr` com `ssr.noExternal: true` gera um
+   `main.mjs` de 1 MB sem import de pacote. Partiu com `ELECTRON_RUN_AS_NODE=1` no binário do
+   Electron (Node 24.23), de uma pasta com espaço no nome, e respondeu `/bots` e `/mcp-servers`.
+2. **Empacotador: funciona sem passo extra.** `@electron/packager` 20.3.1 montou o `.app` e ele
+   abriu. A assinatura que sai é a do linker (`adhoc, linker-signed`) e `codesign --verify` reclama
+   dos recursos; o script de pacote refaz a assinatura local (`codesign --force --deep -s -`) para
+   o `.app` ficar coerente. O filho com `ELECTRON_RUN_AS_NODE=1` não apareceu como app na lista
+   do sistema.
+3. **`open`:** `--env TRAMA_HOME=<pasta>` e `--args --user-data-dir=<pasta>` isolam (conferido
+   pelo que o app leu). Mas `open` chamado de um terminal repassa o `PATH` do terminal: não serve
+   para imitar o Finder. O teste do pacote chama o binário direto com `PATH=/usr/bin:/bin`.
+4. **`claude`:** binário Mach-O arm64 em `~/.local/bin` (link para `~/.local/share/claude/versions/`).
+   Roda `--version` com `PATH=/usr/bin:/bin` mais a pasta dele: não precisa de `node`.
+5. **`mcp-servers/notes.mjs`** só importa módulos do próprio Node: vai no app como está.
 
 ## Review Focus
 
@@ -115,9 +133,10 @@ Resultados entram neste plano em "Medido".
 - [ ] **1.1 Medir** os quatro itens (sandbox desligado) e anotar em "Medido".
 - [ ] **1.2 Teste que falha:** gera o arquivo em pasta temporária com a disposição do app
   (`<tmp>/dist/core/main.mjs`, `<tmp>/config`, `<tmp>/mcp-servers`), parte com `node` e
-  `TRAMA_HOME` temporário, e espera: linha `TRAMA_LISTENING`; `GET /bots` devolve os cinco bots
-  padrão; `GET /mcp-servers` devolve `notes`; uma mensagem ao Farelo (engine de mentira) termina
-  em `turn.completed`. Segundo caso: a mesma pasta dentro de um caminho com espaço.
+  `TRAMA_HOME` temporário, e espera: linha `TRAMA_LISTENING`; `GET /bots` devolve só o Tars (o
+  `config/default-bots.json` da pasta montada); `GET /mcp-servers` devolve `notes`; com
+  `TRAMA_DEFAULT_BOTS` no arquivo de bots de teste, uma mensagem ao Farelo (engine de mentira)
+  termina em `turn.completed`. Segundo caso: a mesma pasta dentro de um caminho com espaço.
 - [ ] **1.3 Implementar** a configuração e o script → verde. `pnpm test && pnpm typecheck`.
 - [ ] **1.4 Commit:** `build: bundle the core into one file`
 
@@ -188,8 +207,8 @@ e `pnpm package` → `out/Trama-darwin-<arch>/Trama.app`.
 ### Tarefa 5: instalar de verdade (só com ok do Mateus)
 
 - [ ] **5.1** Copiar `Trama.app` para `/Applications` (ou `~/Applications`).
-- [ ] **5.2** O Mateus fecha o app antigo, abre o Trama com duplo clique e manda uma mensagem ao
-  Biscoito (`claude` real). É aqui que a pasta `~/.cookies-bot` é movida, se ainda não foi.
+- [ ] **5.2** O Mateus fecha o app antigo, abre o Trama com duplo clique e manda uma mensagem a
+  um bot no `claude` real. É aqui que a pasta `~/.cookies-bot` é movida, se ainda não foi.
 - [ ] **5.3** Obsidian e quadro: registrar a etapa.
 
 ## Fora desta etapa
