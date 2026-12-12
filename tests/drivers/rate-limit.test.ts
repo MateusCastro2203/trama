@@ -45,6 +45,11 @@ describe('telling a rate limit from another failure by its words', () => {
     'claude exited with code 1: no error output',
     'the delegation limit is 2 levels',
     'error 4290',
+    'Context limit reached · /compact or /clear to continue',
+    'Prompt is too long: token limit exceeded',
+    'max turns limit reached',
+    'claude exited with code 1: Error: connect ECONNREFUSED 127.0.0.1:429',
+    'Unknown slash command: quota',
     '',
   ])('%j is not', (message) => {
     expect(isRateLimitMessage(message)).toBe(false);

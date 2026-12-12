@@ -373,7 +373,10 @@ describe('a rate limit on the chosen model', () => {
     const { harness } = build({ fake });
     await ask(harness, EASY);
     expect(routes().map((r) => r.chosen)).toEqual(['fake/fast', 'fake/careful']);
-    expect(failure()).toEqual({ code: 'driver_error', message: 'the model hit its rate limit and no other model is available' });
+    expect(failure()).toEqual({
+      code: 'driver_error',
+      message: 'the model hit its rate limit and no other model is available: rate limit reached',
+    });
     expect(fake.inputs).toHaveLength(2);
   });
 

@@ -103,6 +103,7 @@ export type RouterDeps = {
 /** Used when neither the rules nor a model could say what kind of task this is. */
 const DEFAULT_CLASSIFICATION: Classification = { taskType: 'conversation', difficulty: 'medium' };
 const CLASSIFY_TIMEOUT_MS = 20_000;
+export const NO_MODEL_AFTER_LIMIT = 'the model hit its rate limit and no other model is available';
 /** How much of a message the classifier model reads. */
 const CLASSIFY_PROMPT_CHARS = 4_000;
 const SUMMARY_MESSAGES = 20;
@@ -397,7 +398,8 @@ export class Harness {
   }
 
   /** Picks the model for this turn and records the decision before anything runs on it. */
-  private async decideRoute(ctx: EventContext, request: TurnRequest, classified: Classified, retry: boolean): Promise<Target> {
+  private async decideRoute(ctx: EventContext, request: TurnRequest, classified: Classified, limited: string | null): Promise<Target> {
+    const retry = limited !== null;
     const router = this.router!;
     const { candidates, chosen, reason } = chooseModel({
       table: await router.table(),
@@ -408,7 +410,8 @@ export class Harness {
     });
     const target = chosen === null ? null : this.resolve(chosen);
     if (chosen === null || target === null || reason === 'none') {
-      throw new Error(retry ? 'the model hit its rate limit and no other model is available' : 'no model is available for this bot');
+      // What the engine said goes along: if it was not really about quota, this is where it shows.
+      throw new Error(retry ? `${NO_MODEL_AFTER_LIMIT}: ${limited}` : 'no model is available for this bot');
     }
     await this.emit(
       makeEvent('route.decided', ctx, {
@@ -634,12 +637,14 @@ export class Harness {
       // Before this turn records its own route: what is on disk now is what earlier turns left.
       if (!scope.child) await this.loadThread(ctx.threadId);
       let classified: Classified | null = null;
-      for (let retry = false; ; retry = true) {
+      /** What the engine said when the last model tried hit its rate limit. */
+      let limited: string | null = null;
+      for (;;) {
         let target = request.target;
         if (target === null) {
           classified ??= await this.classify(request, controller.signal);
           if (controller.signal.aborted) throw abortError();
-          target = await this.decideRoute(ctx, request, classified, retry);
+          target = await this.decideRoute(ctx, request, classified, limited);
         }
         try {
           await runOn(target);
@@ -650,6 +655,7 @@ export class Harness {
           // Redone on another model only while nothing was done yet: a tool that
           // already ran must not run a second time.
           if (request.target !== null || this.toolTurns.has(ctx.turnId)) throw error;
+          limited = error.message;
           streamed = '';
           final = null;
         }

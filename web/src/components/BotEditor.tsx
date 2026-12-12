@@ -156,6 +156,13 @@ export function BotEditor(props: {
     setModel(lastFixed?.engine === id ? lastFixed.model : (options?.engines.find((e) => e.id === id)?.models[0] ?? ''));
   }
 
+  /** Whether a row of the table names a model some usable engine offers. A typo in the file shows here. */
+  function offeredNow(name: string): boolean {
+    const [id, model] = splitModel(name);
+    const info = options?.engines.find((e) => e.id === id);
+    return info !== undefined && usable(info) && info.models.includes(model);
+  }
+
   function toggleAllowed(id: string) {
     setAllowed((all) => (all.includes(id) ? all.filter((x) => x !== id) : [...all, id]));
   }
@@ -390,6 +397,7 @@ export function BotEditor(props: {
                     <tr key={entry.model} title={entry.source}>
                       <th scope="row">
                         <code>{entry.model}</code>
+                        {!offeredNow(entry.model) && <span className="tag-inline"> {t.editor.unavailable}</span>}
                       </th>
                       <td>{entry.costWeight}</td>
                       {TASK_TYPES.map((type) => (

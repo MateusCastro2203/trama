@@ -297,6 +297,14 @@ describe('Thread: the model the router chose', () => {
     expect(screen.queryByText(/·/)).toBeNull();
   });
 
+  test('every model out of quota is explained, and what the engine said stays in view', () => {
+    const error = 'the model hit its rate limit and no other model is available: You have hit your limit';
+    show(routed({ text: '', status: 'failed', route: null, error }));
+    const tag = screen.getByText(/You have hit your limit/);
+    expect(tag.textContent).toContain(en.errors.rate_limited);
+    expect(tag.textContent).not.toContain('the model hit its rate limit');
+  });
+
   test('no model to choose from is explained in the interface language', () => {
     show(routed({ text: '', status: 'failed', route: null, error: 'no model is available for this bot' }));
     expect(screen.getByText(new RegExp(en.errors.no_model.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeTruthy();

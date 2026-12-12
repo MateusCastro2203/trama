@@ -9,7 +9,9 @@ import type { Dict } from '../i18n/pt.ts';
 function failureText(t: Dict, error: string): string {
   if (error === 'claude CLI not found') return t.errors.engine_missing;
   if (error === 'no model is available for this bot') return t.errors.no_model;
-  if (error === 'the model hit its rate limit and no other model is available') return t.errors.rate_limited;
+  const afterLimit = 'the model hit its rate limit and no other model is available';
+  // What the engine itself said stays in view: it tells a real limit from an error mistaken for one.
+  if (error.startsWith(afterLimit)) return `${t.errors.rate_limited}${error.slice(afterLimit.length)}`;
   return error;
 }
 

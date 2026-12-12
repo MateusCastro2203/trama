@@ -75,11 +75,15 @@ const SETTINGS = JSON.stringify({ permissions: { deny: ['Read'] } });
 /**
  * Tells an out-of-quota failure from any other, by the words of the error.
  * Not measured: a rate limit cannot be provoked on purpose, so this goes by
- * the wording such errors usually have. A miss only means the turn fails as
- * an ordinary error instead of being redone on another model.
+ * the wording such errors usually have, and it is kept narrow on purpose.
+ * A miss only means the turn fails as an ordinary error. A false match is
+ * worse: an error that is not about quota (a prompt that is too long, say)
+ * repeats on every model, and each one would be taken out for a while.
  */
 export function isRateLimitMessage(message: string): boolean {
-  return /\b(rate|usage|session|weekly)[ _-]?limit|limit (reached|exceeded)|hit your limit|out of (extra )?usage|\b429\b|quota/i.test(message);
+  return /\b(rate|usage)[ _-]?limit|\b(session|weekly|hourly|5-hour) limit reached|hit your (\w+ )?limit|out of (extra )?usage|\b(API Error|status(?: code)?):? 429\b|quota (exceeded|reached)|exceeded your (\w+ )?quota/i.test(
+    message,
+  );
 }
 
 function failureError(message: string): Error {

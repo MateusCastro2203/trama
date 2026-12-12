@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { parse } from 'yaml';
@@ -54,7 +55,24 @@ export function parseModelTable(text: string): ModelTable {
  * A file that cannot be used is set aside as `.broken` and replaced by the
  * defaults: a typo in a hand-edited file must not stop the app.
  */
-export async function loadModelTable(file: string, defaultsFile: string): Promise<ModelTable> {
+export function loadModelTable(file: string, defaultsFile: string): Promise<ModelTable> {
+  // One read of a file at a time. Several turns read the table at once, and two
+  // of them setting the same broken file aside would trip over each other.
+  const next = (reading.get(file) ?? Promise.resolve()).then(() => readTable(file, defaultsFile));
+  const settled = next.then(
+    () => {},
+    () => {},
+  );
+  reading.set(file, settled);
+  void settled.then(() => {
+    if (reading.get(file) === settled) reading.delete(file);
+  });
+  return next;
+}
+
+const reading = new Map<string, Promise<void>>();
+
+async function readTable(file: string, defaultsFile: string): Promise<ModelTable> {
   let text: string | null = null;
   try {
     text = await readFile(file, 'utf8');
@@ -64,13 +82,19 @@ export async function loadModelTable(file: string, defaultsFile: string): Promis
   if (text !== null) {
     try {
       return parseModelTable(text);
-    } catch {
+    } catch (error) {
       await rename(file, `${file}.broken`);
+      // Said out loud: otherwise an edit with a typo would seem to have been ignored.
+      const why = error instanceof Error ? error.message.split('\n')[0] : String(error);
+      console.warn(`router: the model table could not be used and was set aside as ${file}.broken; the defaults apply (${why})`);
     }
   }
   const defaults = await readFile(defaultsFile, 'utf8');
   const table = parseModelTable(defaults);
   await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, defaults);
+  // Written beside it and moved into place: whoever reads the file sees all of it or none.
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  await writeFile(temporary, defaults);
+  await rename(temporary, file);
   return table;
 }

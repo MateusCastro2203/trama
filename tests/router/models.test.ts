@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { loadModelTable, parseModelTable } from '../../src/router/models.ts';
 
 const DEFAULTS = join(process.cwd(), 'config', 'models.yaml');
@@ -43,6 +43,36 @@ describe('the model table file', () => {
     expect(loaded).toEqual(parseModelTable(await readFile(DEFAULTS, 'utf8')));
     expect((await readdir(dir)).some((name) => name.startsWith('models.yaml.broken'))).toBe(true);
     expect(await readFile(file, 'utf8')).toBe(await readFile(DEFAULTS, 'utf8'));
+  });
+});
+
+describe('a broken table, read by several turns at once', () => {
+  test('every reader gets the defaults; none fails', async () => {
+    const file = join(dir, 'models.yaml');
+    const defaults = parseModelTable(await readFile(DEFAULTS, 'utf8'));
+    for (let round = 0; round < 10; round += 1) {
+      await writeFile(file, 'models: [oops');
+      const results = await Promise.allSettled([1, 2, 3, 4].map(() => loadModelTable(file, DEFAULTS)));
+      expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled', 'fulfilled']);
+      for (const r of results) expect(r.status === 'fulfilled' && r.value).toEqual(defaults);
+    }
+    expect(await readFile(`${file}.broken`, 'utf8')).toBe('models: [oops');
+  });
+
+  test('setting a table aside is said out loud, with the reason', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const file = join(dir, 'models.yaml');
+    await writeFile(file, 'hello: world');
+    await loadModelTable(file, DEFAULTS);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toContain('models.yaml.broken');
+    warn.mockRestore();
+  });
+
+  test('the defaults are put in place in one step: no reader ever sees a half-written file', async () => {
+    const file = join(dir, 'models.yaml');
+    await loadModelTable(file, DEFAULTS);
+    expect((await readdir(dir)).sort()).toEqual(['models.yaml']);
   });
 });
 

@@ -402,6 +402,26 @@ describe('BotEditor: automatic model', () => {
     expect(table.querySelector('input, select, button')).toBeNull();
   });
 
+  test('a row for a model no usable engine offers says so', async () => {
+    const api = fakeApi({
+      listModels: vi.fn(async () => ({
+        minScore: { low: 50, medium: 70, high: 85 },
+        models: ['fake/fast', 'fake/typo', 'claude/haiku'].map((model) => ({
+          model,
+          costWeight: 1,
+          source: 's',
+          scores: { conversation: 1, extraction: 1, synthesis: 1, code: 1, reasoning: 1 },
+        })),
+      })) as unknown as Api['listModels'],
+    });
+    await open(api);
+    type(en.editor.engine, 'auto');
+    const rows = within(await screen.findByRole('table', { name: en.editor.modelTable })).getAllByRole('row');
+    expect(rows[1]!.textContent).not.toContain(en.editor.unavailable);
+    expect(rows[2]!.textContent).toContain(en.editor.unavailable);
+    expect(rows[3]!.textContent).toContain(en.editor.unavailable);
+  });
+
   test('a table that cannot be read says so and does not block saving', async () => {
     const api = fakeApi({ listModels: vi.fn(async () => Promise.reject(new ApiError('generic', 500))) });
     await open(api);
