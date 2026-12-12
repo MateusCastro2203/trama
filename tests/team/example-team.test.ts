@@ -96,6 +96,17 @@ describe('installing the team', () => {
     expect(registry.get('pauteiro')!.instructions).toContain('bot `scratch`');
   });
 
+  test('a helper deleted and the team installed again: the coordinator that still names the old id is pointed out', async () => {
+    const team = await loadExampleTeam(TEAM);
+    expect((await install(team)).stale).toEqual([]);
+    await registry.remove('coletor');
+    const again = await install(team);
+    expect(again.created.map((b) => b.name)).toEqual(['Coletor']);
+    expect(again.created[0]!.id).not.toBe('coletor');
+    expect(again.existing).toEqual(['Pauteiro', 'Redator']);
+    expect(again.stale).toEqual(['Pauteiro']);
+  });
+
   test('when the bot limit is reached midway, it stops and says what was left out', async () => {
     for (let i = 0; i < MAX_BOTS - 2; i += 1) await registry.create({ name: `Filler ${i}`, instructions: '', model: 'fake/fast', mcpServers: [] });
     const result = await install(await loadExampleTeam(TEAM));

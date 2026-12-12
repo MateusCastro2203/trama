@@ -15,7 +15,7 @@ export function Sidebar(props: {
   onSelect: (botId: string) => void;
   onNew: () => void;
   /** Creates the example team and reloads the list. */
-  onAddTeam: () => Promise<Pick<TeamInstall, 'created' | 'existing' | 'notCreated'>>;
+  onAddTeam: () => Promise<Pick<TeamInstall, 'created' | 'existing' | 'notCreated'> & { stale?: string[] }>;
 }) {
   const { t, lang, setLang } = useT();
   const [adding, setAdding] = useState(false);
@@ -32,6 +32,7 @@ export function Sidebar(props: {
           result.created.length > 0 ? t.team.created(names(result.created.map((bot) => bot.name))) : null,
           result.existing.length > 0 ? t.team.existing(names(result.existing)) : null,
           result.notCreated.length > 0 ? t.team.notCreated(names(result.notCreated)) : null,
+          result.stale && result.stale.length > 0 ? t.team.stale(names(result.stale)) : null,
         ];
         setTeamNote({ text: parts.filter((part) => part !== null).join(' '), failed: false });
         setAdding(false);

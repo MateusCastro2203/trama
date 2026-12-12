@@ -91,7 +91,7 @@ export type Rubric = {
   /** A fact is covered when every group has one of its wordings in the text. */
   facts: { id: string; groups: string[][] }[];
   days: string[];
-  /** Proper names that are in the notes. Any other one in the text was made up. */
+  /** Proper names that are in the notes. Any other one is listed for a person to check. */
   allowedNames: string[];
 };
 
@@ -100,7 +100,7 @@ export type RubricResult = {
   missing: string[];
   daysCovered: string[];
   unknownNames: string[];
-  /** 0 to 100: share of the facts covered, minus 10 for each unknown name. */
+  /** 0 to 100: share of the facts covered, and nothing else. */
   score: number;
 };
 
@@ -114,7 +114,8 @@ const CALENDAR = [
 
 /**
  * Checks a text against a rubric, by words alone. It measures whether the
- * facts of the notes are there and whether a name was invented. It does not
+ * words of each fact are somewhere in the text, and lists capitalized words
+ * that may be invented names. It does not check who did what, and it does not
  * measure whether the text reads well.
  */
 export function applyRubric(text: string, rubric: Rubric): RubricResult {
@@ -140,7 +141,8 @@ export function applyRubric(text: string, rubric: Rubric): RubricResult {
     const word = match[0];
     const gap = end === -1 ? '\n' : text.slice(end, match.index);
     end = match.index + word.length;
-    if (/[.!?:;—–\n]/.test(gap)) continue;
+    // After a full stop, a heading, a dash, a bracket or a table bar, a capital letter says nothing.
+    if (/[.!?:;—–\n|("“…*]| - /.test(gap)) continue;
     if (!/^\p{Lu}\p{Ll}/u.test(word) || known.has(plain(word)) || unknownNames.includes(word)) continue;
     unknownNames.push(word);
   }
@@ -151,6 +153,7 @@ export function applyRubric(text: string, rubric: Rubric): RubricResult {
     missing,
     daysCovered: rubric.days.filter((day) => flat.includes(plain(day))),
     unknownNames,
-    score: Math.max(0, share - 10 * unknownNames.length),
+    // The names are not subtracted: the list catches headings and misses invented people too often to be a number.
+    score: share,
   };
 }

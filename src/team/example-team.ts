@@ -63,6 +63,8 @@ export type TeamInstall = {
   existing: string[];
   /** Names left out because the bot limit was reached. */
   notCreated: string[];
+  /** Bots that were already there and do not name the id a team mate has now. They would delegate to nobody. */
+  stale: string[];
   /** Team id -> the id that bot really has. */
   ids: Record<string, string>;
 };
@@ -79,7 +81,7 @@ export async function installTeam(
 ): Promise<TeamInstall> {
   const nameOf = (bot: TeamBot) => (variant.suffix === '' ? bot.name : `${bot.name} ${variant.suffix}`);
   const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-  const result: TeamInstall = { created: [], existing: [], notCreated: [], ids: {} };
+  const result: TeamInstall = { created: [], existing: [], notCreated: [], stale: [], ids: {} };
   let full = false;
 
   for (const bot of inOrder(team.bots)) {
@@ -113,6 +115,10 @@ export async function installTeam(
   for (const bot of team.bots) {
     if (result.created.some((created) => created.id === result.ids[bot.id])) continue;
     (Object.hasOwn(result.ids, bot.id) ? result.existing : result.notCreated).push(nameOf(bot));
+    // A bot that was already there keeps its instructions. A team mate deleted and created again has another id.
+    const instructions = deps.existing().find((existing) => existing.id === result.ids[bot.id])?.instructions ?? '';
+    const lost = mentions(bot).some((id) => Object.hasOwn(result.ids, id) && !instructions.includes(`\`${result.ids[id]}\``));
+    if (Object.hasOwn(result.ids, bot.id) && lost) result.stale.push(nameOf(bot));
   }
   return result;
 }

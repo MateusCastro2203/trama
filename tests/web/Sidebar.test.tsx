@@ -7,7 +7,7 @@ import { en } from '../../web/src/i18n/en.ts';
 
 afterEach(cleanup);
 
-type Result = { created: { name: string }[]; existing: string[]; notCreated: string[] };
+type Result = { created: { name: string }[]; existing: string[]; notCreated: string[]; stale?: string[] };
 function show(onAddTeam: () => Promise<Result>, loaded = true) {
   render(
     <Sidebar
@@ -50,6 +50,11 @@ describe('Sidebar: the example team button', () => {
   test('bots left out by the limit are named', async () => {
     fireEvent.click(show(async () => ({ created: [], existing: [], notCreated: ['Pauteiro'] }))!);
     expect((await teamNote()).textContent).toBe(en.team.notCreated('Pauteiro'));
+  });
+
+  test('a bot of the team that points at a bot that is gone is named', async () => {
+    fireEvent.click(show(async () => ({ created: [{ name: 'Coletor' }], existing: ['Pauteiro'], notCreated: [], stale: ['Pauteiro'] }))!);
+    expect((await teamNote()).textContent).toBe(`${en.team.created('Coletor')} ${en.team.existing('Pauteiro')} ${en.team.stale('Pauteiro')}`);
   });
 
   test('a failure is said in the interface language, and the button works again', async () => {

@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -124,6 +125,26 @@ describe('the core started for a comparison', () => {
     expect(alive(pid)).toBe(false);
   }, 30_000);
 
+  test('is stopped when the process that started it is killed outright', async () => {
+    const holder = spawn(process.execPath, [join(import.meta.dirname, '../fixtures/core-holder.ts'), join(dir, 'home'), join(dir, 'script.json')], {
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    const pid = await new Promise<number>((resolve) => {
+      let out = '';
+      holder.stdout.on('data', (chunk) => {
+        out += String(chunk);
+        const match = /CORE_PID (\d+)/.exec(out);
+        if (match) resolve(Number(match[1]));
+      });
+    });
+    expect(alive(pid)).toBe(true);
+    holder.kill('SIGKILL');
+    for (let i = 0; i < 100 && alive(pid); i += 1) await new Promise((r) => setTimeout(r, 50));
+    const stopped = !alive(pid);
+    if (!stopped) process.kill(pid, 'SIGKILL');
+    expect(stopped).toBe(true);
+  }, 30_000);
+
   test('a core that does not start is reported with what it said', async () => {
     await expect(withCore({ home: join(dir, 'home'), env: { COOKIES_FAKE_SCRIPT: join(dir, 'missing.json') } }, async () => {})).rejects.toThrow(/core did not start/);
   }, 30_000);
@@ -176,6 +197,10 @@ describe('the report', () => {
   test('carries its own limits: one sample, coverage is not quality, weights are not what the subscription charges', () => {
     expect(report).toContain('uma rodada por variante');
     expect(report).toContain('não mede se o texto é bom');
+    expect(report).toContain('não confere quem fez o quê');
+    expect(report).toContain('Notas iguais não querem dizer textos iguais');
+    expect(report).toContain('Nomes a conferir');
+    expect(report).not.toContain('Nenhum nome fora das notas');
     expect(report).toContain('não é o que a assinatura cobra');
     expect(report).toContain('2026-12-12');
     expect(report).toContain('2.1.345');

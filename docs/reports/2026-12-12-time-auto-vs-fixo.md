@@ -16,16 +16,19 @@ Rodado em 2026-12-12, com o CLI `claude` 2.1.345. Pedido enviado ao coordenador 
 | Tempo | 33,2 s | 38,2 s |
 | Fatos cobertos | 10 de 10 | 10 de 10 |
 | Dias citados | 5 | 5 |
-| Nomes fora das notas | 0 | 0 |
+| Nomes a conferir | 0 | 0 |
 | Nota da rubrica | 100 | 100 |
 | Terminou | sim | sim |
 
 ## Como ler
 
 - **É uma amostra:** uma rodada por variante. Outra rodada pode dar outro número; nada aqui é estatística.
-- **A rubrica mede cobertura e invenção:** confere por palavras se os fatos das notas estão no texto e se apareceu nome que não está nelas. Ela não mede se o texto é bom.
-- **O custo é relativo:** o peso de cada modelo vem da tabela `models.yaml` (razão entre preços de lista). Ele não é o que a assinatura cobra.
-- **Peso × mil tokens** inclui as chamadas de classificação do roteador; a soma dos pesos por turno não.
+- **A rubrica mede cobertura:** um fato conta quando as palavras dele aparecem em qualquer lugar do texto. Ela não confere quem fez o quê, não vê número ou evento inventado e não mede se o texto é bom. A nota é só a parte dos fatos cobertos.
+- **Notas iguais não querem dizer textos iguais:** quando as duas variantes cobrem todos os fatos, a rubrica não separa mais nada. A diferença, se houver, está nos textos abaixo.
+- **Nomes a conferir** é uma lista para uma pessoa olhar, não uma prova de invenção: pega só palavra com maiúscula no meio da frase.
+- **O custo é relativo:** o peso de cada modelo vem da tabela `models.yaml`, que usa a razão entre preços de lista tirados de páginas de terceiros. Ele não é o que a assinatura cobra.
+- **Peso × mil tokens** soma entrada e saída com o mesmo peso e inclui as chamadas de classificação do roteador; a soma dos pesos por turno não inclui.
+- **O tempo** inclui criar os bots, e a primeira variante roda com o núcleo recém-aberto.
 - Um turno sem uso registrado conta como turno e soma zero no custo por tokens.
 
 ## Detalhe
@@ -48,7 +51,7 @@ Fatos encontrados, com o trecho que casou:
 - `cache-later`: cache + depois do piloto
 
 Não faltou nenhum fato.
-Nenhum nome fora das notas.
+Nomes a conferir: nenhum detectado.
 
 Texto entregue:
 
@@ -84,7 +87,7 @@ Fatos encontrados, com o trecho que casou:
 - `cache-later`: cache + depois do piloto
 
 Não faltou nenhum fato.
-Nenhum nome fora das notas.
+Nomes a conferir: nenhum detectado.
 
 Texto entregue:
 

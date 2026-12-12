@@ -63,6 +63,10 @@ linha: o que cada turno já grava).
 - A tabela de modelos é pedida uma vez pela janela, não uma vez por conversa.
 - O teste "fluxo inteiro com o fake" ficou em `tests/team/compare.test.ts` (núcleo real, driver
   fake com roteiro que delega), não em `tests/api`.
+- Depois da revisão: a nota da rubrica é só a cobertura de fatos. Nome desconhecido não desconta
+  mais; vira uma lista "a conferir", porque o detector acusava títulos e deixava passar pessoas
+  inventadas no começo de frase.
+- A instalação devolve também `stale`: bot do time que já existia e não cita o id atual de um colega.
 - Um fato da rubrica é uma lista de grupos: todo grupo precisa casar, e cada grupo aceita
   variações. `anyOf` sozinho não distinguia "Marina" de "Marina cuida dos convidados".
 

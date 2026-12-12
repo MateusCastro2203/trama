@@ -28,6 +28,7 @@ export const pt = {
     created: (names: string) => `Criados: ${names}.`,
     existing: (names: string) => `Já existiam: ${names}.`,
     notCreated: (names: string) => `Não criados, o limite de bots foi atingido: ${names}.`,
+    stale: (names: string) => `Já existia e não aponta para os bots atuais do time: ${names}. Apague e clique de novo.`,
   },
   /** The total of a request, under the answer of the bot that was asked. */
   request: {

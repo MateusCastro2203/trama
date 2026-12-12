@@ -27,6 +27,7 @@ export const en: Dict = {
     created: (names: string) => `Created: ${names}.`,
     existing: (names: string) => `Already there: ${names}.`,
     notCreated: (names: string) => `Not created, the bot limit was reached: ${names}.`,
+    stale: (names: string) => `Already there and not pointing at the team's current bots: ${names}. Delete and click again.`,
   },
   request: {
     turns: (count: number) => (count === 1 ? '1 turn' : `${count} turns`),

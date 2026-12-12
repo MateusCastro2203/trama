@@ -146,10 +146,10 @@ describe('the rubric', () => {
     expect(applyRubric('A Marina veio. Temos um auditório.', rubric).covered).toEqual([]);
   });
 
-  test('a name that is not in the notes is listed and costs ten points each', () => {
+  test('a name that is not in the notes is listed for a person to check; the score is coverage alone', () => {
     const result = applyRubric('O piloto sai no dia 20 com a Marina e o Roberto, do projeto Farol, e a Carla.', rubric);
     expect(result.unknownNames).toEqual(['Roberto', 'Carla']);
-    expect(result.score).toBe(25 - 20);
+    expect(result.score).toBe(25);
   });
 
   test('a day of the week, a word that starts a sentence and a repeated name are not unknown names', () => {
@@ -157,8 +157,12 @@ describe('the rubric', () => {
     expect(result.unknownNames).toEqual(['Roberto']);
   });
 
-  test('the score never goes below zero, and an empty text scores zero', () => {
-    expect(applyRubric('o Abel, o Bento, o Caio', rubric).score).toBe(0);
+  test('a heading, a dash, a table cell or a bracket is not a name', () => {
+    const text = '# Diário da semana\nSegunda-feira - Reunião com a Marina.\n**Terça-feira** Revisão feita (Migrar depois) | Resumo | "Testar antes"… Até logo.';
+    expect(applyRubric(text, rubric).unknownNames).toEqual([]);
+  });
+
+  test('an empty text scores zero', () => {
     expect(applyRubric('', rubric)).toMatchObject({ covered: [], missing: ['pilot', 'guests', 'index', 'room'], score: 0 });
   });
 
@@ -172,5 +176,14 @@ describe('the rubric', () => {
     expect(result.daysCovered).toEqual(shipped.days);
     expect(result.unknownNames).toEqual([]);
     expect(result.score).toBe(100);
+  });
+
+  test('a faithful diary in other words still covers most of the shipped facts', async () => {
+    const shipped = await loadRubric(join(process.cwd(), 'config/example-team-rubric.json'));
+    const text =
+      'Segunda: o piloto sai no dia 20 e a Marina cuida dos convidados. Terça: fiz code review com o Tiago; a consulta da tela de relatórios está lenta. ' +
+      'Quarta: migramos a tabela em ambiente de teste; auditório às 14h. Quinta: criamos um índice; doze convidados confirmados. ' +
+      'Sexta: testei o projetor e ele funciona. Cache só após o piloto.';
+    expect(applyRubric(text, shipped).missing).toEqual([]);
   });
 });

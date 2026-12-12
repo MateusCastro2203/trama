@@ -37,8 +37,9 @@ export async function withCore<T>(
 ): Promise<T> {
   const token = crypto.randomUUID();
   const child = spawn(process.execPath, [MAIN], {
-    env: { ...process.env, COOKIES_HOME: options.home, COOKIES_TOKEN: token, COOKIES_PORT: '0', ...options.env },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    // The core watches its stdin: if this process dies in any way, even killed outright, the pipe closes and the core leaves too.
+    env: { ...process.env, COOKIES_HOME: options.home, COOKIES_TOKEN: token, COOKIES_PORT: '0', COOKIES_EXIT_WITH_PARENT: '1', ...options.env },
+    stdio: ['pipe', 'pipe', 'pipe'],
   });
   const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
   let said = '';
@@ -167,8 +168,8 @@ export function renderReport(input: {
       '',
       result.rubric.missing.length > 0 ? `Faltaram: ${ids(result.rubric.missing)}.` : 'Não faltou nenhum fato.',
       result.rubric.unknownNames.length > 0
-        ? `Nomes que não estão nas notas: ${result.rubric.unknownNames.join(', ')}.`
-        : 'Nenhum nome fora das notas.',
+        ? `Nomes a conferir (palavras com maiúscula no meio da frase que não estão nas notas): ${result.rubric.unknownNames.join(', ')}.`
+        : 'Nomes a conferir: nenhum detectado.',
       '',
       'Texto entregue:',
       '',
@@ -195,16 +196,19 @@ export function renderReport(input: {
     row('Tempo', (r) => `${number(Math.round(r.seconds * 10) / 10)} s`),
     row('Fatos cobertos', (r) => `${r.rubric.covered.length} de ${input.facts}`),
     row('Dias citados', (r) => String(r.rubric.daysCovered.length)),
-    row('Nomes fora das notas', (r) => String(r.rubric.unknownNames.length)),
+    row('Nomes a conferir', (r) => String(r.rubric.unknownNames.length)),
     row('Nota da rubrica', (r) => String(r.rubric.score)),
     row('Terminou', (r) => (r.failed === null ? 'sim' : 'não')),
     '',
     '## Como ler',
     '',
     '- **É uma amostra:** uma rodada por variante. Outra rodada pode dar outro número; nada aqui é estatística.',
-    '- **A rubrica mede cobertura e invenção:** confere por palavras se os fatos das notas estão no texto e se apareceu nome que não está nelas. Ela não mede se o texto é bom.',
-    '- **O custo é relativo:** o peso de cada modelo vem da tabela `models.yaml` (razão entre preços de lista). Ele não é o que a assinatura cobra.',
-    '- **Peso × mil tokens** inclui as chamadas de classificação do roteador; a soma dos pesos por turno não.',
+    '- **A rubrica mede cobertura:** um fato conta quando as palavras dele aparecem em qualquer lugar do texto. Ela não confere quem fez o quê, não vê número ou evento inventado e não mede se o texto é bom. A nota é só a parte dos fatos cobertos.',
+    '- **Notas iguais não querem dizer textos iguais:** quando as duas variantes cobrem todos os fatos, a rubrica não separa mais nada. A diferença, se houver, está nos textos abaixo.',
+    '- **Nomes a conferir** é uma lista para uma pessoa olhar, não uma prova de invenção: pega só palavra com maiúscula no meio da frase.',
+    '- **O custo é relativo:** o peso de cada modelo vem da tabela `models.yaml`, que usa a razão entre preços de lista tirados de páginas de terceiros. Ele não é o que a assinatura cobra.',
+    '- **Peso × mil tokens** soma entrada e saída com o mesmo peso e inclui as chamadas de classificação do roteador; a soma dos pesos por turno não inclui.',
+    '- **O tempo** inclui criar os bots, e a primeira variante roda com o núcleo recém-aberto.',
     '- Um turno sem uso registrado conta como turno e soma zero no custo por tokens.',
     '',
     '## Detalhe',

@@ -32,7 +32,9 @@
           "tiago"
         ],
         [
-          "revisao de codigo"
+          "revisao de codigo",
+          "revisao do codigo",
+          "code review"
         ]
       ]
     },
@@ -40,7 +42,11 @@
       "id": "slow-query",
       "groups": [
         [
-          "consulta lenta"
+          "consulta"
+        ],
+        [
+          "lenta",
+          "lentidao"
         ],
         [
           "relatorios"
@@ -51,7 +57,10 @@
       "id": "migration-in-test",
       "groups": [
         [
-          "migracao"
+          "migracao",
+          "migramos",
+          "migrei",
+          "migrada"
         ],
         [
           "ambiente de teste"
@@ -86,7 +95,8 @@
         [
           "12 pessoas",
           "doze pessoas",
-          "12 convidados"
+          "12 convidados",
+          "doze convidados"
         ]
       ]
     },
@@ -98,7 +108,10 @@
         ],
         [
           "testado",
-          "funcionando"
+          "funcionando",
+          "testei",
+          "testamos",
+          "funciona"
         ]
       ]
     },
@@ -109,7 +122,8 @@
           "cache"
         ],
         [
-          "depois do piloto"
+          "depois do piloto",
+          "apos o piloto"
         ]
       ]
     }
