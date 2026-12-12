@@ -14,7 +14,7 @@ function failedThread(error: string): ThreadState {
     threadId: 'dm-biscoito',
     activeTurnId: null,
     seenIds: new Set(),
-    messages: [{ id: 't1', role: 'bot', botId: 'biscoito', text: '', status: 'failed', error, usage: null, tools: [], parentTurnId: null, task: null, route: null, model: null }],
+    messages: [{ id: 't1', role: 'bot', botId: 'biscoito', text: '', status: 'failed', error, usage: null, tools: [], parentTurnId: null, task: null, route: null, model: null, to: null, posts: [] }],
   };
 }
 
@@ -45,7 +45,7 @@ describe('Thread', () => {
           usage: null,
           parentTurnId: null,
           task: null,
-          route: null, model: null,
+          route: null, model: null, to: null, posts: [],
           tools: [
             { id: 'u1', name: 'notes · list_notes', status: 'ok', input: '{}', inputTruncated: false },
             { id: 'u2', name: 'notes · read_note', status: 'error', input: '{}', inputTruncated: false },
@@ -76,7 +76,7 @@ describe('Thread', () => {
   describe('messages from more than one bot', () => {
     const maestro: BotConfig = { id: 'maestro', name: 'Maestro', instructions: '', model: 'claude/haiku', mcpServers: [], internalTools: ['delegate'], sensitiveTools: [], allowedEngines: [] };
     const arquivista: BotConfig = { id: 'arquivista', name: 'Arquivista', instructions: '', model: 'claude/haiku', mcpServers: ['notes'], internalTools: [], sensitiveTools: [], allowedEngines: [] };
-    const base = { status: 'done' as const, error: null, usage: null, tools: [], parentTurnId: null, task: null, route: null, model: null };
+    const base = { status: 'done' as const, error: null, usage: null, tools: [], parentTurnId: null, task: null, route: null, model: null, to: null, posts: [] };
     const thread: ThreadState = {
       threadId: 'dm-maestro',
       activeTurnId: null,
@@ -118,7 +118,7 @@ describe('Thread', () => {
       seenIds: new Set(),
       messages: [
         {
-          id: 't1', role: 'bot', botId: 'biscoito', text: '', status, error: null, usage: null, parentTurnId: null, task: null, route: null, model: null,
+          id: 't1', role: 'bot', botId: 'biscoito', text: '', status, error: null, usage: null, parentTurnId: null, task: null, route: null, model: null, to: null, posts: [],
           tools: [{ id: 'u1', name: 'notes · read_note', status: 'waiting', input: '{"name":"segunda.md"}', inputTruncated: false, ...change }],
         },
       ],
@@ -256,6 +256,8 @@ describe('Thread: the model the router chose', () => {
         id: 't1', role: 'bot', botId: 'biscoito', text: 'done', status: 'done', error: null, usage: null, tools: [], parentTurnId: null, task: null,
         route: { chosen: 'claude/sonnet', taskType: 'synthesis', difficulty: 'medium', reason: 'cheapest_eligible' },
         model: 'claude/sonnet',
+        to: null,
+        posts: [],
         ...change,
       },
     ],
@@ -281,33 +283,33 @@ describe('Thread: the model the router chose', () => {
   });
 
   test('while the model is being chosen the message says so', () => {
-    show(routed({ text: '', status: 'streaming', route: null, model: null }));
+    show(routed({ text: '', status: 'streaming', route: null, model: null, to: null, posts: [] }));
     expect(screen.getByText(en.route.choosing)).toBeTruthy();
   });
 
   test('once text arrives without a route, nothing claims to be choosing', () => {
-    show(routed({ text: 'hello', status: 'streaming', route: null, model: null }));
+    show(routed({ text: 'hello', status: 'streaming', route: null, model: null, to: null, posts: [] }));
     expect(screen.queryByText(en.route.choosing)).toBeNull();
   });
 
   test('a bot with a fixed model shows neither', () => {
-    show(routed({ text: '', status: 'streaming', route: null, model: null }), bot);
+    show(routed({ text: '', status: 'streaming', route: null, model: null, to: null, posts: [] }), bot);
     expect(screen.queryByText(en.route.choosing)).toBeNull();
     cleanup();
-    show(routed({ route: null, model: null }), bot);
+    show(routed({ route: null, model: null, to: null, posts: [] }), bot);
     expect(screen.queryByText(/·/)).toBeNull();
   });
 
   test('every model out of quota is explained, and what the engine said stays in view', () => {
     const error = 'the model hit its rate limit and no other model is available: You have hit your limit';
-    show(routed({ text: '', status: 'failed', route: null, model: null, error }));
+    show(routed({ text: '', status: 'failed', route: null, model: null, to: null, posts: [], error }));
     const tag = screen.getByText(/You have hit your limit/);
     expect(tag.textContent).toContain(en.errors.rate_limited);
     expect(tag.textContent).not.toContain('the model hit its rate limit');
   });
 
   test('no model to choose from is explained in the interface language', () => {
-    show(routed({ text: '', status: 'failed', route: null, model: null, error: 'no model is available for this bot' }));
+    show(routed({ text: '', status: 'failed', route: null, model: null, to: null, posts: [], error: 'no model is available for this bot' }));
     expect(screen.getByText(new RegExp(en.errors.no_model.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeTruthy();
     expect(screen.queryByText(/no model is available/)).toBeNull();
   });
@@ -318,7 +320,7 @@ describe('Thread: what a whole request cost', () => {
   const boss: BotConfig = { ...bot, id: 'boss', name: 'Boss' };
   const message = (id: string, parentTurnId: string | null, model: string | null, change: Partial<M> = {}): M => ({
     id, role: 'bot', botId: parentTurnId === null ? 'boss' : 'helper', text: 'ok', status: 'done', error: null, usage: null, tools: [],
-    parentTurnId, task: parentTurnId === null ? null : 'do it', route: null, model, ...change,
+    parentTurnId, task: parentTurnId === null ? null : 'do it', route: null, model, to: null, posts: [], ...change,
   });
   const table = {
     minScore: { low: 1, medium: 2, high: 3 },

@@ -37,6 +37,10 @@ export type Message = {
   task: string | null;
   /** `engine/model` that answers this turn, fixed or chosen. Null for the person and while a route is not decided. */
   model: string | null;
+  /** For a message of the person: the bot it went to, when the event says so. */
+  to: string | null;
+  /** Notes the bot posted to the thread during this turn, in order. */
+  posts: { id: string; text: string }[];
   /** For a bot in `auto`: the model picked for this turn and why. */
   route: { chosen: string; taskType: TaskType; difficulty: Difficulty; reason: RouteReason } | null;
 };
@@ -124,7 +128,7 @@ export function foldEvent(state: ThreadState, e: CanonicalEvent): ThreadState {
     case 'user.message':
       messages = [
         ...state.messages,
-        { id: e.id, role: 'user', botId: null, text: e.data.text, status: 'done', error: null, usage: null, tools: [], parentTurnId: null, task: null, route: null, model: null },
+        { id: e.id, role: 'user', botId: null, text: e.data.text, status: 'done', error: null, usage: null, tools: [], parentTurnId: null, task: null, route: null, model: null, to: e.data.to ?? null, posts: [] },
       ];
       break;
 
@@ -146,6 +150,8 @@ export function foldEvent(state: ThreadState, e: CanonicalEvent): ThreadState {
           route: null,
           // A bot in `auto` has no model until its route is decided.
           model: e.data.engine === 'auto' ? null : `${e.data.engine}/${e.data.model}`,
+          to: null,
+          posts: [],
         },
       ];
       // The thread's active turn is the root one: a child runs inside it.
@@ -223,6 +229,10 @@ export function foldEvent(state: ThreadState, e: CanonicalEvent): ThreadState {
       }));
       break;
     }
+
+    case 'bot.posted':
+      messages = updateStreaming(state, e.turnId, (m) => ({ ...m, posts: [...m.posts, { id: e.id, text: e.data.text }] }));
+      break;
 
     case 'session.ref':
       // Bookkeeping for the harness; nothing on screen changes.

@@ -32,7 +32,7 @@ describe('foldEvent', () => {
   test('user.message becomes a finished user message', () => {
     const e = userMessage('hello');
     expect(fold([e]).messages).toEqual([
-      { id: e.id, role: 'user', botId: null, text: 'hello', status: 'done', error: null, usage: null, tools: [], parentTurnId: null, task: null, route: null, model: null },
+      { id: e.id, role: 'user', botId: null, text: 'hello', status: 'done', error: null, usage: null, tools: [], parentTurnId: null, task: null, route: null, model: null, to: null, posts: [] },
     ]);
   });
 
@@ -51,6 +51,8 @@ describe('foldEvent', () => {
       task: null,
       route: null,
       model: 'fake/fast',
+      to: null,
+      posts: [],
     });
     expect(state.activeTurnId).toBe('t1');
   });

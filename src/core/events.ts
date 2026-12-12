@@ -23,6 +23,8 @@ export const TOOL_ID_MAX_CHARS = 200;
 /** Longest task one bot can hand to another. */
 export const TASK_MAX_CHARS = 4_000;
 export const TOOL_INPUT_MAX_CHARS = 2_000;
+/** Longest note a bot can post to the thread in the middle of a turn. */
+export const POST_MAX_CHARS = 4_000;
 export const TOOL_PREVIEW_MAX_CHARS = 500;
 
 export const TASK_TYPES = ['conversation', 'extraction', 'synthesis', 'code', 'reasoning'] as const;
@@ -40,7 +42,12 @@ const modelName = z.string().min(1).max(200);
 const toolRef = z.strictObject({ toolId: z.string().min(1).max(TOOL_ID_MAX_CHARS) });
 
 const eventSchema = z.discriminatedUnion('type', [
-  z.strictObject({ ...base, type: z.literal('user.message'), data: textData }),
+  z.strictObject({
+    ...base,
+    type: z.literal('user.message'),
+    data: z.strictObject({ text: z.string(), to: z.string().min(1).max(64).optional() }),
+  }),
+  z.strictObject({ ...base, type: z.literal('bot.posted'), data: z.strictObject({ text: z.string().min(1).max(POST_MAX_CHARS) }) }),
   z.strictObject({
     ...base,
     type: z.literal('turn.started'),
@@ -151,10 +158,14 @@ export type EventType =
   | 'tool.approval_needed'
   | 'tool.approved'
   | 'tool.denied'
-  | 'route.decided';
+  | 'route.decided'
+  | 'bot.posted';
 
 export type EventData = {
-  'user.message': { text: string };
+  /** `to`: the bot the message went to. Messages recorded before threads had several bots have none. */
+  'user.message': { text: string; to?: string };
+  /** A note a bot left in the thread in the middle of its turn. It starts nobody's turn. */
+  'bot.posted': { text: string };
   /**
    * A child turn (one bot working on a task another bot delegated) names the
    * turn that asked for it and carries the task, since it has no user message.
