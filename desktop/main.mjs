@@ -8,9 +8,9 @@ import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import { appendLog, coreCommand, enginePath } from './runtime.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const CORE_ENTRY = join(ROOT, 'src/api/main.ts');
 const BUILT_PAGE = join(ROOT, 'dist/web/index.html');
 const DEV_URL = 'http://127.0.0.1:5173';
 const IS_DEV = process.env.TRAMA_DEV === '1';
@@ -23,6 +23,7 @@ const TEXT = {
   pt: {
     startFailedTitle: 'O Trama não conseguiu iniciar',
     startFailed: 'O núcleo não respondeu. Detalhes:',
+    logAt: 'O registro completo está em:',
     stoppedTitle: 'O Trama parou',
     stopped: 'O núcleo encerrou de forma inesperada. Abra o aplicativo de novo. Detalhes:',
     noDetails: '(sem mensagem de erro)',
@@ -30,6 +31,7 @@ const TEXT = {
   en: {
     startFailedTitle: 'Trama could not start',
     startFailed: 'The core did not respond. Details:',
+    logAt: 'The full log is in:',
     stoppedTitle: 'Trama stopped',
     stopped: 'The core exited unexpectedly. Open the app again. Details:',
     noDetails: '(no error message)',
@@ -44,13 +46,23 @@ let quitting = false;
 /** @type {{ apiBase: string, token: string } | null} */
 let config = null;
 
+/** Where everything the core writes to stderr is kept: opened from Finder, the app has no terminal. */
+const logFile = () => join(app.getPath('userData'), 'logs', 'core.log');
+/** What an error box says after the details. */
+const logNote = () => `\n\n${text().logAt}\n${logFile()}`;
+
 /** Starts the core and resolves with the port it announced. */
 function startCore(token) {
   return new Promise((resolve, reject) => {
-    const child = spawn('node', [CORE_ENTRY], {
+    const how = coreCommand({ packaged: app.isPackaged, execPath: process.execPath, root: ROOT });
+    appendLog(logFile(), `--- Trama ${app.getVersion()} started ${new Date().toISOString()} ---\n`);
+    const child = spawn(how.command, how.args, {
       cwd: ROOT,
       env: {
         ...process.env,
+        // Opened from Finder the PATH has only the system folders: the engine CLIs live elsewhere.
+        ...(app.isPackaged ? { PATH: enginePath(process.env.PATH, app.getPath('home')) } : {}),
+        ...how.env,
         TRAMA_TOKEN: token,
         TRAMA_PORT: '0',
         // The core leaves when this process does; see the stdin pipe below.
@@ -89,6 +101,7 @@ function startCore(token) {
     child.stderr.on('data', (chunk) => {
       // Keep only the tail: this is shown in an error dialog.
       coreStderr = (coreStderr + chunk).slice(-4_000);
+      appendLog(logFile(), String(chunk));
     });
     child.on('error', (error) => settle(reject, error));
     child.on('exit', (code, signal) => {
@@ -97,7 +110,8 @@ function startCore(token) {
       if (!quitting) {
         // The core died under an open window: nothing on screen can work anymore.
         console.error('trama: core exited unexpectedly:', code ?? signal, coreStderr);
-        dialog.showErrorBox(text().stoppedTitle, `${text().stopped}\n\n${coreStderr || text().noDetails}`);
+        appendLog(logFile(), `--- core exited unexpectedly: ${code ?? signal} ---\n`);
+        dialog.showErrorBox(text().stoppedTitle, `${text().stopped}\n\n${coreStderr || text().noDetails}${logNote()}`);
         app.quit();
       }
     });
@@ -194,7 +208,8 @@ if (!app.requestSingleInstanceLock()) {
     } catch (error) {
       quitting = true;
       console.error('trama: core failed to start:', error);
-      dialog.showErrorBox(text().startFailedTitle, `${text().startFailed}\n\n${error?.message || text().noDetails}`);
+      appendLog(logFile(), `--- core failed to start: ${error?.message ?? error} ---\n`);
+      dialog.showErrorBox(text().startFailedTitle, `${text().startFailed}\n\n${error?.message || text().noDetails}${logNote()}`);
       await stopCore();
       app.quit();
     }

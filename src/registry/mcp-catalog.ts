@@ -31,7 +31,26 @@ const fileSchema = z.record(
   }),
 );
 
-export async function loadMcpCatalog(file: string, repoRoot: string): Promise<Record<string, McpServerEntry>> {
+/** The Node the core itself runs on. `electron`: that binary is an Electron app told to behave as Node. */
+export type Runtime = { execPath: string; electron: boolean };
+
+/**
+ * `node` in the catalog means "the Node the core runs on", wherever that is.
+ * Inside the packaged app there is no `node`: the binary is the app itself,
+ * and it only behaves as Node with ELECTRON_RUN_AS_NODE. Any other command is
+ * left alone and gets no variable: one that is itself an Electron app would
+ * open as Node.
+ */
+export function resolveRuntime(command: string, runtime: Runtime): { command: string; env: Record<string, string> } {
+  if (command !== 'node') return { command, env: {} };
+  return { command: runtime.execPath, env: runtime.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {} };
+}
+
+export async function loadMcpCatalog(
+  file: string,
+  repoRoot: string,
+  runtime: Runtime = { execPath: process.execPath, electron: false },
+): Promise<Record<string, McpServerEntry>> {
   let raw: string;
   try {
     raw = await readFile(file, 'utf8');
@@ -55,10 +74,10 @@ export async function loadMcpCatalog(file: string, repoRoot: string): Promise<Re
     catalog[name] = {
       name,
       description: entry.description,
-      // The same node that runs the core, wherever it is installed.
-      command: entry.command === 'node' ? process.execPath : entry.command,
+      command: resolveRuntime(entry.command, runtime).command,
       args: entry.args.map(resolve),
-      env: Object.fromEntries(Object.entries(entry.env).map(([key, value]) => [key, resolve(value)])),
+      // The runtime's own variable goes last: the file cannot switch it off.
+      env: { ...Object.fromEntries(Object.entries(entry.env).map(([key, value]) => [key, resolve(value)])), ...resolveRuntime(entry.command, runtime).env },
     };
   }
   return catalog;

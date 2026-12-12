@@ -30,6 +30,13 @@ import { createApp } from './server.ts';
 const SHUTDOWN_GRACE_MS = 5_000;
 const REPO_ROOT = join(import.meta.dirname, '../..');
 
+// Inside the packaged app the core runs on the app's own binary, which behaves
+// as Node only because of this variable. It is read once and removed: a child
+// that inherited it (an engine CLI, say) and was itself an Electron app would
+// open as Node. Only an MCP server whose command is `node` gets it back.
+const RUNS_ON_ELECTRON = process.env.ELECTRON_RUN_AS_NODE === '1';
+delete process.env.ELECTRON_RUN_AS_NODE;
+
 function fail(message: string): never {
   console.error(`trama core: ${message}`);
   process.exit(1);
@@ -76,12 +83,14 @@ const home = resolveHome();
   if (migration === 'moved') console.error(`trama core: moved the old data folder ${legacy} to ${home}`);
   if (migration === 'both_exist') console.error(`trama core: using ${home}; the old data folder ${legacy} was not moved because both exist`);
 }
+/** What the core runs to reach the claude CLI: found through the PATH unless a full path is given. */
+const CLAUDE_COMMAND = process.env.TRAMA_CLAUDE_BIN || 'claude';
 const store = new ThreadStore(home);
 const drivers: Record<string, Driver> = {
   fake: new FakeDriver(await loadFakeScript(scriptPath)),
   // Its own empty folder: the CLI must not pick up files from wherever the app was started.
   claude: new ClaudeDriver({
-    command: process.env.TRAMA_CLAUDE_BIN || 'claude',
+    command: CLAUDE_COMMAND,
     cwd: join(home, 'engines', 'claude'),
   }),
 };
@@ -92,7 +101,10 @@ const ENGINE_MODELS: Record<string, string[]> = {
 };
 
 // MCP servers come from a file in the repository, never from the window or the API.
-const mcpCatalog = await loadMcpCatalog(join(REPO_ROOT, 'config/mcp-servers.json'), REPO_ROOT);
+const mcpCatalog = await loadMcpCatalog(join(REPO_ROOT, 'config/mcp-servers.json'), REPO_ROOT, {
+  execPath: process.execPath,
+  electron: RUNS_ON_ELECTRON,
+});
 /**
  * The bots a new data folder starts with. TRAMA_DEFAULT_BOTS names another
  * file: the tests use it to start with bots on the fake engine.
@@ -193,7 +205,26 @@ const app = createApp({
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port }, (info) => {
   gatewayUrl = `http://127.0.0.1:${info.port}/mcp`;
   console.log(`TRAMA_LISTENING ${JSON.stringify({ port: info.port })}`);
+  reportEngines();
 }) as Server;
+
+/**
+ * One line per engine, after the core is already listening: with no terminal,
+ * the log file is the only place that says why an engine is missing.
+ */
+function reportEngines(): void {
+  const lookedFor: Record<string, string> = { claude: CLAUDE_COMMAND };
+  for (const [id, driver] of Object.entries(drivers)) {
+    void driver.probe().then(
+      (probe) => {
+        const where = lookedFor[id] ? ` (looked for ${lookedFor[id]})` : '';
+        const state = !probe.installed ? `not installed${where}` : probe.loggedIn ? 'installed, logged in' : 'installed, not logged in';
+        console.error(`trama core: engine ${id}: ${state}`);
+      },
+      (error: unknown) => console.error(`trama core: engine ${id}: could not be checked: ${error instanceof Error ? error.message : String(error)}`),
+    );
+  }
+}
 
 server.on('error', (error) => fail(`could not listen: ${error.message}`));
 
