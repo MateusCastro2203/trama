@@ -37,6 +37,17 @@ export type DriverOutput =
   | { type: 'session.ref'; data: { sessionRef: string } };
 // Tool calls are not here: they pass through the gateway, which records them.
 
+/**
+ * The engine refused the turn because the account ran out of quota for now.
+ * The router takes the model out for a while and may redo the turn on another.
+ */
+export class RateLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RateLimitError';
+  }
+}
+
 export interface Driver {
   readonly id: string;
   probe(): Promise<ProbeResult>;

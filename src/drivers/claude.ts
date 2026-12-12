@@ -12,7 +12,7 @@ import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Driver, DriverOutput, McpEndpoint, ProbeResult, TurnInput } from './driver.ts';
+import { RateLimitError, type Driver, type DriverOutput, type McpEndpoint, type ProbeResult, type TurnInput } from './driver.ts';
 
 export type ClaudeDriverOptions = {
   /** Default `claude`. */
@@ -42,7 +42,7 @@ class SessionNotFoundError extends Error {
   }
 }
 
-const MODELS = ['haiku', 'sonnet', 'opus'];
+const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
 const PROBE_TIMEOUT_MS = 5_000;
 const STDERR_TAIL_CHARS = 2_000;
 const MAX_SESSION_REF_CHARS = 200;
@@ -71,6 +71,20 @@ const BLOCKED_ENV_PREFIXES = ['ANTHROPIC_', 'CLAUDE_CODE_USE_', 'COOKIES_'];
 /** The name the gateway has inside the CLI; its tools show up to the model as `mcp__cookies__<tool>`. */
 const GATEWAY_SERVER_NAME = 'cookies';
 const SETTINGS = JSON.stringify({ permissions: { deny: ['Read'] } });
+
+/**
+ * Tells an out-of-quota failure from any other, by the words of the error.
+ * Not measured: a rate limit cannot be provoked on purpose, so this goes by
+ * the wording such errors usually have. A miss only means the turn fails as
+ * an ordinary error instead of being redone on another model.
+ */
+export function isRateLimitMessage(message: string): boolean {
+  return /\b(rate|usage|session|weekly)[ _-]?limit|limit (reached|exceeded)|hit your limit|out of (extra )?usage|\b429\b|quota/i.test(message);
+}
+
+function failureError(message: string): Error {
+  return isRateLimitMessage(message) ? new RateLimitError(message) : new Error(message);
+}
 
 export type ClaudeTurnState = {
   /** Text streamed so far. */
@@ -452,9 +466,9 @@ export class ClaudeDriver implements Driver {
         // close
         if (state.finished) return;
         if (stderrTail.includes(SESSION_NOT_FOUND)) throw new SessionNotFoundError();
-        if (failure !== null) throw new Error(failure);
+        if (failure !== null) throw failureError(failure);
         const how = item.code !== null ? `code ${item.code}` : `signal ${item.signal}`;
-        throw new Error(`claude exited with ${how}: ${stderrTail.trim() || 'no error output'}`);
+        throw failureError(`claude exited with ${how}: ${stderrTail.trim() || 'no error output'}`);
       }
     } finally {
       input.signal.removeEventListener('abort', onAbort);

@@ -120,6 +120,18 @@ switch (mode) {
     process.exitCode = 1;
     break;
 
+  case 'rate-limit':
+    // Synthetic: the wording of a real out-of-quota error was never captured.
+    process.stdout.write(line({ type: 'system', subtype: 'init', session_id: sessionId }));
+    process.stdout.write(line({ type: 'result', subtype: 'error_during_execution', is_error: true, result: "You've hit your usage limit · resets 3pm" }));
+    process.exitCode = 1;
+    break;
+
+  case 'rate-limit-stderr':
+    process.stderr.write('API Error: 429 rate_limit_error\n');
+    process.exitCode = 1;
+    break;
+
   case 'linger':
     // Prints a complete answer but does not exit: the turn must still end.
     await printOk();

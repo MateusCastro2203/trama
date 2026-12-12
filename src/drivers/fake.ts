@@ -8,7 +8,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
-import type { Driver, DriverOutput, McpEndpoint, ProbeResult, TurnInput } from './driver.ts';
+import { RateLimitError, type Driver, type DriverOutput, type McpEndpoint, type ProbeResult, type TurnInput } from './driver.ts';
 
 const scriptSchema = z.strictObject({
   delayMs: z.number().int().nonnegative(),
@@ -17,8 +17,12 @@ const scriptSchema = z.strictObject({
       /** Regex tested against the prompt; the first matching entry wins. */
       match: z.string().min(1),
       chunks: z.array(z.string()).optional(),
+      /** When present, the entry applies only to turns on this model. */
+      model: z.string().min(1).optional(),
       /** When present, the turn fails with this message after the first chunk. */
       error: z.string().optional(),
+      /** `rate_limit`: the turn fails as an engine out of quota does, after the first chunk. */
+      fail: z.enum(['rate_limit']).optional(),
       /** Tools to call on the gateway, in order; what they return is added to the answer. */
       calls: z.array(z.strictObject({ tool: z.string().min(1), arguments: z.record(z.string(), z.unknown()).default({}) })).optional(),
     }),
@@ -113,6 +117,8 @@ export class FakeDriver implements Driver {
   private readonly delayMs: number;
   private readonly replies: Array<{
     regex: RegExp;
+    model: string | null;
+    rateLimited: boolean;
     chunks: string[];
     error: string | null;
     calls: { tool: string; arguments: Record<string, unknown> }[];
@@ -122,6 +128,8 @@ export class FakeDriver implements Driver {
     this.delayMs = script.delayMs;
     this.replies = script.replies.map((reply) => ({
       regex: new RegExp(reply.match),
+      model: reply.model ?? null,
+      rateLimited: reply.fail === 'rate_limit',
       chunks: reply.chunks ?? [],
       error: reply.error ?? null,
       calls: reply.calls ?? [],
@@ -140,11 +148,17 @@ export class FakeDriver implements Driver {
     if (input.mcpEndpoint !== null) await listTools(input.mcpEndpoint, signal);
     if (signal.aborted) throw abortError();
 
-    const scripted = this.replies.find((reply) => reply.regex.test(input.prompt));
+    const scripted = this.replies.find(
+      (reply) => (reply.model === null || reply.model === input.model) && reply.regex.test(input.prompt),
+    );
     const chunks = scripted
       ? [...scripted.chunks]
       : (`[fake/${input.model}] ${input.prompt}`.match(/\s*\S+/g) ?? []);
-    const error = scripted?.error ?? null;
+    const error = scripted?.rateLimited
+      ? new RateLimitError('the engine reported a rate limit')
+      : scripted?.error != null
+        ? new Error(scripted.error)
+        : null;
     for (const call of scripted?.calls ?? []) {
       chunks.push(`\n${await callTool(input.mcpEndpoint, call.tool, call.arguments, signal)}`);
     }
@@ -155,9 +169,9 @@ export class FakeDriver implements Driver {
       if (signal.aborted) throw abortError();
       text += chunk;
       yield { type: 'text.delta', data: { text: chunk } };
-      if (error !== null) throw new Error(error);
+      if (error !== null) throw error;
     }
-    if (error !== null) throw new Error(error);
+    if (error !== null) throw error;
     if (signal.aborted) throw abortError();
 
     yield { type: 'text.done', data: { text } };

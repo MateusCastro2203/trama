@@ -12,12 +12,16 @@ import {
   THREAD_ID_RE,
   type CanonicalEvent,
   type EventContext,
+  type EventData,
 } from '../core/events.ts';
 import { foldThread } from '../core/fold.ts';
 import { InvalidThreadIdError, type ThreadStore } from '../core/store.ts';
-import type { Driver, DriverOutput } from '../drivers/driver.ts';
+import { RateLimitError, type Driver, type DriverOutput } from '../drivers/driver.ts';
 import { TurnTokens, type TurnGrant } from '../gateway/tokens.ts';
-import { UnknownBotError, type BotConfig, type BotSource } from '../registry/registry.ts';
+import { AUTO_MODEL, UnknownBotError, type BotConfig, type BotSource } from '../registry/registry.ts';
+import { CLASSIFIER_INSTRUCTIONS, classifyByRules, parseClassifierAnswer, type Classification } from '../router/classify.ts';
+import type { ModelTable } from '../router/models.ts';
+import { chooseModel, type Available, type RateLimits } from '../router/router.ts';
 
 export { UnknownBotError, type BotConfig, type BotSource };
 
@@ -76,7 +80,34 @@ export type DelegationLimits = {
 
 const DEFAULT_LIMITS: DelegationLimits = { maxDepth: 2, maxChildren: 8, childTimeoutMs: 10 * 60_000 };
 
-type TurnRequest = { engine: string; prompt: string; model: string; systemPrompt: string; hasTools: boolean };
+/** An engine and one of its models, with the driver that runs it. */
+type Target = { engine: string; model: string; driver: Driver };
+type TurnRequest = {
+  /** Null for a bot in `auto`: the router picks the target when the turn runs. */
+  target: Target | null;
+  allowedEngines: string[];
+  prompt: string;
+  systemPrompt: string;
+  hasTools: boolean;
+};
+type Classified = Pick<EventData['route.decided'], 'classifiedBy' | 'classifier'> & { classification: Classification };
+
+/** What the router needs from outside. All three are read again at every turn. */
+export type RouterDeps = {
+  table(): Promise<ModelTable>;
+  /** The models each engine offers right now; an engine that is not installed or logged in is absent. */
+  available(): Promise<Available>;
+  rateLimits: RateLimits;
+};
+
+/** Used when neither the rules nor a model could say what kind of task this is. */
+const DEFAULT_CLASSIFICATION: Classification = { taskType: 'conversation', difficulty: 'medium' };
+const CLASSIFY_TIMEOUT_MS = 20_000;
+/** How much of a message the classifier model reads. */
+const CLASSIFY_PROMPT_CHARS = 4_000;
+const SUMMARY_MESSAGES = 20;
+const SUMMARY_MESSAGE_CHARS = 2_000;
+const SUMMARY_CHARS = 8_000;
 type TurnScope = { rootTurnId: string; depth: number; child: boolean };
 type TurnOutcome = { ok: true; text: string } | { ok: false; cancelled: boolean; message: string };
 
@@ -100,6 +131,9 @@ type HarnessDeps = {
   /** Starts the bot's connectors; awaited before the engine is launched. */
   prepareTools?: (grant: TurnGrant) => Promise<void>;
   limits?: Partial<DelegationLimits>;
+  /** Picks the model for bots in `auto`. Without it such a bot cannot run. */
+  router?: RouterDeps;
+  classifyTimeoutMs?: number;
 };
 
 function abortError(): Error {
@@ -134,6 +168,12 @@ export class Harness {
   /** Last engine session per thread + bot + engine. Filled from disk once per thread, then kept current by emit. */
   private readonly sessions = new Map<string, { sessionRef: string; instructionsHash: string | null }>();
   private readonly sessionsLoaded = new Set<string>();
+  /** The engine of the last root turn per thread + bot. A different one next time means the session cannot continue. */
+  private readonly lastEngine = new Map<string, string>();
+  /** Turns that have asked for a tool. Such a turn is never redone on another model. */
+  private readonly toolTurns = new Set<string>();
+  private readonly router: RouterDeps | null;
+  private readonly classifyTimeoutMs: number;
 
   constructor(deps: HarnessDeps) {
     this.bus = deps.bus;
@@ -144,6 +184,8 @@ export class Harness {
     this.gatewayUrl = deps.gatewayUrl ?? (() => null);
     this.prepareTools = deps.prepareTools ?? (async () => {});
     this.limits = { ...DEFAULT_LIMITS, ...deps.limits };
+    this.router = deps.router ?? null;
+    this.classifyTimeoutMs = deps.classifyTimeoutMs ?? CLASSIFY_TIMEOUT_MS;
   }
 
   listBots(): BotConfig[] {
@@ -178,7 +220,7 @@ export class Harness {
     const bot = this.bots.get(botId);
     if (!bot) throw new UnknownBotError(`unknown bot: ${botId}`);
 
-    const { engine, model, driver } = this.engineOf(bot);
+    const target = this.targetOf(bot);
 
     // Reserve the thread before the first await. Two sendMessage calls made in
     // the same tick would otherwise both pass this check and start two turns.
@@ -190,7 +232,7 @@ export class Harness {
     const ctx: EventContext = { threadId, turnId, botId };
     try {
       await this.emit(makeEvent('user.message', { threadId, turnId: null, botId: null }, { text }));
-      await this.emit(makeEvent('turn.started', ctx, { engine, model }));
+      await this.emit(makeEvent('turn.started', ctx, startedAs(target)));
     } catch (error) {
       this.activeByThread.delete(threadId);
       this.roots.delete(turnId);
@@ -199,10 +241,9 @@ export class Harness {
 
     const controller = new AbortController();
     const finished = this.execute(
-      driver,
       { threadId, turnId, botId },
       controller,
-      { engine, prompt: text, model, systemPrompt: bot.instructions, hasTools: hasTools(bot) },
+      requestFor(bot, target, text),
       { rootTurnId: turnId, depth: 0, child: false },
     ).then(() => undefined);
     this.turns.set(turnId, { threadId, botId, controller, finished });
@@ -228,7 +269,7 @@ export class Harness {
     if (typeof botId !== 'string' || botId === parent.botId) throw new DelegationError('a bot cannot delegate to itself');
     const bot = this.bots.get(botId);
     if (!bot) throw new UnknownBotError(`unknown bot: ${botId}`);
-    const { engine, model, driver } = this.engineOf(bot);
+    const target = this.targetOf(bot);
 
     if (parent.signal.aborted || signal?.aborted) throw new DelegationError('the turn that asked was cancelled');
     const used = this.roots.get(parent.rootTurnId);
@@ -259,12 +300,11 @@ export class Harness {
     const finished = new Promise<void>((resolve) => (markFinished = resolve));
     this.turns.set(turnId, { threadId: parent.threadId, botId, controller, finished });
     try {
-      await this.emit(makeEvent('turn.started', ctx, { engine, model, parentTurnId: parent.turnId, task }));
+      await this.emit(makeEvent('turn.started', ctx, { ...startedAs(target), parentTurnId: parent.turnId, task }));
       const outcome = await this.execute(
-        driver,
         ctx,
         controller,
-        { engine, prompt: task, model, systemPrompt: bot.instructions, hasTools: hasTools(bot) },
+        requestFor(bot, target, task),
         { rootTurnId: parent.rootTurnId, depth, child: true },
         () => (timedOut ? 'the delegated task took too long' : null),
       );
@@ -281,16 +321,127 @@ export class Harness {
     }
   }
 
-  /** Splits "engine/model" and finds the driver; the bot may point to an engine this machine does not have. */
-  private engineOf(bot: BotConfig): { engine: string; model: string; driver: Driver } {
-    const separator = bot.model.indexOf('/');
-    const engine = bot.model.slice(0, separator);
-    const model = bot.model.slice(separator + 1);
-    const driver = separator > 0 && Object.hasOwn(this.drivers, engine) ? this.drivers[engine] : undefined;
-    if (!driver || model === '') {
+  /**
+   * What the bot runs on: null for a bot in `auto`, whose model is picked when
+   * the turn runs. A fixed bot may point to an engine this machine does not have.
+   */
+  private targetOf(bot: BotConfig): Target | null {
+    const target = bot.model === AUTO_MODEL ? null : this.resolve(bot.model);
+    if (bot.model === AUTO_MODEL ? this.router === null : target === null) {
       throw new EngineUnavailableError(`bot ${bot.id} points to an engine that is not available: ${bot.model}`);
     }
-    return { engine, model, driver };
+    return target;
+  }
+
+  /** Splits "engine/model" and finds the driver. */
+  private resolve(name: string): Target | null {
+    const separator = name.indexOf('/');
+    const engine = name.slice(0, separator);
+    const model = name.slice(separator + 1);
+    const driver = separator > 0 && Object.hasOwn(this.drivers, engine) ? this.drivers[engine] : undefined;
+    return driver && model !== '' ? { engine, model, driver } : null;
+  }
+
+  /**
+   * Says what kind of task a message is. The rules answer at once and for
+   * free. When they do not decide, the cheapest model the bot may use is asked,
+   * in a call of its own: no tools, no session, nothing of it in the
+   * conversation. If that fails in any way, a middle-of-the-road default
+   * applies: classifying must never be the reason a turn fails.
+   */
+  private async classify(request: TurnRequest, signal: AbortSignal): Promise<Classified> {
+    const byRules = classifyByRules(request.prompt, request.hasTools);
+    if (byRules !== null) return { classification: byRules, classifiedBy: 'rules' };
+
+    const fallback: Classified = { classification: DEFAULT_CLASSIFICATION, classifiedBy: 'default' };
+    const router = this.router!;
+    let asked: string | null = null;
+    try {
+      const { candidates } = chooseModel({
+        table: await router.table(),
+        classification: DEFAULT_CLASSIFICATION,
+        available: await router.available(),
+        allowedEngines: request.allowedEngines,
+        rateLimited: router.rateLimits.current(),
+      });
+      const usable = candidates.filter((c) => c.status === 'eligible' || c.status === 'below_minimum');
+      if (usable.length === 0) return fallback;
+      asked = usable.reduce((a, b) => (b.costWeight < a.costWeight ? b : a)).model;
+      const target = this.resolve(asked);
+      if (target === null) return fallback;
+
+      let streamed = '';
+      let final: string | null = null;
+      let usage = { inputTokens: 0, outputTokens: 0 };
+      const outputs = target.driver.runTurn({
+        prompt: `Message to classify:\n<<<\n${request.prompt.slice(0, CLASSIFY_PROMPT_CHARS)}\n>>>`,
+        model: target.model,
+        systemPrompt: CLASSIFIER_INSTRUCTIONS,
+        mcpEndpoint: null,
+        sessionRef: null,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(this.classifyTimeoutMs)]),
+      });
+      for await (const output of outputs) {
+        if (output.type === 'text.delta') streamed += output.data.text;
+        if (output.type === 'text.done') final = output.data.text;
+        if (output.type === 'turn.usage') usage = output.data;
+      }
+      const classification = parseClassifierAnswer(final ?? streamed);
+      if (classification === null) return fallback;
+      return { classification, classifiedBy: 'model', classifier: { model: asked, ...usage } };
+    } catch (error) {
+      if (signal.aborted) throw abortError();
+      if (error instanceof RateLimitError && asked !== null) router.rateLimits.mark(asked);
+      return fallback;
+    }
+  }
+
+  /** Picks the model for this turn and records the decision before anything runs on it. */
+  private async decideRoute(ctx: EventContext, request: TurnRequest, classified: Classified, retry: boolean): Promise<Target> {
+    const router = this.router!;
+    const { candidates, chosen, reason } = chooseModel({
+      table: await router.table(),
+      classification: classified.classification,
+      available: await router.available(),
+      allowedEngines: request.allowedEngines,
+      rateLimited: router.rateLimits.current(),
+    });
+    const target = chosen === null ? null : this.resolve(chosen);
+    if (chosen === null || target === null || reason === 'none') {
+      throw new Error(retry ? 'the model hit its rate limit and no other model is available' : 'no model is available for this bot');
+    }
+    await this.emit(
+      makeEvent('route.decided', ctx, {
+        ...classified.classification,
+        classifiedBy: classified.classifiedBy,
+        ...(classified.classifier ? { classifier: classified.classifier } : {}),
+        candidates,
+        chosen,
+        reason: retry ? 'retry_after_rate_limit' : reason,
+      }),
+    );
+    return target;
+  }
+
+  /**
+   * The message with what was said before it in front. An engine that was not
+   * in the conversation has no session to continue, so the conversation is
+   * handed to it as text, built from the events.
+   */
+  private async withSummary(ctx: { threadId: string; turnId: string; botId: string }, prompt: string): Promise<string> {
+    const { messages } = foldThread(ctx.threadId, await this.store.read(ctx.threadId));
+    const current = messages.findIndex((m) => m.id === ctx.turnId);
+    const before = (current === -1 ? messages : messages.slice(0, current)).filter(
+      (m) => m.role === 'user' || (m.botId === ctx.botId && m.parentTurnId === null && m.text !== ''),
+    );
+    // The last user message before this turn is the prompt itself.
+    if (before.at(-1)?.role === 'user') before.pop();
+    const lines = before
+      .slice(-SUMMARY_MESSAGES)
+      .map((m) => `${m.role === 'user' ? 'User' : 'You'}: ${m.text.slice(0, SUMMARY_MESSAGE_CHARS)}`);
+    while (lines.length > 0 && lines.join('\n').length > SUMMARY_CHARS) lines.shift();
+    if (lines.length === 0) return prompt;
+    return `Earlier in this conversation:\n${lines.join('\n')}\n\nThe user now says:\n${prompt}`;
   }
 
   /** Asks a running turn to stop. Returns false if it does not exist or already ended. */
@@ -351,14 +502,29 @@ export class Harness {
    * session; otherwise the edit would silently do nothing.
    */
   private async lastSessionRef(ctx: EventContext, engine: string, instructionsHash: string): Promise<string | null> {
-    if (!this.sessionsLoaded.has(ctx.threadId)) {
-      // The file holds one line per text chunk, so it is read once per thread
-      // and not before every turn.
-      for (const event of await this.store.read(ctx.threadId)) this.rememberSession(event);
-      this.sessionsLoaded.add(ctx.threadId);
-    }
+    await this.loadThread(ctx.threadId);
     const session = this.sessions.get(sessionKey(ctx.threadId, ctx.botId, engine));
     return session && session.instructionsHash === instructionsHash ? session.sessionRef : null;
+  }
+
+  /** Reads from disk what earlier turns of a thread left behind: engine sessions, and the engine each bot last ran on. */
+  private async loadThread(threadId: string): Promise<void> {
+    if (this.sessionsLoaded.has(threadId)) return;
+    // The file holds one line per text chunk, so it is read once per thread
+    // and not before every turn.
+    const children = new Set<string>();
+    for (const event of await this.store.read(threadId)) {
+      this.rememberSession(event);
+      if (event.botId === null || event.turnId === null) continue;
+      // A delegated task never continues a session, so it says nothing about the bot's conversation.
+      if (event.type === 'turn.started' && event.data.parentTurnId != null) children.add(event.turnId);
+      else if (event.type === 'turn.started' && event.data.engine !== AUTO_MODEL) {
+        this.lastEngine.set(botKey(threadId, event.botId), event.data.engine);
+      } else if (event.type === 'route.decided' && !children.has(event.turnId)) {
+        this.lastEngine.set(botKey(threadId, event.botId), event.data.chosen.slice(0, event.data.chosen.indexOf('/')));
+      }
+    }
+    this.sessionsLoaded.add(threadId);
   }
 
   private rememberSession(event: CanonicalEvent): void {
@@ -383,6 +549,7 @@ export class Harness {
     }
     await this.store.append(event);
     this.rememberSession(event);
+    if (event.type === 'tool.requested' && event.turnId !== null && this.turns.has(event.turnId)) this.toolTurns.add(event.turnId);
     this.bus.publish(event);
   }
 
@@ -391,7 +558,6 @@ export class Harness {
    * turn.completed or turn.failed that ends it. Never rejects.
    */
   private async execute(
-    driver: Driver,
     ctx: { threadId: string; turnId: string; botId: string },
     controller: AbortController,
     request: TurnRequest,
@@ -399,8 +565,8 @@ export class Harness {
     /** Why the turn was stopped, when it was not a plain cancel. */
     stopReason: () => string | null = () => null,
   ): Promise<TurnOutcome> {
-    const { engine, hasTools: botHasTools, ...turn } = request;
-    const instructionsHash = hashInstructions(turn.systemPrompt);
+    const { hasTools: botHasTools, prompt, systemPrompt } = request;
+    const instructionsHash = hashInstructions(systemPrompt);
     const grant: TurnGrant = {
       threadId: ctx.threadId,
       turnId: ctx.turnId,
@@ -433,21 +599,60 @@ export class Harness {
     try {
       // Connectors start before the engine does, so its first request for the tool list is answered at once.
       if (url !== null) await this.prepareTools(grant).catch((error) => console.error('harness: could not prepare tools', error));
-      const outputs = driver.runTurn({
-        ...turn,
-        mcpEndpoint: url === null ? null : { url, token },
+      const runOn = async ({ engine, model, driver }: Target) => {
         // A child sees only its task: it never continues an earlier session.
-        sessionRef: scope.child ? null : await this.lastSessionRef(ctx, engine, instructionsHash),
-        signal: controller.signal,
-      });
-      for await (const output of outputs) {
-        // A cancelled turn records nothing more, even if the driver keeps talking.
-        if (controller.signal.aborted) throw abortError();
-        if (output.type === 'text.delta') streamed += output.data.text;
-        if (output.type === 'text.done') final = output.data.text;
-        // Nor is a child's session remembered: the next task starts fresh too.
-        if (scope.child && output.type === 'session.ref') continue;
-        await this.emit(stamp(output, ctx, engine, instructionsHash));
+        let sessionRef: string | null = null;
+        let turnPrompt = prompt;
+        if (!scope.child) {
+          const key = botKey(ctx.threadId, ctx.botId);
+          const last = this.lastEngine.get(key);
+          // The router moved the bot to another engine: that engine was not in
+          // the conversation, and any session it has from before missed part of it.
+          if (request.target === null && last !== undefined && last !== engine) turnPrompt = await this.withSummary(ctx, prompt);
+          else sessionRef = await this.lastSessionRef(ctx, engine, instructionsHash);
+          this.lastEngine.set(key, engine);
+        }
+        const outputs = driver.runTurn({
+          prompt: turnPrompt,
+          model,
+          systemPrompt,
+          mcpEndpoint: url === null ? null : { url, token },
+          sessionRef,
+          signal: controller.signal,
+        });
+        for await (const output of outputs) {
+          // A cancelled turn records nothing more, even if the driver keeps talking.
+          if (controller.signal.aborted) throw abortError();
+          if (output.type === 'text.delta') streamed += output.data.text;
+          if (output.type === 'text.done') final = output.data.text;
+          // Nor is a child's session remembered: the next task starts fresh too.
+          if (scope.child && output.type === 'session.ref') continue;
+          await this.emit(stamp(output, ctx, engine, instructionsHash));
+        }
+      };
+
+      // Before this turn records its own route: what is on disk now is what earlier turns left.
+      if (!scope.child) await this.loadThread(ctx.threadId);
+      let classified: Classified | null = null;
+      for (let retry = false; ; retry = true) {
+        let target = request.target;
+        if (target === null) {
+          classified ??= await this.classify(request, controller.signal);
+          if (controller.signal.aborted) throw abortError();
+          target = await this.decideRoute(ctx, request, classified, retry);
+        }
+        try {
+          await runOn(target);
+          break;
+        } catch (error) {
+          if (!(error instanceof RateLimitError) || controller.signal.aborted) throw error;
+          this.router?.rateLimits.mark(`${target.engine}/${target.model}`);
+          // Redone on another model only while nothing was done yet: a tool that
+          // already ran must not run a second time.
+          if (request.target !== null || this.toolTurns.has(ctx.turnId)) throw error;
+          streamed = '';
+          final = null;
+        }
       }
       await recordUnreached();
       await this.emit(makeEvent('turn.completed', ctx, {}));
@@ -473,6 +678,7 @@ export class Harness {
       controller.abort();
       // Whatever happened, the thread is free again and the turn is forgotten.
       this.turns.delete(ctx.turnId);
+      this.toolTurns.delete(ctx.turnId);
       if (!scope.child) {
         this.roots.delete(ctx.turnId);
         if (this.activeByThread.get(ctx.threadId)?.turnId === ctx.turnId) this.activeByThread.delete(ctx.threadId);
@@ -483,6 +689,19 @@ export class Harness {
 
 function hasTools(bot: BotConfig): boolean {
   return bot.mcpServers.length > 0 || bot.internalTools.length > 0;
+}
+
+function botKey(threadId: string, botId: string): string {
+  return JSON.stringify([threadId, botId]);
+}
+
+/** What `turn.started` says the turn runs on. A bot in `auto` does not know yet: its route event says it. */
+function startedAs(target: Target | null): { engine: string; model: string } {
+  return target === null ? { engine: AUTO_MODEL, model: AUTO_MODEL } : { engine: target.engine, model: target.model };
+}
+
+function requestFor(bot: BotConfig, target: Target | null, prompt: string): TurnRequest {
+  return { target, allowedEngines: bot.allowedEngines, prompt, systemPrompt: bot.instructions, hasTools: hasTools(bot) };
 }
 
 function sessionKey(threadId: string, botId: string | null, engine: string): string {

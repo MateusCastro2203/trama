@@ -537,7 +537,7 @@ describe('ClaudeDriver process', () => {
   });
 
   test('probe reports an installed and logged-in CLI', async () => {
-    expect(await driverFor('ok').probe()).toEqual({ installed: true, loggedIn: true, models: ['haiku', 'sonnet', 'opus'] });
+    expect(await driverFor('ok').probe()).toEqual({ installed: true, loggedIn: true, models: ['haiku', 'sonnet', 'opus', 'fable'] });
   });
 
   test('probe reports a logged-out CLI', async () => {

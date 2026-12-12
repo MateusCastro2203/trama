@@ -18,6 +18,8 @@ import { internalTools } from '../gateway/internal-tools.ts';
 import { TurnTokens } from '../gateway/tokens.ts';
 import { Harness } from '../harness/harness.ts';
 import { loadMcpCatalog } from '../registry/mcp-catalog.ts';
+import { loadModelTable } from '../router/models.ts';
+import { RateLimits, type Available } from '../router/router.ts';
 import { BotRegistry, type BotConfig } from '../registry/registry.ts';
 import { createApp } from './server.ts';
 
@@ -62,7 +64,7 @@ const drivers: Record<string, Driver> = {
 };
 /** Engines the app has a driver for, and the models each one offers. */
 const ENGINE_MODELS: Record<string, string[]> = {
-  claude: ['haiku', 'sonnet', 'opus'],
+  claude: ['haiku', 'sonnet', 'opus', 'fable'],
   fake: ['fast', 'careful'],
 };
 
@@ -74,6 +76,30 @@ const registry = await BotRegistry.open({
   engines: () => ENGINE_MODELS,
   mcpServers: Object.keys(mcpCatalog),
 });
+
+// The router: picks the model for bots in `auto`. The table is a file the user
+// edits; it is read again at every turn.
+const loadModels = () => loadModelTable(join(home, 'models.yaml'), join(REPO_ROOT, 'config/models.yaml'));
+await loadModels();
+/** Asking an engine whether it is there starts a process, so the answer is kept for a while. */
+const AVAILABLE_TTL_MS = 60_000;
+let availableCache: { at: number; value: Promise<Available> } | null = null;
+function availableModels(): Promise<Available> {
+  if (availableCache === null || Date.now() - availableCache.at > AVAILABLE_TTL_MS) {
+    const value = (async () => {
+      const found: Available = {};
+      await Promise.all(
+        Object.entries(drivers).map(async ([id, driver]) => {
+          const probe = await driver.probe().catch(() => null);
+          if (probe?.installed && probe.loggedIn) found[id] = probe.models;
+        }),
+      );
+      return found;
+    })();
+    availableCache = { at: Date.now(), value };
+  }
+  return availableCache.value;
+}
 
 // The gateway: the one MCP server every engine is given. The harness hands each
 // turn a token; the gateway uses it to know which bot is calling.
@@ -89,6 +115,7 @@ const harness = new Harness({
   tokens,
   gatewayUrl: () => gatewayUrl,
   prepareTools: (grant) => gateway.warm(grant),
+  router: { table: loadModels, available: availableModels, rateLimits: new RateLimits() },
 });
 const approvals = new Approvals();
 const gateway: Gateway = new Gateway({
