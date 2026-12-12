@@ -23,6 +23,18 @@ export const pt = {
   sendHint: 'Enter envia · Shift+Enter quebra linha',
   missingConfig: 'Abra o Cookies-Bot pelo aplicativo. Esta página sozinha não sabe onde está o núcleo.',
   newBot: 'Novo bot',
+  addTeam: 'Adicionar time de exemplo',
+  team: {
+    created: (names: string) => `Criados: ${names}.`,
+    existing: (names: string) => `Já existiam: ${names}.`,
+    notCreated: (names: string) => `Não criados, o limite de bots foi atingido: ${names}.`,
+  },
+  /** The total of a request, under the answer of the bot that was asked. */
+  request: {
+    turns: (count: number) => (count === 1 ? '1 turno' : `${count} turnos`),
+    cost: (weight: string) => `custo ${weight}`,
+    partialCost: (weight: string) => `custo ${weight} (parcial)`,
+  },
   editBot: 'Editar',
   noBots: 'Nenhum bot ainda. Crie um em "Novo bot".',
   toolCalls: 'Ferramentas usadas',

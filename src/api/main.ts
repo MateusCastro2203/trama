@@ -20,6 +20,7 @@ import { Harness } from '../harness/harness.ts';
 import { loadMcpCatalog } from '../registry/mcp-catalog.ts';
 import { loadModelTable } from '../router/models.ts';
 import { RateLimits, type Available } from '../router/router.ts';
+import { installTeam, loadExampleTeam } from '../team/example-team.ts';
 import { BotRegistry, type BotConfig } from '../registry/registry.ts';
 import { createApp } from './server.ts';
 
@@ -139,6 +140,11 @@ const app = createApp({
   approvals,
   listConnectorTools: (name) => connectors.listTools(name),
   models: loadModels,
+  exampleTeam: async () =>
+    installTeam(await loadExampleTeam(join(REPO_ROOT, 'config/example-team.json')), { suffix: '', model: null }, {
+      existing: () => registry.list(),
+      create: (input) => registry.create(input),
+    }),
   gateway: { gateway, tokens },
 });
 

@@ -133,7 +133,10 @@ code { font: 0.82em var(--mono); color: var(--muted); }
 .tag-inline { font-size: 0.72rem; color: var(--muted); }
 
 .new-bot { margin: 6px 0 0; padding: 7px 10px; border: 1px dashed var(--line); border-radius: 8px; background: none; color: var(--muted); text-align: left; font-size: 0.9rem; }
-.new-bot:hover { color: var(--ink); border-color: var(--muted); }
+.new-bot:hover:not(:disabled) { color: var(--ink); border-color: var(--muted); }
+.new-bot:disabled { opacity: 0.6; }
+.team-note { margin: 8px 0 0; font-size: 0.78rem; color: var(--muted); overflow-wrap: anywhere; }
+.team-note[role="alert"] { color: var(--danger, #b3261e); }
 .edit-bot { margin-left: auto; padding: 3px 12px; border: 1px solid var(--line); border-radius: 7px; background: none; font-size: 0.84rem; }
 .edit-bot:hover { background: var(--sunken); }
 

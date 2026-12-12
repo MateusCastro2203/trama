@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { emptyThread } from '../../src/core/fold.ts';
-import { createApi } from './api.ts';
+import { createApi, type ModelTable } from './api.ts';
 import { BotEditor } from './components/BotEditor.tsx';
 import { Composer } from './components/Composer.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
@@ -26,6 +26,19 @@ function Chat(props: { apiBase: string; token: string }) {
   /** One draft per bot, so switching conversations never loses typed text. */
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
+  /** The router's model table, to say what a request cost. Missing or unreadable: totals go without cost. */
+  const [table, setTable] = useState<ModelTable | null>(null);
+  useEffect(() => {
+    let current = true;
+    api.listModels().then(
+      (loadedTable) => current && setTable(loadedTable),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [api]);
+
   const selected = bots.find((bot) => bot.id === selectedId) ?? bots[0] ?? null;
   const thread = selected ? (threads[threadIdFor(selected.id)] ?? emptyThread(threadIdFor(selected.id))) : null;
   const activeBotIds = new Set(
@@ -45,6 +58,11 @@ function Chat(props: { apiBase: string; token: string }) {
           setEditing(null);
         }}
         onNew={() => setEditing({ botId: null })}
+        onAddTeam={async () => {
+          const result = await api.installExampleTeam();
+          await reload();
+          return result;
+        }}
       />
       <main className="conversation">
         {editing ? (
@@ -78,6 +96,7 @@ function Chat(props: { apiBase: string; token: string }) {
               bot={selected}
               bots={bots}
               thread={thread}
+              table={table}
               onDecide={(toolId, decision) => api.decideApproval(thread.threadId, toolId, decision)}
             />
             <Composer

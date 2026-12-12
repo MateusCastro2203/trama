@@ -6,11 +6,12 @@ import type { CanonicalEvent } from '../../src/core/events.ts';
 import type { ModelTable } from '../../src/router/models.ts';
 import type { BotConfig } from '../../src/harness/harness.ts';
 import type { BotInput } from '../../src/registry/registry.ts';
+import type { TeamInstall } from '../../src/team/example-team.ts';
 
 export type EngineInfo = { id: string; installed: boolean; loggedIn: boolean; models: string[] };
 export type McpServerInfo = { name: string; description: { pt: string; en: string } };
 export type ConnectorTool = { name: string; description: string };
-export type { ModelTable };
+export type { ModelTable, TeamInstall };
 export type Decision = 'approve' | 'deny';
 
 export type ApiConfig = { apiBase: string; token: string };
@@ -45,6 +46,8 @@ export type Api = {
   listInternalTools(): Promise<string[]>;
   /** Starts the connector if needed. Fails with `connector_unavailable` when it does not answer. */
   listConnectorTools(server: string): Promise<ConnectorTool[]>;
+  /** Creates the bots of the example team that are not there yet. */
+  installExampleTeam(): Promise<TeamInstall>;
   /** The router's model table, for reading. */
   listModels(): Promise<ModelTable>;
   /** Answers a tool call that is waiting for a person. */
@@ -140,6 +143,10 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
 
     async listConnectorTools(server) {
       return (await request<{ tools: ConnectorTool[] }>(`/mcp-servers/${encodeURIComponent(server)}/tools`)).tools;
+    },
+
+    async installExampleTeam() {
+      return request<TeamInstall>('/example-team', { method: 'POST', body: '{}' });
     },
 
     async listModels() {

@@ -1,6 +1,7 @@
 import type { BotConfig } from '../../../src/harness/harness.ts';
-import type { ConnectionStatus } from '../api.ts';
-import { useT, type Lang } from '../i18n/index.ts';
+import { useState } from 'react';
+import { ApiError, type ConnectionStatus, type TeamInstall } from '../api.ts';
+import { errorText, useT, type Lang } from '../i18n/index.ts';
 
 const LANGS: Lang[] = ['pt', 'en'];
 
@@ -13,8 +14,34 @@ export function Sidebar(props: {
   loaded: boolean;
   onSelect: (botId: string) => void;
   onNew: () => void;
+  /** Creates the example team and reloads the list. */
+  onAddTeam: () => Promise<Pick<TeamInstall, 'created' | 'existing' | 'notCreated'>>;
 }) {
   const { t, lang, setLang } = useT();
+  const [adding, setAdding] = useState(false);
+  const [teamNote, setTeamNote] = useState<{ text: string; failed: boolean } | null>(null);
+
+  function addTeam() {
+    if (adding) return;
+    setAdding(true);
+    setTeamNote(null);
+    props.onAddTeam().then(
+      (result) => {
+        const names = (list: string[]) => list.join(', ');
+        const parts = [
+          result.created.length > 0 ? t.team.created(names(result.created.map((bot) => bot.name))) : null,
+          result.existing.length > 0 ? t.team.existing(names(result.existing)) : null,
+          result.notCreated.length > 0 ? t.team.notCreated(names(result.notCreated)) : null,
+        ];
+        setTeamNote({ text: parts.filter((part) => part !== null).join(' '), failed: false });
+        setAdding(false);
+      },
+      (failure: unknown) => {
+        setTeamNote({ text: errorText(t, failure instanceof ApiError ? failure.code : 'generic'), failed: true });
+        setAdding(false);
+      },
+    );
+  }
 
   return (
     <aside className="sidebar">
@@ -47,9 +74,19 @@ export function Sidebar(props: {
           </ul>
         )}
         {props.loaded && (
-          <button type="button" className="new-bot" onClick={props.onNew}>
-            + {t.newBot}
-          </button>
+          <>
+            <button type="button" className="new-bot" onClick={props.onNew}>
+              + {t.newBot}
+            </button>
+            <button type="button" className="new-bot" disabled={adding} onClick={addTeam}>
+              + {t.addTeam}
+            </button>
+          </>
+        )}
+        {teamNote !== null && (
+          <p className="team-note" role={teamNote.failed ? 'alert' : 'status'}>
+            {teamNote.text}
+          </p>
         )}
       </nav>
 

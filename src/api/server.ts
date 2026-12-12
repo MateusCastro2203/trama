@@ -21,6 +21,7 @@ import type { TurnTokens } from '../gateway/tokens.ts';
 import { EngineUnavailableError, TurnActiveError, UnknownBotError, type Harness } from '../harness/harness.ts';
 import type { McpServerEntry } from '../registry/mcp-catalog.ts';
 import type { ModelTable } from '../router/models.ts';
+import type { TeamInstall } from '../team/example-team.ts';
 import { BotLimitError, INTERNAL_TOOLS, InvalidBotError, type BotInput, type BotRegistry } from '../registry/registry.ts';
 
 const MAX_TEXT_LENGTH = 200_000;
@@ -64,6 +65,8 @@ export type AppDeps = {
   /** Per-launch secret. Without it any page open in the browser could drive the core. */
   token: string;
   allowedOrigins: string[];
+  /** Creates the bots of the example team that are not there yet. */
+  exampleTeam?: () => Promise<TeamInstall>;
   /** Reads the router's model table. */
   models?: () => Promise<ModelTable>;
   /** The calls waiting for a person. Only this API, behind the window token, settles them. */
@@ -170,6 +173,17 @@ export function createApp(deps: AppDeps): Hono {
       console.error(`api: connector ${name} could not list its tools`, error);
       return c.json({ error: 'connector_unavailable' }, 502);
     }
+  });
+
+  // One install at a time: two clicks at once would each see no team and create it twice.
+  let teamQueue: Promise<unknown> = Promise.resolve();
+  app.post('/example-team', async (c) => {
+    const install = deps.exampleTeam;
+    if (!install) return c.json({ error: 'not_found' }, 404);
+    const run = teamQueue.then(install);
+    teamQueue = run.catch(() => {});
+    const result = await run;
+    return c.json(result, result.created.length > 0 ? 201 : 200);
   });
 
   /** Tools of the core itself that a bot can be given. The window shows them as checkboxes. */

@@ -11,7 +11,8 @@ import type { Driver } from '../../src/drivers/driver.ts';
 import { Approvals } from '../../src/gateway/approvals.ts';
 import { TurnTokens } from '../../src/gateway/tokens.ts';
 import { Harness, type BotConfig } from '../../src/harness/harness.ts';
-import { BotRegistry } from '../../src/registry/registry.ts';
+import { BotRegistry, MAX_BOTS } from '../../src/registry/registry.ts';
+import { installTeam, loadExampleTeam } from '../../src/team/example-team.ts';
 
 import type { ModelTable } from '../../src/router/models.ts';
 import { RateLimits } from '../../src/router/router.ts';
@@ -100,6 +101,11 @@ async function build(delayMs = 0, limit?: BotConfig[]) {
     approvals,
     listConnectorTools: (name) => connectorTools(name),
     models: async () => MODEL_TABLE,
+    exampleTeam: async () =>
+      installTeam(await loadExampleTeam(join(process.cwd(), 'config/example-team.json')), { suffix: '', model: null }, {
+        existing: () => registry.list(),
+        create: (input) => registry.create(input),
+      }),
     gateway: { tokens, gateway: { listTools: async () => [], callTool: async () => ({ text: 'ran', isError: false }) } },
   });
 }
@@ -745,5 +751,52 @@ describe('the model table and bots in auto', () => {
       { engine: 'auto', model: 'auto' },
     ]);
     expect(events.filter((e) => e.type === 'turn.completed')).toHaveLength(2);
+  });
+});
+
+describe('the example team', () => {
+  type Answer = { created: BotConfig[]; existing: string[]; notCreated: string[] };
+
+  test('POST /example-team creates the three bots, behind the window token', async () => {
+    expect((await app.request('/example-team', { method: 'POST' })).status).toBe(401);
+    const res = await post('/example-team', {});
+    expect(res.status).toBe(201);
+    const answer = (await res.json()) as Answer;
+    expect(answer.created.map((bot) => bot.id).sort()).toEqual(['coletor', 'pauteiro', 'redator']);
+    expect(answer).toMatchObject({ existing: [], notCreated: [] });
+    const listed = ((await (await app.request('/bots', { headers: auth })).json()) as { bots: BotConfig[] }).bots;
+    expect(listed.map((bot) => bot.id)).toEqual(expect.arrayContaining(['pauteiro', 'coletor', 'redator']));
+  });
+
+  test('a second call creates nothing and says the three were already there', async () => {
+    await post('/example-team', {});
+    const res = await post('/example-team', {});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ created: [], existing: ['Pauteiro', 'Coletor', 'Redator'], notCreated: [] });
+  });
+
+  test('two calls at once do not create the team twice', async () => {
+    const answers = await Promise.all([post('/example-team', {}), post('/example-team', {})]);
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 201]);
+    expect(registry.list().filter((bot) => bot.name === 'Coletor')).toHaveLength(1);
+  });
+
+  test('at the bot limit it creates what fits and says what was left out', async () => {
+    for (let i = registry.list().length; i < MAX_BOTS - 1; i += 1) {
+      await registry.create({ name: `Filler ${i}`, instructions: '', model: 'fake/fast', mcpServers: [] });
+    }
+    const res = await post('/example-team', {});
+    expect(res.status).toBe(201);
+    const answer = (await res.json()) as Answer;
+    expect(answer.created.map((bot) => bot.name)).toEqual(['Coletor']);
+    expect(answer.notCreated).toEqual(['Pauteiro', 'Redator']);
+  });
+
+  test('a bot of the team answers like any other bot in auto', async () => {
+    await post('/example-team', {});
+    expect((await post('/threads/dm-redator/messages', { botId: 'redator', text: 'hi' })).status).toBe(202);
+    await harness.idle();
+    const { events } = (await (await app.request('/threads/dm-redator/events', { headers: auth })).json()) as { events: CanonicalEvent[] };
+    expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(['route.decided', 'turn.completed']));
   });
 });

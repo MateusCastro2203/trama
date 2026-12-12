@@ -312,3 +312,66 @@ describe('Thread: the model the router chose', () => {
     expect(screen.queryByText(/no model is available/)).toBeNull();
   });
 });
+
+describe('Thread: what a whole request cost', () => {
+  type M = ThreadState['messages'][number];
+  const boss: BotConfig = { ...bot, id: 'boss', name: 'Boss' };
+  const message = (id: string, parentTurnId: string | null, model: string | null, change: Partial<M> = {}): M => ({
+    id, role: 'bot', botId: parentTurnId === null ? 'boss' : 'helper', text: 'ok', status: 'done', error: null, usage: null, tools: [],
+    parentTurnId, task: parentTurnId === null ? null : 'do it', route: null, model, ...change,
+  });
+  const table = {
+    minScore: { low: 1, medium: 2, high: 3 },
+    models: [
+      { model: 'fake/fast', costWeight: 1, source: 's', scores: { conversation: 1, extraction: 1, synthesis: 1, code: 1, reasoning: 1 } },
+      { model: 'fake/careful', costWeight: 5, source: 's', scores: { conversation: 1, extraction: 1, synthesis: 1, code: 1, reasoning: 1 } },
+    ],
+  };
+  const show = (messages: M[], withTable = true) =>
+    render(
+      <Thread
+        onDecide={noDecision}
+        bot={boss}
+        bots={[boss]}
+        table={withTable ? table : null}
+        thread={{ threadId: 'dm-boss', activeTurnId: null, seenIds: new Set(), messages }}
+      />,
+    );
+  const team = [message('root', null, 'fake/careful'), message('c1', 'root', 'fake/fast'), message('c2', 'root', 'fake/fast'), message('g1', 'c2', 'fake/fast')];
+
+  test('under the answer of the bot that was asked: turns, cost and models of the whole request', () => {
+    show(team);
+    const lines = document.querySelectorAll('.request-total');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.textContent).toBe('4 turns · cost 8 · fake/fast ×3, fake/careful ×1');
+    expect(lines[0]!.closest('li')!.textContent).toContain('Boss');
+  });
+
+  test('with no model table, the line has turns and models only', () => {
+    show(team, false);
+    expect(document.querySelector('.request-total')!.textContent).toBe('4 turns · fake/fast ×3, fake/careful ×1');
+  });
+
+  test('a model that is not in the table makes the cost a partial one', () => {
+    show([message('root', null, 'fake/careful'), message('c1', 'root', 'other/big')]);
+    expect(document.querySelector('.request-total')!.textContent).toBe(`2 turns · ${en.request.partialCost('5')} · fake/careful ×1, other/big ×1`);
+  });
+
+  test('a turn that failed is counted', () => {
+    show([message('root', null, 'fake/fast'), message('c1', 'root', 'fake/fast', { status: 'failed', error: 'boom' })]);
+    expect(document.querySelector('.request-total')!.textContent).toContain('2 turns');
+  });
+
+  test('an answer with no helpers, or a request still running, gets no line', () => {
+    show([message('root', null, 'fake/fast')]);
+    expect(document.querySelector('.request-total')).toBeNull();
+    cleanup();
+    show([message('root', null, 'fake/careful', { status: 'streaming' }), message('c1', 'root', 'fake/fast')]);
+    expect(document.querySelector('.request-total')).toBeNull();
+  });
+
+  test('a conversation recorded before models were kept shows turns only', () => {
+    show([message('root', null, null), message('c1', 'root', null)]);
+    expect(document.querySelector('.request-total')!.textContent).toBe('2 turns');
+  });
+});

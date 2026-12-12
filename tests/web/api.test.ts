@@ -97,6 +97,16 @@ describe('createApi', () => {
     expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe('http://127.0.0.1:9999/mcp-servers/notes/tools');
   });
 
+  test('installExampleTeam asks the core for the team and returns what happened', async () => {
+    const answer = { created: [], existing: ['Pauteiro'], notCreated: [], ids: { pauteiro: 'pauteiro' } };
+    const fetchMock = vi.fn(async () => jsonResponse(200, answer));
+    const api = createApi(cfg, fetchMock as unknown as typeof fetch);
+    expect(await api.installExampleTeam()).toEqual(answer);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://127.0.0.1:9999/example-team');
+    expect(init.method).toBe('POST');
+  });
+
   test('listModels returns the model table', async () => {
     const table = { minScore: { low: 1, medium: 2, high: 3 }, models: [] };
     const fetchMock = vi.fn(async () => jsonResponse(200, table));

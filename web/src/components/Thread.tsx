@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ThreadState, ToolCall } from '../../../src/core/fold.ts';
 import type { BotConfig } from '../../../src/harness/harness.ts';
+import type { ModelTable } from '../../../src/router/models.ts';
+import { requestCost } from '../../../src/team/measure.ts';
 import { ApiError, type Decision } from '../api.ts';
 import { errorText, useT } from '../i18n/index.ts';
 import type { Dict } from '../i18n/pt.ts';
@@ -101,6 +103,8 @@ export function Thread(props: {
   thread: ThreadState;
   /** Sends a person's answer for a tool call that is waiting. */
   onDecide: (toolId: string, decision: Decision) => Promise<void>;
+  /** The router's model table, to say what a request cost. Without it the total has no cost. */
+  table?: ModelTable | null;
   /** Only tests change this. */
   approvalArmMs?: number;
 }) {
@@ -125,6 +129,30 @@ export function Thread(props: {
     message.text === '' &&
     message.tools.length === 0 &&
     props.bots.find((bot) => bot.id === message.botId)?.model === 'auto';
+
+  /**
+   * The total of a request that had helpers and has ended: turns, cost and models
+   * of the turn that was asked and of every turn under it.
+   */
+  const totalOf = (message: (typeof messages)[number]): string | null => {
+    if (message.role !== 'bot' || message.parentTurnId !== null || message.status === 'streaming') return null;
+    if (!messages.some((m) => m.parentTurnId === message.id)) return null;
+    const table = props.table ?? null;
+    const turns = messages
+      .filter((m) => m.role === 'bot')
+      .map((m) => ({ id: m.id, parentTurnId: m.parentTurnId, model: m.model, usage: m.usage, classifier: null }));
+    const cost = requestCost(turns, message.id, table ?? { minScore: { low: 0, medium: 0, high: 0 }, models: [] });
+    const weighed = (model: string) => table?.models.some((entry) => entry.model === model) ?? false;
+    const complete = cost.byModel.every((row) => weighed(row.model)) && cost.byModel.reduce((sum, row) => sum + row.turns, 0) === cost.turns;
+    const weight = String(Math.round(cost.weightSum * 10) / 10);
+    return [
+      t.request.turns(cost.turns),
+      table === null || !cost.byModel.some((row) => weighed(row.model)) ? null : complete ? t.request.cost(weight) : t.request.partialCost(weight),
+      cost.byModel.length === 0 ? null : cost.byModel.map((row) => `${row.model} ×${row.turns}`).join(', '),
+    ]
+      .filter((part) => part !== null)
+      .join(' · ');
+  };
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -178,6 +206,7 @@ export function Thread(props: {
                 </p>
               )}
               {choosing(message) && <p className="route">{t.route.choosing}</p>}
+              {totalOf(message) !== null && <p className="route request-total">{totalOf(message)}</p>}
               {message.tools.length > 0 && (
                 <ul className="tools" aria-label={t.toolCalls}>
                   {message.tools.map((tool) =>

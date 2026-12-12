@@ -22,6 +22,17 @@ export const en: Dict = {
   sendHint: 'Enter sends · Shift+Enter adds a line',
   missingConfig: 'Open Cookies-Bot through the app. This page alone does not know where the core is.',
   newBot: 'New bot',
+  addTeam: 'Add example team',
+  team: {
+    created: (names: string) => `Created: ${names}.`,
+    existing: (names: string) => `Already there: ${names}.`,
+    notCreated: (names: string) => `Not created, the bot limit was reached: ${names}.`,
+  },
+  request: {
+    turns: (count: number) => (count === 1 ? '1 turn' : `${count} turns`),
+    cost: (weight: string) => `cost ${weight}`,
+    partialCost: (weight: string) => `cost ${weight} (partial)`,
+  },
   editBot: 'Edit',
   noBots: 'No bots yet. Create one with "New bot".',
   toolCalls: 'Tools used',
