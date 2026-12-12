@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trama · esboço da interface</title>
+<style>
+/* Esboço estático da nova cara do Trama. Não é o app: nada aqui fala com o núcleo. */
+:root {
+  --bg: #09090b;          /* fundo da janela e da lista lateral */
+  --panel: #101012;       /* área da conversa */
+  --surface: #1a1a1d;     /* balões, campos, cartões */
+  --surface-2: #232327;   /* item selecionado, balão de quem escreve */
+  --line: #2b2b30;
+  --ink: #ececee;
+  --muted: #9b9ba3;
+  --faint: #6a6a72;
+  --accent: #dde1e7;      /* a prata do disco de acreção */
+  --accent-hot: #ffffff;
+  --accent-soft: rgba(221, 225, 231, .13);
+  --ok: #6fd3a0;
+  --danger: #f08d86;
+  --body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: #000; color: var(--ink); font: 16px/1.55 var(--body); display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+code { font: .9em var(--mono); background: var(--surface-2); padding: .1em .4em; border-radius: 6px; }
+
+/* Barra do esboço: fica fora da "janela". */
+.mock-bar { display: flex; gap: 8px; align-items: center; padding: 10px 16px; color: var(--muted); font-size: 13px; }
+.mock-bar b { color: var(--ink); font-weight: 600; margin-right: 8px; }
+.mock-bar button { padding: 5px 12px; border-radius: 99px; background: var(--surface); color: var(--muted); }
+.mock-bar button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+
+.window { flex: 1; min-height: 0; margin: 0 12px 12px; border-radius: 14px; overflow: hidden; background: var(--bg); display: grid; grid-template-columns: 300px 1fr; border: 1px solid #1c1c20; }
+
+/* Lista lateral */
+.side { display: flex; flex-direction: column; min-height: 0; position: relative; overflow: hidden; }
+.side-art { position: absolute; top: -34px; right: -150px; width: 400px; height: 220px; opacity: .5; pointer-events: none; -webkit-mask-image: linear-gradient(#000 45%, transparent 85%); mask-image: linear-gradient(#000 45%, transparent 85%); }
+.side > :not(.side-art) { position: relative; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 46px 18px 14px; font-weight: 650; font-size: 19px; letter-spacing: -.01em; }
+.brand svg { width: 30px; height: 30px; flex: none; }
+.search { margin: 0 12px 10px; padding: 9px 14px; border-radius: 99px; background: var(--surface); color: var(--faint); display: flex; gap: 10px; align-items: center; font-size: 15px; }
+.scroll { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
+.group { display: flex; justify-content: space-between; align-items: center; padding: 16px 12px 6px; color: var(--muted); font-size: 13px; }
+.group button { color: var(--muted); font-size: 18px; line-height: 1; padding: 0 4px; }
+.item { display: flex; gap: 12px; align-items: center; width: 100%; padding: 9px 10px; border-radius: 14px; text-align: left; }
+.item:hover { background: var(--surface); }
+.item[aria-current="true"] { background: var(--surface-2); }
+.item .txt { min-width: 0; flex: 1; }
+.item .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.item .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .time { color: var(--faint); font-size: 12.5px; flex: none; }
+.item .last { color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.side-foot { padding: 10px 12px 14px; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid #17171a; }
+.ghost { padding: 9px 12px; border-radius: 12px; color: var(--muted); text-align: left; font-size: 15px; display: flex; gap: 10px; align-items: center; }
+.ghost:hover { background: var(--surface); color: var(--ink); }
+.ico { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* Avatares: cada bot é um corpo celeste em SVG. O desenho passa um pouco do círculo (anéis, cauda). */
+.av { width: 40px; height: 40px; flex: none; position: relative; display: grid; place-items: center; }
+.av > svg.body { position: absolute; inset: -22%; width: 144%; height: 144%; }
+.av.group { background: var(--surface-2); border-radius: 50%; color: var(--muted); }
+.av.sm { width: 28px; height: 28px; }
+.av.lg { width: 104px; height: 104px; }
+
+/* Conversa */
+.main { background: var(--panel); border-radius: 14px 0 0 0; display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
+.head { display: flex; justify-content: center; padding: 14px 20px 6px; }
+.pill { display: inline-flex; align-items: center; gap: 10px; padding: 6px 16px 6px 8px; border-radius: 99px; background: var(--surface); font-weight: 600; }
+.chip { font: 500 12px var(--mono); color: var(--muted); background: var(--surface-2); padding: 3px 9px; border-radius: 99px; }
+.msgs { flex: 1; overflow-y: auto; padding: 18px 28px 8px; display: flex; flex-direction: column; gap: 14px; }
+.msg { max-width: 720px; display: flex; flex-direction: column; gap: 6px; }
+.msg.me { align-self: flex-end; align-items: flex-end; }
+.bubble { background: var(--surface); padding: 13px 18px; border-radius: 20px; font-size: 16.5px; }
+.msg.me .bubble { background: var(--surface-2); }
+.bubble p { margin: 0 0 .7em; } .bubble p:last-child { margin: 0; }
+.who { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13.5px; padding-left: 4px; }
+.meta { color: var(--faint); font-size: 12.5px; padding: 0 6px; display: flex; gap: 8px; flex-wrap: wrap; }
+.tool { display: inline-flex; gap: 8px; align-items: center; align-self: flex-start; padding: 6px 12px; border-radius: 99px; background: var(--surface); color: var(--muted); font-size: 13.5px; }
+.tool i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.child { margin-left: 26px; padding-left: 16px; border-left: 2px solid var(--line); }
+.approve { background: var(--surface); border: 1px solid rgba(221, 225, 231, .32); border-radius: 20px; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+.approve small { color: var(--accent); font-weight: 600; letter-spacing: .02em; }
+.approve pre { margin: 0; font: 13.5px var(--mono); background: var(--bg); padding: 10px 12px; border-radius: 12px; color: var(--muted); }
+.approve div { display: flex; gap: 8px; }
+.btn { padding: 8px 18px; border-radius: 99px; background: var(--surface-2); font-weight: 600; font-size: 15px; }
+.btn.primary { background: var(--accent); color: #101114; }
+.thinking { display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 14px; padding-left: 4px; }
+.orbit { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: spin 1.1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .orbit { animation: none; } }
+
+.composer { margin: 10px 24px 20px; background: var(--surface); border-radius: 26px; padding: 14px 16px 12px 20px; display: flex; flex-direction: column; gap: 10px; }
+.composer .field { color: var(--faint); font-size: 16.5px; }
+.composer .bar { display: flex; align-items: center; gap: 8px; }
+.mention { padding: 4px 12px; border-radius: 99px; background: var(--surface-2); color: var(--muted); font-size: 13.5px; }
+.send { margin-left: auto; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: #101114; display: grid; place-items: center; }
+
+/* Tela vazia */
+.empty { flex: 1; display: grid; place-items: center; text-align: center; position: relative; overflow: hidden;
+  background:
+    radial-gradient(1px 1px at 12% 22%, #fff8 50%, transparent 51%), radial-gradient(1px 1px at 78% 14%, #fff6 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 64% 72%, #fff7 50%, transparent 51%), radial-gradient(1px 1px at 28% 80%, #fff5 50%, transparent 51%),
+    radial-gradient(1px 1px at 90% 58%, #fff6 50%, transparent 51%), radial-gradient(1.5px 1.5px at 42% 12%, #fff5 50%, transparent 51%),
+    radial-gradient(1px 1px at 6% 62%, #fff5 50%, transparent 51%), radial-gradient(1px 1px at 54% 90%, #fff6 50%, transparent 51%); }
+.empty > div > svg { width: min(620px, 80%); }
+.empty h2 { margin: 6px 0 4px; font-size: 24px; font-weight: 650; letter-spacing: -.01em; }
+.empty p { margin: 0; color: var(--muted); }
+
+/* Editor de bot */
+.editor { flex: 1; overflow-y: auto; padding: 26px 34px; display: flex; flex-direction: column; gap: 18px; max-width: 760px; }
+.editor h2 { margin: 0; font-size: 22px; font-weight: 650; }
+.card { background: var(--surface); border-radius: 18px; padding: 4px 18px; }
+.field-row { display: flex; justify-content: space-between; gap: 18px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.field-row:last-child { border-bottom: 0; }
+.field-row label { font-weight: 550; } .field-row small { display: block; color: var(--muted); font-weight: 400; font-size: 13.5px; }
+.input { background: var(--bg); border-radius: 12px; padding: 8px 12px; min-width: 240px; color: var(--ink); }
+.area { background: var(--bg); border-radius: 12px; padding: 10px 12px; color: var(--muted); font-size: 14.5px; margin: 0 0 14px; }
+.toggle { width: 42px; height: 24px; border-radius: 99px; background: var(--accent); position: relative; flex: none; }
+.toggle::after { content: ""; position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 50%; background: #101114; }
+.toggle.off { background: var(--surface-2); } .toggle.off::after { right: auto; left: 3px; background: var(--muted); }
+.actions { display: flex; gap: 8px; }
+.sheet { flex: 1; overflow-y: auto; padding: 26px 34px; }
+.sheet h2 { margin: 0 0 4px; font-size: 22px; font-weight: 650; }
+.sheet > p { margin: 0 0 22px; color: var(--muted); max-width: 70ch; }
+.grid { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 14px; }
+.tile { background: var(--surface); border-radius: 18px; padding: 22px 14px 14px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.tile b { font-weight: 600; } .tile small { color: var(--muted); display: block; }
+.tile .sizes { display: flex; gap: 12px; align-items: center; color: var(--faint); font-size: 12px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="disk" x1="0" x2="1">
+      <stop offset="0" stop-color="#8e949e" stop-opacity="0"/><stop offset=".2" stop-color="#9aa0aa" stop-opacity=".75"/>
+      <stop offset=".42" stop-color="#e4e7ec"/><stop offset=".5" stop-color="#ffffff"/><stop offset=".58" stop-color="#e4e7ec"/>
+      <stop offset=".8" stop-color="#9aa0aa" stop-opacity=".75"/><stop offset="1" stop-color="#8e949e" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="halo"><stop offset=".55" stop-color="#b9bec7" stop-opacity="0"/><stop offset=".68" stop-color="#eef0f3" stop-opacity=".95"/><stop offset=".8" stop-color="#8e949e" stop-opacity=".45"/><stop offset="1" stop-color="#8e949e" stop-opacity="0"/></radialGradient>
+    <filter id="soft" x="-30%" y="-200%" width="160%" height="500%"><feGaussianBlur stdDeviation="3"/></filter>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+    <!-- Buraco negro desenhado do zero: halo (o lado de trás do disco, curvado pela gravidade), sombra, anel de fótons e o disco passando na frente. -->
+    <symbol id="blackhole" viewBox="0 0 400 220">
+      <ellipse cx="200" cy="110" rx="118" ry="96" fill="url(#halo)" filter="url(#glow)" opacity=".8"/>
+      <ellipse cx="200" cy="110" rx="96" ry="88" fill="url(#halo)"/>
+      <circle cx="200" cy="110" r="56" fill="#000"/>
+      <circle cx="200" cy="110" r="57" fill="none" stroke="#f4f6f9" stroke-width="1.6" opacity=".9"/>
+      <ellipse cx="200" cy="112" rx="196" ry="13" fill="url(#disk)" filter="url(#soft)"/>
+      <ellipse cx="200" cy="112" rx="190" ry="3.2" fill="url(#disk)"/>
+    </symbol>
+    <symbol id="mark" viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="19" fill="none" stroke="#d9dde3" stroke-width="5" opacity=".9"/>
+      <circle cx="32" cy="32" r="15" fill="#000"/>
+      <ellipse cx="32" cy="33" rx="31" ry="3.6" fill="url(#disk)"/>
+    </symbol>
+
+    <!-- Avatares: corpos celestes em camadas (base, textura, sombra do lado escuro, brilho, anel atrás e na frente). -->
+    <clipPath id="av-clip"><circle cx="48" cy="48" r="30"/></clipPath>
+    <radialGradient id="av-shade" cx=".3" cy=".26" r=".85"><stop offset=".35" stop-color="#000" stop-opacity="0"/><stop offset=".78" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity=".88"/></radialGradient>
+    <radialGradient id="av-spec" cx=".3" cy=".24" r=".4"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <filter id="av-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4"/></filter>
+    <filter id="av-blur-s" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1"/></filter>
+
+    <radialGradient id="g-ring-body" cx=".32" cy=".28" r=".8"><stop offset="0" stop-color="#f3f6fa"/><stop offset=".5" stop-color="#a7aeba"/><stop offset="1" stop-color="#474c56"/></radialGradient>
+    <linearGradient id="g-ring" x1="0" x2="1"><stop offset="0" stop-color="#f4f6f9" stop-opacity="0"/><stop offset=".12" stop-color="#f4f6f9"/><stop offset=".5" stop-color="#8b919c"/><stop offset=".88" stop-color="#f4f6f9"/><stop offset="1" stop-color="#f4f6f9" stop-opacity="0"/></linearGradient>
+    <symbol id="av-ringed" viewBox="0 0 96 96">
+      <g transform="rotate(-18 48 48)" fill="none" stroke="url(#g-ring)"><path d="M3 48A45 11 0 0 1 93 48" stroke-width="5.5" opacity=".55"/><path d="M9 48A39 8 0 0 1 87 48" stroke-width="1.2" opacity=".5"/></g>
+      <circle cx="48" cy="48" r="30" fill="url(#g-ring-body)"/>
+      <g clip-path="url(#av-clip)"><g transform="rotate(-18 48 48)"><rect x="10" y="33" width="76" height="4" fill="#767c87" opacity=".5"/><rect x="10" y="41" width="76" height="7" fill="#eef1f5" opacity=".45"/><rect x="10" y="52" width="76" height="3" fill="#5c616b" opacity=".55"/><rect x="10" y="59" width="76" height="6" fill="#cfd4db" opacity=".35"/><rect x="10" y="69" width="76" height="3" fill="#565b64" opacity=".45"/><ellipse cx="48" cy="52" rx="39" ry="4" fill="#000" opacity=".28"/></g></g>
+      <circle cx="48" cy="48" r="30" fill="url(#av-shade)"/><circle cx="48" cy="48" r="30" fill="url(#av-spec)"/>
+      <g transform="rotate(-18 48 48)" fill="none" stroke="url(#g-ring)"><path d="M3 48A45 11 0 0 0 93 48" stroke-width="5.5"/><path d="M9 48A39 8 0 0 0 87 48" stroke-width="1.2" opacity=".8"/></g>
+    </symbol>
+
+    <radialGradient id="g-moon" cx=".32" cy=".28" r=".8"><stop offset="0" stop-color="#f1f2f5"/><stop offset=".55" stop-color="#a9acb5"/><stop offset="1" stop-color="#55585f"/></radialGradient>
+    <symbol id="av-moon" viewBox="0 0 96 96">
+      <circle cx="48" cy="48" r="30" fill="url(#g-moon)"/>
+      <g clip-path="url(#av-clip)"><path d="M22 40q14-12 30-4t10 20-22 6-18-22z" fill="#7d8089" opacity=".35"/>
+        <g fill="#5d6068" opacity=".55"><circle cx="38" cy="38" r="6"/><circle cx="59" cy="55" r="8"/><circle cx="43" cy="63" r="4"/><circle cx="62" cy="35" r="3.5"/><circle cx="51" cy="45" r="2.3"/><circle cx="30" cy="54" r="3"/></g>
+        <g fill="none" stroke="#fff" stroke-width="1" opacity=".4"><path d="M33 41a6 6 0 0 0 9 2.5"/><path d="M52.5 59.5a8 8 0 0 0 12 3"/><path d="M39.8 65.2a4 4 0 0 0 6 1.8"/><path d="M59.2 37a3.5 3.5 0 0 0 5.3 1.5"/></g></g>
+      <circle cx="48" cy="48" r="30" fill="url(#av-shade)"/><circle cx="48" cy="48" r="30" fill="url(#av-spec)"/>
+    </symbol>
+
+    <radialGradient id="g-ocean" cx=".32" cy=".28" r=".8"><stop offset="0" stop-color="#c9e8ff"/><stop offset=".5" stop-color="#3f84d6"/><stop offset="1" stop-color="#122f60"/></radialGradient>
+    <symbol id="av-ocean" viewBox="0 0 96 96">
+      <circle cx="48" cy="48" r="33" fill="#7fc0ff" opacity=".35" filter="url(#av-blur)"/>
+      <circle cx="48" cy="48" r="30" fill="url(#g-ocean)"/>
+      <g clip-path="url(#av-clip)"><g fill="#63b98d" opacity=".9"><path d="M26 34q8-8 17-4t4 12-12 5-9-13z"/><path d="M52 50q10-5 16 2t-2 14-14 3-0-19z"/><path d="M30 60q6-2 9 4t-5 8-4-12z"/></g>
+        <g fill="#fff" opacity=".55" filter="url(#av-blur-s)"><ellipse cx="42" cy="46" rx="15" ry="2.6" transform="rotate(-12 42 46)"/><ellipse cx="60" cy="36" rx="10" ry="2" transform="rotate(-12 60 36)"/><ellipse cx="50" cy="68" rx="13" ry="2.2" transform="rotate(-12 50 68)"/></g></g>
+      <circle cx="48" cy="48" r="30" fill="url(#av-shade)"/><circle cx="48" cy="48" r="30" fill="url(#av-spec)"/>
+    </symbol>
+
+    <radialGradient id="g-sun"><stop offset="0" stop-color="#fffdf2"/><stop offset=".35" stop-color="#ffe6a3"/><stop offset=".75" stop-color="#f6a13e"/><stop offset="1" stop-color="#c2531b"/></radialGradient>
+    <radialGradient id="g-corona"><stop offset=".55" stop-color="#ffb55a" stop-opacity=".75"/><stop offset="1" stop-color="#f2843b" stop-opacity="0"/></radialGradient>
+    <symbol id="av-sun" viewBox="0 0 96 96">
+      <circle cx="48" cy="48" r="46" fill="url(#g-corona)"/>
+      <g fill="none" stroke="#ffcf8a" stroke-width="1.6" stroke-linecap="round" opacity=".8"><path d="M70 22q9-3 10 6"/><path d="M20 66q-8 5-4 12"/><path d="M76 62q8 2 6 10"/></g>
+      <circle cx="48" cy="48" r="28" fill="url(#g-sun)"/>
+      <g fill="#c2531b" opacity=".35"><circle cx="39" cy="42" r="2.4"/><circle cx="57" cy="56" r="3.2"/><circle cx="52" cy="38" r="1.5"/><circle cx="41" cy="60" r="1.8"/></g>
+    </symbol>
+
+    <radialGradient id="g-ice" cx=".32" cy=".28" r=".8"><stop offset="0" stop-color="#e2fcff"/><stop offset=".5" stop-color="#62c5d6"/><stop offset="1" stop-color="#17506a"/></radialGradient>
+    <symbol id="av-ice" viewBox="0 0 96 96">
+      <path d="M3 48A45 6 0 0 1 93 48" transform="rotate(50 48 48)" fill="none" stroke="#d6f8ff" stroke-width="1.4" opacity=".5"/>
+      <circle cx="48" cy="48" r="30" fill="url(#g-ice)"/>
+      <g clip-path="url(#av-clip)" opacity=".4"><rect x="10" y="36" width="76" height="6" fill="#fff" opacity=".5"/><rect x="10" y="50" width="76" height="4" fill="#1f6d86"/><rect x="10" y="60" width="76" height="7" fill="#fff" opacity=".35"/></g>
+      <circle cx="48" cy="48" r="30" fill="url(#av-shade)"/><circle cx="48" cy="48" r="30" fill="url(#av-spec)"/>
+      <path d="M3 48A45 6 0 0 0 93 48" transform="rotate(50 48 48)" fill="none" stroke="#d6f8ff" stroke-width="1.4"/>
+    </symbol>
+
+    <radialGradient id="g-rust" cx=".32" cy=".28" r=".8"><stop offset="0" stop-color="#ffd0ab"/><stop offset=".5" stop-color="#c9613b"/><stop offset="1" stop-color="#591e11"/></radialGradient>
+    <symbol id="av-rust" viewBox="0 0 96 96">
+      <circle cx="48" cy="48" r="30" fill="url(#g-rust)"/>
+      <g clip-path="url(#av-clip)"><ellipse cx="46" cy="20" rx="16" ry="5" fill="#fff" opacity=".8"/><path d="M24 50q12-6 22 0t22-3" fill="none" stroke="#5d2112" stroke-width="2.4" stroke-linecap="round" opacity=".55"/><path d="M52 64q8-5 16-2" fill="none" stroke="#5d2112" stroke-width="1.4" stroke-linecap="round" opacity=".4"/><circle cx="58" cy="38" r="5" fill="#8a3520" opacity=".5"/><circle cx="33" cy="33" r="2.2" fill="#8a3520" opacity=".4"/></g>
+      <circle cx="48" cy="48" r="30" fill="url(#av-shade)"/><circle cx="48" cy="48" r="30" fill="url(#av-spec)"/>
+      <circle cx="84" cy="24" r="4.5" fill="#c9ccd3"/><circle cx="85.5" cy="25.5" r="4.5" fill="#000" opacity=".3"/>
+    </symbol>
+
+    <linearGradient id="g-tail" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#dff6ff" stop-opacity=".95"/><stop offset=".4" stop-color="#8fd3ff" stop-opacity=".45"/><stop offset="1" stop-color="#8fd3ff" stop-opacity="0"/></linearGradient>
+    <radialGradient id="g-comet"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#cfeeff"/><stop offset="1" stop-color="#6fb7e6"/></radialGradient>
+    <symbol id="av-comet" viewBox="0 0 96 96">
+      <path d="M22 62Q50 34 94 8Q62 52 36 74z" fill="url(#g-tail)" filter="url(#av-blur-s)"/>
+      <path d="M26 60Q56 22 90 2" fill="none" stroke="#bfe6ff" stroke-width="1.2" opacity=".55"/>
+      <circle cx="30" cy="66" r="18" fill="#9fdcff" opacity=".3" filter="url(#av-blur)"/>
+      <circle cx="30" cy="66" r="11" fill="url(#g-comet)"/><circle cx="30" cy="66" r="11" fill="url(#av-shade)" opacity=".6"/>
+    </symbol>
+
+    <linearGradient id="g-beam" x1="0" x2="1"><stop offset="0" stop-color="#b9c8ff" stop-opacity="0"/><stop offset=".5" stop-color="#eef2ff" stop-opacity=".95"/><stop offset="1" stop-color="#b9c8ff" stop-opacity="0"/></linearGradient>
+    <radialGradient id="g-pulsar"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#cdd8ff"/><stop offset="1" stop-color="#6f7fe0"/></radialGradient>
+    <symbol id="av-pulsar" viewBox="0 0 96 96">
+      <g fill="none" stroke="#aab6ff"><circle cx="48" cy="48" r="20" opacity=".35"/><circle cx="48" cy="48" r="30" opacity=".22"/><circle cx="48" cy="48" r="40" opacity=".12"/></g>
+      <g transform="rotate(-38 48 48)"><path d="M0 48L48 45.5 96 48 48 50.5z" fill="url(#g-beam)"/><path d="M0 48L48 44 96 48 48 52z" fill="url(#g-beam)" opacity=".5" filter="url(#av-blur)"/></g>
+      <circle cx="48" cy="48" r="16" fill="#aab6ff" opacity=".45" filter="url(#av-blur)"/>
+      <circle cx="48" cy="48" r="9" fill="url(#g-pulsar)"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="mock-bar">
+  <b>Trama · esboço</b>
+  <button data-view="chat" aria-pressed="true">Conversa</button>
+  <button data-view="group" aria-pressed="false">Conversa em grupo</button>
+  <button data-view="empty" aria-pressed="false">Tela vazia</button>
+  <button data-view="editor" aria-pressed="false">Editor de bot</button>
+  <button data-view="avatars" aria-pressed="false">Avatares</button>
+  <span style="margin-left:auto">nada aqui funciona de verdade: é só a aparência</span>
+</div>
+
+<div class="window">
+  <aside class="side">
+    <svg class="side-art" viewBox="0 0 400 220"><use href="#blackhole"/></svg>
+    <div class="brand"><svg><use href="#mark"/></svg>Trama</div>
+    <div class="search"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Buscar</div>
+    <div class="scroll">
+      <div class="group"><span>Bots</span><button aria-label="Novo bot">+</button></div>
+      <button class="item" aria-current="true"><span class="av" data-body="ringed"></span><span class="txt"><span class="row"><span class="name">Tars</span><span class="time">09:15</span></span><span class="last">O piloto ficou para o dia 20.</span></span></button>
+      <button class="item"><span class="av" data-body="moon"></span><span class="txt"><span class="row"><span class="name">Arquivista</span><span class="time">ontem</span></span><span class="last">Achei três notas sobre o Farol.</span></span><span class="dot"></span></button>
+      <button class="item"><span class="av" data-body="ocean"></span><span class="txt"><span class="row"><span class="name">Revisor</span><span class="time">seg</span></span><span class="last">Sem conversa ainda</span></span></button>
+      <div class="group"><span>Conversas</span><button aria-label="Nova conversa">+</button></div>
+      <button class="item"><span class="av group"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2"/><circle cx="17" cy="10" r="2.4"/><path d="M3 19c.6-3 3-4.5 6-4.5s5.400 1.500 6 4.500M15.500 14.800c2.600-.2 4.600 1 5.300 3.700"/></svg></span><span class="txt"><span class="row"><span class="name">Diário da semana</span><span class="time">10:02</span></span><span class="last">Tars: resumo pronto, falta revisar.</span></span></button>
+    </div>
+    <div class="side-foot">
+      <button class="ghost"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M5.600 18.400l2.100-2.100M16.300 7.700l2.100-2.100"/></svg>Adicionar time de exemplo</button>
+    </div>
+  </aside>
+
+  <section class="main" data-screen="chat">
+    <div class="head"><span class="pill"><span class="av sm" data-body="ringed"></span>Tars <span class="chip">automático</span></span></div>
+    <div class="msgs">
+      <div class="msg me"><div class="bubble">Quando ficou o piloto do Farol e quem cuida da lista de convidados?</div></div>
+      <span class="tool"><i></i>notas · read_note <code>segunda.md</code></span>
+      <div class="msg"><div class="bubble"><p>O piloto ficou para o <strong>dia 20</strong>, decidido na reunião de segunda.</p><p>A Marina cuida da lista de convidados. Ainda falta confirmar a sala.</p></div><div class="meta"><span>claude/haiku</span><span>fácil · busca em notas</span><span>09:15</span></div></div>
+      <div class="msg me"><div class="bubble">Apaga a nota de quinta, ela está duplicada.</div></div>
+      <div class="msg"><div class="approve"><small>PEDE SUA APROVAÇÃO</small><div>Tars quer usar <code>notas · delete_note</code></div><pre>{ "name": "quinta.md" }</pre><div><button class="btn primary">Aprovar</button><button class="btn">Negar</button></div></div></div>
+      <div class="thinking"><span class="orbit"></span>Tars está esperando a sua decisão</div>
+    </div>
+    <div class="composer"><div class="field">Mensagem para Tars</div><div class="bar"><span class="chip">claude · automático</span><button class="send" aria-label="Enviar"><svg class="ico" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div></div>
+  </section>
+
+  <section class="main" data-screen="group" hidden>
+    <div class="head"><span class="pill"><span class="av sm group"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2"/><circle cx="17" cy="10" r="2.4"/></svg></span>Diário da semana <span class="chip">3 bots</span></span></div>
+    <div class="msgs">
+      <div class="msg me"><div class="bubble">@Tars monta o diário da semana a partir das notas.</div><div class="meta"><span>→ Tars</span></div></div>
+      <div class="msg"><div class="who"><span class="av sm" data-body="ringed"></span>Tars</div><div class="bubble">Vou pedir os fatos ao Arquivista e depois escrevo.</div></div>
+      <div class="msg child"><div class="who"><span class="av sm" data-body="moon"></span>Arquivista · a pedido de Tars</div><span class="tool"><i></i>notas · list_notes</span><div class="bubble">Cinco notas, de segunda a sexta. Os fatos principais: piloto no dia 20, lista com a Marina, sala a confirmar.</div></div>
+      <div class="msg"><div class="who"><span class="av sm" data-body="ringed"></span>Tars</div><div class="bubble"><p><strong>Diário da semana.</strong> O time fechou a data do piloto (dia 20) e dividiu as tarefas.</p></div><div class="meta"><span>3 turnos · custo 9</span><span>claude/haiku ×2, claude/sonnet ×1</span></div></div>
+      <div class="thinking"><span class="orbit"></span>Revisor está lendo a conversa</div>
+    </div>
+    <div class="composer"><div class="field">Mensagem para a conversa</div><div class="bar"><button class="mention">@Tars</button><button class="mention">@Arquivista</button><button class="mention">@Revisor</button><button class="send" aria-label="Enviar"><svg class="ico" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div></div>
+  </section>
+
+  <section class="main" data-screen="empty" hidden>
+    <div class="empty"><div><svg viewBox="0 0 400 220"><use href="#blackhole"/></svg><h2>Trama</h2><p>Escolha um bot ou uma conversa para começar.</p></div></div>
+  </section>
+
+  <section class="main" data-screen="editor" hidden>
+    <div class="editor">
+      <h2>Editar bot</h2>
+      <div class="card">
+        <div class="field-row"><label>Nome</label><span class="input">Tars</span></div>
+        <div class="field-row"><label>Avatar<small>Um corpo celeste, sorteado pelo id. Dá para trocar.</small></label><span style="display:flex;gap:8px"><span class="av sm" data-body="ringed"></span><span class="av sm" data-body="moon"></span><span class="av sm" data-body="ocean"></span><span class="av sm" data-body="sun"></span></span></div>
+        <div class="field-row"><label>Engine e modelo</label><span class="input">claude · automático</span></div>
+      </div>
+      <div class="card"><div class="field-row" style="border:0"><label>Instruções</label></div><div class="area">Você é o Tars, o bot principal do Trama. Responda de forma direta, em português…</div></div>
+      <div class="card">
+        <div class="field-row"><label>notas<small>Lê as notas de exemplo (somente leitura).</small></label><span class="toggle"></span></div>
+        <div class="field-row"><label>delegate<small>Pede uma tarefa a outro bot.</small></label><span class="toggle"></span></div>
+        <div class="field-row"><label>post_to_thread<small>Deixa um recado na conversa.</small></label><span class="toggle off"></span></div>
+      </div>
+      <div class="actions"><button class="btn primary">Salvar</button><button class="btn">Cancelar</button><button class="btn" style="margin-left:auto;color:var(--danger)">Apagar bot</button></div>
+    </div>
+  </section>
+  <section class="main" data-screen="avatars" hidden>
+    <div class="sheet"><h2>Avatares dos bots</h2><p>Oito corpos celestes em SVG. Cada bot novo recebe um a partir do id e pode trocar no editor. Cada um aparece grande e nos dois tamanhos em que é usado.</p><div class="grid"><div class="tile"><span class="av lg" data-body="ringed"></span><div><b>Gigante com anéis</b><small>o Tars</small></div><div class="sizes"><span class="av" data-body="ringed"></span><span class="av sm" data-body="ringed"></span>na lista e na conversa</div></div><div class="tile"><span class="av lg" data-body="moon"></span><div><b>Lua</b><small>crateras e mares</small></div><div class="sizes"><span class="av" data-body="moon"></span><span class="av sm" data-body="moon"></span>na lista e na conversa</div></div><div class="tile"><span class="av lg" data-body="ocean"></span><div><b>Mundo oceânico</b><small>continentes e nuvens</small></div><div class="sizes"><span class="av" data-body="ocean"></span><span class="av sm" data-body="ocean"></span>na lista e na conversa</div></div><div class="tile"><span class="av lg" data-body="sun"></span><div><b>Estrela</b><small>coroa e manchas</small></div><div class="sizes"><span class="av" data-body="sun"></span><span class="av sm" data-body="sun"></span>na lista e na conversa</div></div><div class="tile"><span class="av lg" data-body="ice"></span><div><b>Gigante de gelo</b><small>anel fino, quase de pé</small></div><div class="sizes"><span class="av" data-body="ice"></span><span class="av sm" data-body="ice"></span>na lista e na conversa</div></div><div class="tile"><span class="av lg" data-body="rust"></span><div><b>Planeta vermelho</b><small>calota polar e uma lua</small></div><div class="sizes"><span class="av" data-body="rust"></span><span class="av sm" data-body="rust"></span>na lista e na conversa</div></div><div class="tile"><span class="av lg" data-body="comet"></span><div><b>Cometa</b><small>núcleo e cauda</small></div><div class="sizes"><span class="av" data-body="comet"></span><span class="av sm" data-body="comet"></span>na lista e na conversa</div></div><div class="tile"><span class="av lg" data-body="pulsar"></span><div><b>Pulsar</b><small>feixes e ondas</small></div><div class="sizes"><span class="av" data-body="pulsar"></span><span class="av sm" data-body="pulsar"></span>na lista e na conversa</div></div></div></div>
+  </section>
+</div>
+
+<script>
+// Desenha cada avatar a partir do seu data-body.
+document.querySelectorAll('.av[data-body]').forEach((el) => {
+  el.innerHTML = `<svg class="body" viewBox="0 0 96 96"><use href="#av-${el.dataset.body}"/></svg>`;
+});
+// Só troca qual tela do esboço aparece.
+const buttons = document.querySelectorAll('.mock-bar button');
+function show(view) {
+  buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+  document.querySelectorAll('[data-screen]').forEach((s) => { s.hidden = s.dataset.screen !== view; });
+}
+buttons.forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
+function fromHash() {
+  const wanted = location.hash.slice(1);
+  if ([...buttons].some((b) => b.dataset.view === wanted)) show(wanted);
+}
+window.addEventListener('hashchange', fromHash);
+fromHash();
+</script>
+</body>
+</html>
