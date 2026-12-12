@@ -29,6 +29,9 @@ export function Sidebar(props: {
   onNewThread?: () => void;
   /** Every conversation the window has loaded, by thread id: where the last line and its time come from. */
   threads?: Record<string, ThreadState>;
+  /** Opens the settings (connectors). Without it the button is not shown. */
+  onSettings?: () => void;
+  settingsOpen?: boolean;
   /** Only tests change this. */
   now?: Date;
 }) {
@@ -156,6 +159,12 @@ export function Sidebar(props: {
         </nav>
       )}
 
+      <div className="side-bottom">
+        {props.onSettings && (
+          <button type="button" className="new-bot settings-open" aria-current={props.settingsOpen ? 'true' : undefined} onClick={props.onSettings}>
+            {t.settings.open}
+          </button>
+        )}
       <footer>
         <div className="connection" data-status={props.status} role="status">
           <span className="dot" aria-hidden="true" />
@@ -169,6 +178,7 @@ export function Sidebar(props: {
           ))}
         </div>
       </footer>
+      </div>
     </aside>
   );
 }

@@ -6,10 +6,11 @@ import { Avatar, GroupAvatar } from './components/Avatar.tsx';
 import { ArtDefs, BlackHole } from './components/BlackHole.tsx';
 import { BotEditor } from './components/BotEditor.tsx';
 import { Composer } from './components/Composer.tsx';
+import { Settings } from './components/Settings.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { Thread } from './components/Thread.tsx';
 import { ThreadEditor } from './components/ThreadEditor.tsx';
-import { readConfig } from './config.ts';
+import { readAddMcpServer, readConfig } from './config.ts';
 import { useT } from './i18n/index.ts';
 import { threadIdFor, useThreads } from './useThreads.ts';
 
@@ -24,7 +25,9 @@ function Chat(props: { apiBase: string; token: string }) {
   const api = useMemo(() => createApi(props), [props.apiBase, props.token]);
   const { bots, groups, threads, status, loaded, reload, send, sendToThread, cancel } = useThreads(api);
   /** The editor takes the place of the conversation while open: of a bot, or of a conversation with several bots. */
-  const [editing, setEditing] = useState<{ botId: string | null } | { threadId: string | null } | null>(null);
+  const [editing, setEditing] = useState<{ botId: string | null } | { threadId: string | null } | { settings: true } | null>(null);
+  /** The shell's way to ask the person before a connector is added; null in a plain browser. */
+  const addMcpServer = useMemo(readAddMcpServer, []);
   /** A conversation with several bots, when one is open instead of a bot. */
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const { t } = useT();
@@ -83,6 +86,8 @@ function Chat(props: { apiBase: string; token: string }) {
         }}
         onNewThread={() => setEditing({ threadId: null })}
         threads={threads}
+        onSettings={() => setEditing({ settings: true })}
+        settingsOpen={editing !== null && 'settings' in editing}
         onAddTeam={async () => {
           const result = await api.installExampleTeam();
           await reload();
@@ -90,7 +95,9 @@ function Chat(props: { apiBase: string; token: string }) {
         }}
       />
       <main className="conversation">
-        {editing && 'threadId' in editing ? (
+        {editing && 'settings' in editing ? (
+          <Settings api={api} addMcpServer={addMcpServer} onClose={() => setEditing(null)} />
+        ) : editing && 'threadId' in editing ? (
           <ThreadEditor
             key={editing.threadId ?? 'new-thread'}
             api={api}

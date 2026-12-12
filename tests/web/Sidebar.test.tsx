@@ -118,3 +118,22 @@ describe('Sidebar: conversations with several bots', () => {
     expect(screen.queryByRole('button', { name: new RegExp(en.newThread) })).toBeNull();
   });
 });
+
+describe('Sidebar: settings', () => {
+  const base = { bots: [], selectedId: null, activeBotIds: new Set<string>(), status: 'connected' as const, loaded: true, onSelect: () => {}, onNew: () => {}, onAddTeam: async () => ({ created: [], existing: [], notCreated: [] }) };
+
+  test('the settings button opens the settings', () => {
+    const onSettings = vi.fn();
+    render(<Sidebar {...base} onSettings={onSettings} />);
+    fireEvent.click(screen.getByRole('button', { name: en.settings.open }));
+    expect(onSettings).toHaveBeenCalledTimes(1);
+  });
+
+  test('it is marked while the settings are open, and is not there when nothing listens', () => {
+    const view = render(<Sidebar {...base} onSettings={() => {}} settingsOpen />);
+    expect(screen.getByRole('button', { name: en.settings.open }).getAttribute('aria-current')).toBe('true');
+    view.unmount();
+    render(<Sidebar {...base} />);
+    expect(screen.queryByRole('button', { name: en.settings.open })).toBeNull();
+  });
+});

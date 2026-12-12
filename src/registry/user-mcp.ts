@@ -12,7 +12,7 @@ import { MCP_SERVER_NAME_RE, resolveRuntime, type McpServerEntry, type Runtime }
 
 export const MAX_USER_MCP_SERVERS = 30;
 /** Command, arguments and variables together: all of it has to fit in the confirmation box. */
-export const MAX_MCP_SPEC_CHARS = 4_000;
+export const MAX_MCP_SPEC_CHARS = 2_000;
 const MAX_DESCRIPTION_CHARS = 200;
 const MAX_ARGS = 50;
 const MAX_ENV = 50;

@@ -242,3 +242,21 @@ code { font: 0.86em var(--mono); color: var(--muted); }
   .pill { max-width: calc(100% - 110px); }
   .conversation-header { justify-content: flex-start; }
 }
+
+/* Settings: the connectors. Same form as the editors. */
+.side-bottom { margin-top: auto; display: flex; flex-direction: column; flex: none; }
+.side-bottom footer { margin-top: 4px; }
+.settings-open[aria-current="true"] { background: var(--surface-2); color: var(--ink); }
+.connectors { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.connector { padding: 12px 14px; border-radius: 14px; background: var(--bg); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.connector-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.connector-head .push { margin-left: auto; }
+.connector-head button { padding: 5px 14px; border-radius: 99px; font-size: 13px; font-weight: 600; background: var(--surface-2); color: var(--ink); }
+.connector-head button.danger { background: var(--danger-soft); color: var(--danger); }
+.connector-head button:disabled { opacity: 0.4; }
+.connector-name { font: 600 15px var(--mono); color: var(--ink); }
+.connector-about { margin: 0; font-size: 14px; color: var(--muted); }
+.connector-command { display: block; font: 13px var(--mono); color: var(--silver, var(--ink)); overflow-wrap: anywhere; white-space: pre-wrap; }
+.connector .editor-actions { margin-top: 6px; }
+.editor input.mono, .editor textarea.mono { font-family: var(--mono); font-size: 14px; }
+.editor textarea.short { min-height: 76px; }

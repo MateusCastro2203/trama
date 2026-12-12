@@ -44,7 +44,7 @@ formulário (página) ──IPC──▶ casca: caixa nativa "Adicionar este com
    nomes. Podem conter segredo de um serviço pessoal.
 6. **`node` como comando** continua significando "o Node do próprio app". Qualquer outro comando é
    procurado no `PATH` do núcleo; caminho de arquivo tem de ser absoluto.
-7. **Limites:** 30 conectores da pessoa; comando, argumentos e variáveis somam no máximo 4000
+7. **Limites:** 30 conectores da pessoa; comando, argumentos e variáveis somam no máximo 2000
    caracteres (cabem inteiros na caixa).
 8. **Testar** é um botão: sobe o conector e lista as ferramentas, ou diz que não respondeu.
 9. Sem a casca (página aberta fora do app) a tela lista e testa, mas não adiciona.

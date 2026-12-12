@@ -10,7 +10,10 @@ import type { ThreadConfig, ThreadInput } from '../../src/registry/threads.ts';
 import type { TeamInstall } from '../../src/team/example-team.ts';
 
 export type EngineInfo = { id: string; installed: boolean; loggedIn: boolean; models: string[] };
-export type McpServerInfo = { name: string; description: { pt: string; en: string } };
+/** A built-in server shows name and description. One the person added also shows its command; never the value of a variable. */
+export type McpServerInfo =
+  | { name: string; description: { pt: string; en: string }; builtIn: true }
+  | { name: string; description: { pt: string; en: string }; builtIn: false; command: string; args: string[]; envNames: string[] };
 export type ConnectorTool = { name: string; description: string };
 export type { ModelTable, TeamInstall, ThreadConfig, ThreadInput };
 export type Decision = 'approve' | 'deny';
@@ -43,6 +46,10 @@ export type Api = {
   deleteBot(id: string): Promise<void>;
   listEngines(): Promise<EngineInfo[]>;
   listMcpServers(): Promise<McpServerInfo[]>;
+  /** The same list, and whether this core takes additions (only from the desktop shell). */
+  listMcpCatalog(): Promise<{ servers: McpServerInfo[]; canAdd: boolean }>;
+  /** Removes a server the person added. Adding is not here: only the shell can, after asking the person. */
+  deleteMcpServer(name: string): Promise<void>;
   /** Tools of the core itself that a bot can be given (delegate, read_thread). */
   listInternalTools(): Promise<string[]>;
   /** Starts the connector if needed. Fails with `connector_unavailable` when it does not answer. */
@@ -153,6 +160,15 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
 
     async listMcpServers() {
       return (await request<{ servers: McpServerInfo[] }>('/mcp-servers')).servers;
+    },
+
+    async listMcpCatalog() {
+      const body = await request<{ servers: McpServerInfo[]; canAdd?: boolean }>('/mcp-servers');
+      return { servers: body.servers, canAdd: body.canAdd === true };
+    },
+
+    async deleteMcpServer(name) {
+      await request<unknown>(`/mcp-servers/${encodeURIComponent(name)}`, { method: 'DELETE' });
     },
 
     async listInternalTools() {
