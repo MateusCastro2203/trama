@@ -6,18 +6,18 @@ import type { ApiConfig } from './api.ts';
 
 declare global {
   interface Window {
-    cookies?: Partial<ApiConfig>;
+    trama?: Partial<ApiConfig>;
   }
 }
 
 export function readConfig(): ApiConfig | null {
-  const fromShell = window.cookies;
+  const fromShell = window.trama;
   if (fromShell?.apiBase && fromShell.token) {
     return { apiBase: fromShell.apiBase, token: fromShell.token };
   }
   const env = import.meta.env as Record<string, string | undefined>;
-  if (env.VITE_COOKIES_API && env.VITE_COOKIES_TOKEN) {
-    return { apiBase: env.VITE_COOKIES_API, token: env.VITE_COOKIES_TOKEN };
+  if (env.VITE_TRAMA_API && env.VITE_TRAMA_TOKEN) {
+    return { apiBase: env.VITE_TRAMA_API, token: env.VITE_TRAMA_TOKEN };
   }
   return null;
 }

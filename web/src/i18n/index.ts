@@ -7,7 +7,7 @@ import { pt, type Dict } from './pt.ts';
 
 export type Lang = 'pt' | 'en';
 
-const STORAGE_KEY = 'cookies.lang';
+const STORAGE_KEY = 'trama.lang';
 const dictionaries: Record<Lang, Dict> = { pt, en };
 
 /** Portuguese for any `pt*` locale, English for everything else. */

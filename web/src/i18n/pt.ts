@@ -2,7 +2,7 @@
 // en.ts is typed against it, so a missing key fails the typecheck.
 
 export const pt = {
-  appName: 'Cookies-Bot',
+  appName: 'Trama',
   bots: 'Bots',
   language: 'Idioma',
   status: {
@@ -21,7 +21,7 @@ export const pt = {
   cancelled: 'Cancelado',
   failed: 'Falhou',
   sendHint: 'Enter envia · Shift+Enter quebra linha',
-  missingConfig: 'Abra o Cookies-Bot pelo aplicativo. Esta página sozinha não sabe onde está o núcleo.',
+  missingConfig: 'Abra o Trama pelo aplicativo. Esta página sozinha não sabe onde está o núcleo.',
   /** Conversations with several bots. */
   threads: 'Conversas',
   newThread: 'Nova conversa',

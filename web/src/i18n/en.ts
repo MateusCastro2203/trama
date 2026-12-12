@@ -1,7 +1,7 @@
 import type { Dict } from './pt.ts';
 
 export const en: Dict = {
-  appName: 'Cookies-Bot',
+  appName: 'Trama',
   bots: 'Bots',
   language: 'Language',
   status: {
@@ -20,7 +20,7 @@ export const en: Dict = {
   cancelled: 'Cancelled',
   failed: 'Failed',
   sendHint: 'Enter sends · Shift+Enter adds a line',
-  missingConfig: 'Open Cookies-Bot through the app. This page alone does not know where the core is.',
+  missingConfig: 'Open Trama through the app. This page alone does not know where the core is.',
   threads: 'Conversations',
   newThread: 'New conversation',
   emptyGroup: (title: string) => `No messages yet in ${title}. Start with @name to talk to one bot.`,

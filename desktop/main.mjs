@@ -13,7 +13,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CORE_ENTRY = join(ROOT, 'src/api/main.ts');
 const BUILT_PAGE = join(ROOT, 'dist/web/index.html');
 const DEV_URL = 'http://127.0.0.1:5173';
-const IS_DEV = process.env.COOKIES_DEV === '1';
+const IS_DEV = process.env.TRAMA_DEV === '1';
 
 const CORE_START_TIMEOUT_MS = 10_000;
 // Longer than the core's own shutdown limit (5 s), which includes stopping engine processes.
@@ -21,16 +21,16 @@ const CORE_STOP_GRACE_MS = 6_000;
 
 const TEXT = {
   pt: {
-    startFailedTitle: 'O Cookies-Bot não conseguiu iniciar',
+    startFailedTitle: 'O Trama não conseguiu iniciar',
     startFailed: 'O núcleo não respondeu. Detalhes:',
-    stoppedTitle: 'O Cookies-Bot parou',
+    stoppedTitle: 'O Trama parou',
     stopped: 'O núcleo encerrou de forma inesperada. Abra o aplicativo de novo. Detalhes:',
     noDetails: '(sem mensagem de erro)',
   },
   en: {
-    startFailedTitle: 'Cookies-Bot could not start',
+    startFailedTitle: 'Trama could not start',
     startFailed: 'The core did not respond. Details:',
-    stoppedTitle: 'Cookies-Bot stopped',
+    stoppedTitle: 'Trama stopped',
     stopped: 'The core exited unexpectedly. Open the app again. Details:',
     noDetails: '(no error message)',
   },
@@ -51,12 +51,12 @@ function startCore(token) {
       cwd: ROOT,
       env: {
         ...process.env,
-        COOKIES_TOKEN: token,
-        COOKIES_PORT: '0',
+        TRAMA_TOKEN: token,
+        TRAMA_PORT: '0',
         // The core leaves when this process does; see the stdin pipe below.
-        COOKIES_EXIT_WITH_PARENT: '1',
+        TRAMA_EXIT_WITH_PARENT: '1',
         // A page loaded from file:// sends "Origin: null".
-        COOKIES_ALLOWED_ORIGINS: IS_DEV ? `${DEV_URL},http://localhost:5173` : 'null',
+        TRAMA_ALLOWED_ORIGINS: IS_DEV ? `${DEV_URL},http://localhost:5173` : 'null',
       },
       // stdin stays open and unused: its closing is how the core learns we died.
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -78,7 +78,7 @@ function startCore(token) {
 
     child.stdout.on('data', (chunk) => {
       stdout += chunk;
-      const match = /^COOKIES_LISTENING (\{.*\})$/m.exec(stdout);
+      const match = /^TRAMA_LISTENING (\{.*\})$/m.exec(stdout);
       if (!match) return;
       try {
         settle(resolve, JSON.parse(match[1]).port);
@@ -96,7 +96,7 @@ function startCore(token) {
       settle(reject, new Error(`exited with ${code ?? signal}\n${coreStderr}`));
       if (!quitting) {
         // The core died under an open window: nothing on screen can work anymore.
-        console.error('cookies-bot: core exited unexpectedly:', code ?? signal, coreStderr);
+        console.error('trama: core exited unexpectedly:', code ?? signal, coreStderr);
         dialog.showErrorBox(text().stoppedTitle, `${text().stopped}\n\n${coreStderr || text().noDetails}`);
         app.quit();
       }
@@ -128,7 +128,7 @@ function createWindow() {
     height: 720,
     minWidth: 520,
     minHeight: 420,
-    title: 'Cookies-Bot',
+    title: 'Trama',
     webPreferences: {
       preload: join(ROOT, 'desktop/preload.cjs'),
       contextIsolation: true,
@@ -164,7 +164,7 @@ if (!app.requestSingleInstanceLock()) {
 
   // The preload asks for the address and the secret once, at page load. Only
   // the app's own page gets an answer.
-  ipcMain.on('cookies:config', (event) => {
+  ipcMain.on('trama:config', (event) => {
     event.returnValue = isAppUrl(event.senderFrame?.url ?? '') ? config : null;
   });
 
@@ -193,7 +193,7 @@ if (!app.requestSingleInstanceLock()) {
       createWindow();
     } catch (error) {
       quitting = true;
-      console.error('cookies-bot: core failed to start:', error);
+      console.error('trama: core failed to start:', error);
       dialog.showErrorBox(text().startFailedTitle, `${text().startFailed}\n\n${error?.message || text().noDetails}`);
       await stopCore();
       app.quit();

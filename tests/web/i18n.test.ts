@@ -61,3 +61,9 @@ describe('errorText', () => {
     expect(errorText(en, 'constructor')).toBe(en.errors.generic);
   });
 });
+
+test('the app is called Trama in both languages', async () => {
+  const { pt } = await import('../../web/src/i18n/pt.ts');
+  const { en } = await import('../../web/src/i18n/en.ts');
+  expect([pt.appName, en.appName]).toEqual(['Trama', 'Trama']);
+});

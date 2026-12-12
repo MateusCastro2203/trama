@@ -4,7 +4,7 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-const config = ipcRenderer.sendSync('cookies:config');
+const config = ipcRenderer.sendSync('trama:config');
 if (config) {
-  contextBridge.exposeInMainWorld('cookies', Object.freeze({ apiBase: config.apiBase, token: config.token }));
+  contextBridge.exposeInMainWorld('trama', Object.freeze({ apiBase: config.apiBase, token: config.token }));
 }
