@@ -4,6 +4,7 @@ import type { Api } from '../../api.ts';
 import { useT } from '../../i18n/index.ts';
 import { About } from './About.tsx';
 import { Connectors, type AddMcpServer } from './Connectors.tsx';
+import { Appearance } from './Appearance.tsx';
 import { Data } from './Data.tsx';
 import { Engines } from './Engines.tsx';
 import { General, type ShellExtras } from './General.tsx';
@@ -11,7 +12,7 @@ import { You } from './You.tsx';
 
 export type { AddMcpResult, AddMcpServer, McpServerDraft } from './Connectors.tsx';
 
-const SECTIONS = ['connectors', 'engines', 'you', 'data', 'general', 'about'] as const;
+const SECTIONS = ['connectors', 'engines', 'you', 'data', 'appearance', 'general', 'about'] as const;
 export type SettingsSection = (typeof SECTIONS)[number];
 
 /**
@@ -58,6 +59,8 @@ export function Settings(props: {
           <You api={props.api} />
         ) : section === 'data' ? (
           <Data api={props.api} shell={props.shell ?? null} />
+        ) : section === 'appearance' ? (
+          <Appearance />
         ) : section === 'general' ? (
           <General shell={props.shell ?? null} />
         ) : (

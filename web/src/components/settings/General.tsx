@@ -12,7 +12,7 @@ export type ShellExtras = {
   setOpenAtLogin: (enabled: boolean) => Promise<{ supported: boolean; enabled: boolean }>;
 };
 
-function Switch(props: { label: string; on: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+export function Switch(props: { label: string; on: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
   return <button type="button" role="switch" className="switch" aria-label={props.label} aria-checked={props.on} disabled={props.disabled} onClick={() => props.onChange(!props.on)} />;
 }
 

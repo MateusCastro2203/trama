@@ -113,6 +113,8 @@ export function Thread(props: {
   onDecide: (toolId: string, decision: Decision) => Promise<void>;
   /** The router's model table, to say what a request cost. Without it the total has no cost. */
   table?: ModelTable | null;
+  /** False hides finished and running tool calls. A call that waits for approval is always drawn. */
+  showTools?: boolean;
   /** Only tests change this. */
   approvalArmMs?: number;
 }) {
@@ -120,6 +122,9 @@ export function Thread(props: {
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const { messages } = props.thread;
+  const showTools = props.showTools ?? true;
+  /** A call the person must answer now. */
+  const waits = (message: (typeof messages)[number], tool: ToolCall) => tool.status === 'waiting' && message.status === 'streaming';
   const last = messages.at(-1);
   // A bot that was deleted is still named in old messages, by its id.
   const nameOf = (botId: string | null) => props.bots.find((bot) => bot.id === botId)?.name ?? botId ?? props.bot?.name ?? '';
@@ -239,10 +244,10 @@ export function Thread(props: {
               )}
               {choosing(message) && <p className="route">{t.route.choosing}</p>}
               {totalOf(message) !== null && <p className="route request-total">{totalOf(message)}</p>}
-              {message.tools.length > 0 && (
+              {message.tools.some((tool) => showTools || waits(message, tool)) && (
                 <ul className="tools" aria-label={t.toolCalls}>
                   {message.tools.map((tool) =>
-                    tool.status === 'waiting' && message.status === 'streaming' ? (
+                    waits(message, tool) ? (
                       <ApprovalCard
                         key={tool.id}
                         botName={nameOf(message.botId)}
@@ -250,7 +255,7 @@ export function Thread(props: {
                         armMs={props.approvalArmMs ?? APPROVAL_ARM_MS}
                         onDecide={props.onDecide}
                       />
-                    ) : (
+                    ) : !showTools ? null : (
                       <li key={tool.id} className="tool" data-status={tool.status}>
                         <code>{tool.name}</code>
                         <span className="tool-status">{t.tool[tool.status]}</span>

@@ -23,6 +23,36 @@ const noDecision = async () => {};
 afterEach(cleanup);
 
 describe('Thread', () => {
+  describe('with tool calls hidden', () => {
+    const withTools = (tools: ThreadState['messages'][number]['tools'], status: 'streaming' | 'done' = 'streaming'): ThreadState => ({
+      threadId: 'dm-biscoito',
+      activeTurnId: status === 'streaming' ? 't1' : null,
+      seenIds: new Set(), lastAt: null,
+      messages: [{ id: 't1', role: 'bot', botId: 'biscoito', text: 'Here it is.', status, error: null, usage: null, parentTurnId: null, task: null, route: null, model: null, to: null, posts: [], tools }],
+    });
+    const call = (id: string, status: 'ok' | 'error' | 'running' | 'waiting') => ({ id, name: `notes · ${id}`, status, input: '{"a":1}', inputTruncated: false });
+
+    test('finished and running calls are not drawn; the answer still is', () => {
+      const { container } = render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} showTools={false} thread={withTools([call('u1', 'ok'), call('u2', 'error'), call('u3', 'running')])} />);
+      expect(container.querySelectorAll('.tool').length).toBe(0);
+      expect(container.querySelector('.tools')).toBeNull();
+      expect(screen.getByText('Here it is.')).toBeTruthy();
+    });
+
+    test('a call that waits for approval is always drawn, with its buttons', () => {
+      const { container } = render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} showTools={false} thread={withTools([call('u1', 'ok'), call('u2', 'waiting')])} />);
+      expect(container.querySelectorAll('.tool').length).toBe(0);
+      expect(container.querySelectorAll('.approval').length).toBe(1);
+      expect(screen.getByRole('button', { name: en.approval.approve })).toBeTruthy();
+      expect(screen.getByText('{"a":1}')).toBeTruthy();
+    });
+
+    test('left out, the calls show as before', () => {
+      const { container } = render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={withTools([call('u1', 'ok')], 'done')} />);
+      expect(container.querySelectorAll('.tool').length).toBe(1);
+    });
+  });
+
   test('a missing claude CLI is explained in the interface language', () => {
     render(<Thread onDecide={noDecision} bot={bot} bots={[bot]} thread={failedThread('claude CLI not found')} />);
     expect(screen.getByText(new RegExp(en.errors.engine_missing.replace('.', '\\.')))).toBeTruthy();

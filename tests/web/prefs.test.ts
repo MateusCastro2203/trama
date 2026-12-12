@@ -5,24 +5,30 @@ import { DEFAULT_PREFS, readPrefs, sendsOn, writePrefs } from '../../web/src/pre
 beforeEach(() => localStorage.clear());
 
 describe('window preferences', () => {
-  test('nothing saved: Enter sends and notices are on', () => {
-    expect(readPrefs()).toEqual({ sendKey: 'enter', notify: true });
-    expect(DEFAULT_PREFS).toEqual({ sendKey: 'enter', notify: true });
+  test('nothing saved: Enter sends, notices are on, tool calls show, text and width are the usual', () => {
+    expect(readPrefs()).toEqual({ sendKey: 'enter', notify: true, showTools: true, textSize: 'normal', chatWidth: 'normal' });
+    expect(DEFAULT_PREFS).toEqual({ sendKey: 'enter', notify: true, showTools: true, textSize: 'normal', chatWidth: 'normal' });
   });
 
   test('what is written is read back', () => {
-    writePrefs({ sendKey: 'mod-enter', notify: false });
-    expect(readPrefs()).toEqual({ sendKey: 'mod-enter', notify: false });
+    const chosen = { sendKey: 'mod-enter', notify: false, showTools: false, textSize: 'large', chatWidth: 'wide' } as const;
+    writePrefs(chosen);
+    expect(readPrefs()).toEqual(chosen);
   });
 
-  test.each([['not JSON', '{oops'], ['a list', '[1]'], ['unknown values', '{"sendKey":"tab","notify":"yes"}']])('saved text that is %s falls back to the defaults, field by field', (_label, text) => {
+  test.each([['not JSON', '{oops'], ['a list', '[1]'], ['unknown values', '{"sendKey":"tab","notify":"yes","showTools":0,"textSize":"huge","chatWidth":900}']])('saved text that is %s falls back to the defaults, field by field', (_label, text) => {
     localStorage.setItem('trama.prefs', text);
     expect(readPrefs()).toEqual(DEFAULT_PREFS);
   });
 
   test('a good field survives a bad one', () => {
     localStorage.setItem('trama.prefs', '{"sendKey":"mod-enter","notify":7,"extra":1}');
-    expect(readPrefs()).toEqual({ sendKey: 'mod-enter', notify: true });
+    expect(readPrefs()).toEqual({ ...DEFAULT_PREFS, sendKey: 'mod-enter' });
+  });
+
+  test('what was saved before the look could be chosen still reads, with the usual look', () => {
+    localStorage.setItem('trama.prefs', '{"sendKey":"mod-enter","notify":false}');
+    expect(readPrefs()).toEqual({ sendKey: 'mod-enter', notify: false, showTools: true, textSize: 'normal', chatWidth: 'normal' });
   });
 });
 

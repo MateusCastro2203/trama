@@ -73,10 +73,12 @@ TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens
 - The values of a server's variables never go back to the page (`envNames` only); the file is mode 0600.
 - A native dialog cannot be clicked from a test: a script that drives the app replaces `dialog.showMessageBox` before importing `desktop/main.mjs`.
 - A pasted command line is never read the way a shell would: `connector-input.ts` refuses pipes, `$VAR`, `~` and wildcards instead of expanding them, because the core starts the program with no shell.
-- Window-only choices (language, send key, notices) live in the window's `localStorage`, under the app's `userData`, not in `TRAMA_HOME`.
+- Window-only choices (language, send key, notices, tool calls shown, text size, chat width) live in the window's `localStorage`, under the app's `userData`, not in `TRAMA_HOME`.
 - A system notice names the bot and what happened, never text from the conversation; the shell shows none while the window is in front.
 - Open-at-login exists only in the packaged app. Never call `app.setLoginItemSettings` from a test or a drive script: it changes the person's real login items.
 - The profile's texts are appended to every bot's instructions at each turn. An empty profile leaves them byte-identical on purpose; any change to the texts changes the instructions hash, so every bot starts a new engine session.
 - The page asks the shell to open a place by name (`home`, `models`, `log`), never by path: the shell gets the path from the core or from itself.
 - Only a conversation with no owner can be deleted (`DELETE /data/orphans`): no live bot's `dm-<bot>`, no registered group.
+- Hiding tool calls (`showTools` off) never hides a call that waits for approval.
+- The conversation's width and text size are CSS variables on `.app` (`--chat-width`, `--chat-text`): do not write `760px` or `16.5px` again.
 - The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).

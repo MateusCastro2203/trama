@@ -14,7 +14,7 @@ import { Thread } from './components/Thread.tsx';
 import { ThreadEditor } from './components/ThreadEditor.tsx';
 import { readAddMcpServer, readConfig, readShellExtras } from './config.ts';
 import { noticeFor } from './notices.ts';
-import { usePrefs } from './prefs.ts';
+import { lookOf, usePrefs } from './prefs.ts';
 import { useT } from './i18n/index.ts';
 import { threadIdFor, useThreads } from './useThreads.ts';
 
@@ -87,7 +87,7 @@ function Chat(props: { apiBase: string; token: string }) {
   );
 
   return (
-    <div className="app">
+    <div className="app" {...lookOf(prefs)}>
       <ArtDefs />
       <Sidebar
         bots={bots}
@@ -175,6 +175,7 @@ function Chat(props: { apiBase: string; token: string }) {
               bots={bots}
               thread={groupThread}
               table={table}
+          showTools={prefs.showTools}
               group
               title={group.title}
               onDecide={(toolId, decision) => api.decideApproval(group.id, toolId, decision)}
@@ -210,6 +211,7 @@ function Chat(props: { apiBase: string; token: string }) {
               bots={bots}
               thread={thread}
               table={table}
+          showTools={prefs.showTools}
               onDecide={(toolId, decision) => api.decideApproval(thread.threadId, toolId, decision)}
             />
             <Composer
