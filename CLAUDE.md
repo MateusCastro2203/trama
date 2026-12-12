@@ -24,6 +24,7 @@ Obsidian project note: `Projetos/Cookies-Bot/Cookies-Bot.md`.
 | `src/gateway` | the MCP server engines see: turn tokens, connectors, internal tools, approval of sensitive calls |
 | `src/registry` | bots (`bots.json`) and the MCP catalog |
 | `src/drivers` | one driver per engine (`claude`, `fake`) |
+| `src/router` | model table (`models.yaml`), task classifier, model choice |
 | `src/core` | events, bus, NDJSON store, fold |
 | `web/` | React window |
 | `docs/specs`, `docs/plans` | design spec; one plan per stage |
@@ -39,6 +40,8 @@ COOKIES_LIVE=1 pnpm test tests/gateway/gateway.live.test.ts   # real claude CLI,
 
 ## Known traps
 
+- A session of the claude CLI can be resumed with another `--model`; that is why the router changes model without losing the conversation.
+- Scores in `config/models.yaml` are mostly estimates. A number is called a benchmark only when its `source` names one.
 - `claude --resume` ignores a new `--system-prompt`: a session belongs to one set of instructions.
 - The CLI cuts an MCP tool call whose plain JSON answer takes over 60 s; the gateway answers as an event stream with keep-alive.
 - Electron and the real `claude` do not run inside the sandbox.

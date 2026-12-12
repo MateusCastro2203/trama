@@ -277,6 +277,20 @@ Enquanto classifica: "escolhendo o modelo…". O motivo vem de um código traduz
 - [ ] **7.4** Revisão independente; críticos e importantes corrigidos com teste que falha antes; menores listados.
 - [ ] **7.5 Commit:** `docs: model router`. **7.6 Explicar:** qualidade × custo × disponibilidade, por que classificar antes de escolher, por que regras antes de modelo, o que a tabela de notas vale e o que não vale, e o que a v2 faria com os dados que cada turno já grava.
 
+## Decisões tomadas na execução
+
+- A tabela aceita no máximo 30 modelos (o plano dizia 50): todo modelo da tabela é candidato, e o
+  evento lista até 30. Custo se estiver errado: quem tiver mais de 30 modelos precisa subir os dois limites.
+- A linha da conversa mostra `engine/modelo` inteiro, não só o modelo: dois engines podem ter um
+  modelo de mesmo nome.
+- Voltar para um engine que ficou fora de parte da conversa não retoma a sessão antiga dele: vai
+  o resumo. O plano só falava de "engine diferente do da última sessão".
+- "Escolhendo o modelo…" é decidido na janela (bot em `auto`, turno aberto, sem rota, sem texto),
+  sem campo novo na dobra.
+- O erro de cota de um bot fixo também marca o modelo, para os bots em `auto` o evitarem.
+- Notas: só `code` de sonnet e opus têm número público (SWE-Bench Pro, por sites de terceiros).
+  O resto é estimativa, declarada no `source`.
+
 ## Fora desta etapa
 
 - Recalibrar a tabela com resultados próprios (v2 da spec).

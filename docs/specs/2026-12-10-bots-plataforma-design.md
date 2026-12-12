@@ -188,6 +188,13 @@ Erro de limite de cota vindo de um driver marca o modelo como indisponível por 
 só é refeito com o próximo candidato se ainda não houve nenhum `tool.requested`; depois disso
 ele termina em `turn.failed` com o motivo, para não repetir ação já executada *(minha escolha)*.
 
+Nota da etapa 8 (2026-12-12): a tabela ficou em `config/models.yaml`, com cópia editável em
+`<home>/models.yaml`. O engine `claude` oferece `haiku`, `sonnet`, `opus` e `fable`. Medido no
+CLI 2.1.345: uma sessão criada com um modelo é retomada com outro, então a chave de sessão
+continua `(thread, bot, engine)`. Não medido: como o CLI relata limite de cota; a detecção vai
+pelo texto do erro. Não achei benchmark público confiável para a maioria das notas: elas
+entraram como estimativa, e o campo `source` de cada modelo diz quais são.
+
 Para a v2 (fora do escopo): cada turno já grava `taskType`, `difficulty`, modelo, uso e desfecho,
 o que permite depois recalibrar a tabela com resultados próprios.
 

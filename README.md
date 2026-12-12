@@ -163,6 +163,50 @@ tool.requested → tool.approval_needed → tool.approved → (the tool runs) �
 - Every sensitive call asks again; there is no "always allow". A call inside a
   delegated turn asks in the same way, on the delegated message.
 
+## Model router
+
+A bot's model is either fixed (`claude/sonnet`) or **Automatic**. In automatic,
+each message gets the cheapest model that can handle it:
+
+```
+turn.started (auto) → route.decided → text… → turn.completed
+```
+
+1. **Classify.** The message becomes a kind of task (conversation, extraction,
+   synthesis, code, reasoning) and a difficulty (low, medium, high). Rules on
+   the words answer at once. When they do not decide, the cheapest model is
+   asked in a call of its own (no tools, no session, 20 s at most). If that
+   fails, the default is conversation / medium: classifying never fails a turn.
+2. **Filter.** A model is a candidate only if the bot may use its engine, the
+   engine is installed and logged in, and the model is not rate limited.
+3. **Choose.** Among those whose score for that kind of task reaches the
+   minimum for the difficulty, the lowest cost; equal cost goes to the higher
+   score. If none reaches it, the highest score.
+4. **Record.** `route.decided` keeps the candidates with their scores, the one
+   chosen, the reason and what the classification cost. The conversation shows
+   it under the answer: `claude/sonnet · synthesis, medium · the cheapest that
+   reaches the minimum score`.
+
+- **The table** is `models.yaml` in the data folder (`~/.cookies-bot`), created
+  from `config/models.yaml`. It is read at every turn: an edit applies from the
+  next message. A file that cannot be read is set aside as `models.yaml.broken`
+  and the defaults come back. The editor shows the table but does not edit it.
+- **The numbers are a starting point, not a measurement.** `costWeight` is the
+  ratio of public list prices (haiku = 1), not money and not what a
+  subscription charges. Most scores are estimates; each entry's `source` says
+  which ones come from a public benchmark. Change them as you learn how each
+  model does on your own tasks.
+- **Rate limit.** A model that reports one is left out for 15 minutes. The
+  turn is redone on the next model only if it had not asked for any tool yet;
+  after that it fails, so nothing runs twice. How the CLI words a rate limit
+  was not measured (it cannot be provoked on purpose): the driver goes by the
+  usual wording, and a miss only means the turn fails as an ordinary error.
+- **Context.** Measured on the claude CLI: a session created with one model can
+  be resumed with another, so the conversation continues across models of the
+  same engine. When the router moves a bot to another engine, the new engine
+  gets the last messages as text in front of the prompt.
+- A delegated task for a bot in automatic is routed by the text of the task.
+
 ## How it fits together
 
 ```
