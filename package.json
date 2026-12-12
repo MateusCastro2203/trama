@@ -1,5 +1,6 @@
 {
   "name": "trama",
+  "productName": "Trama",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -12,7 +13,9 @@
     "build:core": "vite build --config vite.core.config.ts",
     "test": "vitest run",
     "typecheck": "tsc",
-    "compare-team": "node scripts/compare-team.ts"
+    "compare-team": "node scripts/compare-team.ts",
+    "icon": "electron scripts/make-icon.mjs",
+    "package": "node scripts/package-app.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

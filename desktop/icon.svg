@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- The app icon: the black hole of the window on a black tile. Drawn for this project. -->
+  <defs>
+    <linearGradient id="disk" x1="0" x2="1">
+      <stop offset="0" stop-color="#8e949e" stop-opacity="0"/><stop offset=".18" stop-color="#9aa0aa" stop-opacity=".8"/>
+      <stop offset=".42" stop-color="#e4e7ec"/><stop offset=".5" stop-color="#ffffff"/><stop offset=".58" stop-color="#e4e7ec"/>
+      <stop offset=".82" stop-color="#9aa0aa" stop-opacity=".8"/><stop offset="1" stop-color="#8e949e" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="halo"><stop offset=".55" stop-color="#b9bec7" stop-opacity="0"/><stop offset=".68" stop-color="#eef0f3" stop-opacity=".95"/><stop offset=".8" stop-color="#8e949e" stop-opacity=".45"/><stop offset="1" stop-color="#8e949e" stop-opacity="0"/></radialGradient>
+    <radialGradient id="tile" cx=".5" cy=".42" r=".75"><stop offset="0" stop-color="#17171b"/><stop offset="1" stop-color="#050506"/></radialGradient>
+    <filter id="soft" x="-30%" y="-300%" width="160%" height="700%"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="26"/></filter>
+    <clipPath id="clip"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#tile)"/>
+  <rect x="101" y="101" width="822" height="822" rx="185" fill="none" stroke="#ffffff" stroke-opacity=".09" stroke-width="2"/>
+  <g clip-path="url(#clip)">
+    <g fill="#fff"><circle cx="232" cy="262" r="3" opacity=".55"/><circle cx="792" cy="236" r="2.4" opacity=".5"/><circle cx="716" cy="792" r="3.4" opacity=".45"/><circle cx="286" cy="772" r="2.4" opacity=".4"/><circle cx="846" cy="620" r="2.2" opacity=".45"/><circle cx="198" cy="566" r="2.2" opacity=".35"/><circle cx="470" cy="196" r="2.6" opacity=".4"/></g>
+    <ellipse cx="512" cy="512" rx="318" ry="262" fill="url(#halo)" filter="url(#glow)" opacity=".8"/>
+    <ellipse cx="512" cy="512" rx="262" ry="240" fill="url(#halo)"/>
+    <circle cx="512" cy="512" r="153" fill="#000"/>
+    <circle cx="512" cy="512" r="156" fill="none" stroke="#f4f6f9" stroke-width="5" opacity=".9"/>
+    <ellipse cx="512" cy="518" rx="440" ry="36" fill="url(#disk)" filter="url(#soft)"/>
+    <ellipse cx="512" cy="518" rx="428" ry="9" fill="url(#disk)"/>
+  </g>
+</svg>
