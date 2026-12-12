@@ -63,6 +63,7 @@ const botBody = z.strictObject({
   internalTools: z.array(z.string()).optional(),
   sensitiveTools: z.array(z.string()).optional(),
   allowedEngines: z.array(z.string()).optional(),
+  avatar: z.string().optional(),
 });
 
 // Shape only, as for a bot: the registry judges the values.

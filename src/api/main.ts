@@ -93,9 +93,24 @@ const ENGINE_MODELS: Record<string, string[]> = {
 
 // MCP servers come from a file in the repository, never from the window or the API.
 const mcpCatalog = await loadMcpCatalog(join(REPO_ROOT, 'config/mcp-servers.json'), REPO_ROOT);
+/**
+ * The bots a new data folder starts with. TRAMA_DEFAULT_BOTS names another
+ * file: the tests use it to start with bots on the fake engine.
+ */
+async function loadDefaultBots(): Promise<BotConfig[]> {
+  const file = (process.env.TRAMA_DEFAULT_BOTS ?? '').trim() || join(REPO_ROOT, 'config/default-bots.json');
+  try {
+    const parsed: unknown = JSON.parse(await readFile(file, 'utf8'));
+    if (!Array.isArray(parsed)) throw new Error('not a list of bots');
+    return parsed as BotConfig[];
+  } catch (error) {
+    return fail(`the starting bots in ${file} could not be read: ${(error as Error).message}`);
+  }
+}
+
 const registry = await BotRegistry.open({
   file: join(home, 'bots.json'),
-  defaults: JSON.parse(await readFile(join(REPO_ROOT, 'config/default-bots.json'), 'utf8')) as BotConfig[],
+  defaults: await loadDefaultBots(),
   engines: () => ENGINE_MODELS,
   mcpServers: Object.keys(mcpCatalog),
 });

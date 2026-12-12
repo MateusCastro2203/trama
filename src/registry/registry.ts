@@ -7,6 +7,7 @@
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { z } from 'zod';
+import { AVATARS, isAvatar, type Avatar } from './avatars.ts';
 
 export type BotConfig = {
   /** Generated from the name when the bot is created; never changes. */
@@ -27,6 +28,8 @@ export type BotConfig = {
   sensitiveTools: string[];
   /** For a bot in `auto`: the engines the router may pick from. Empty means any. */
   allowedEngines: string[];
+  /** The face of the bot in the window. Absent: the window picks one from the id. */
+  avatar?: Avatar;
 };
 
 export const AUTO_MODEL = 'auto';
@@ -34,7 +37,8 @@ export const AUTO_MODEL = 'auto';
 export const INTERNAL_TOOLS = ['delegate', 'read_thread', 'post_to_thread'] as const;
 export type InternalTool = (typeof INTERNAL_TOOLS)[number];
 
-export type BotInput = Omit<BotConfig, 'id' | 'internalTools' | 'sensitiveTools' | 'allowedEngines'> & {
+export type BotInput = Omit<BotConfig, 'id' | 'internalTools' | 'sensitiveTools' | 'allowedEngines' | 'avatar'> & {
+  avatar?: Avatar | undefined;
   internalTools?: InternalTool[];
   sensitiveTools?: string[];
   allowedEngines?: string[];
@@ -66,7 +70,7 @@ export class UnknownBotError extends Error {
 }
 
 export class InvalidBotError extends Error {
-  readonly field: 'name' | 'instructions' | 'model' | 'mcpServers' | 'internalTools' | 'sensitiveTools' | 'allowedEngines';
+  readonly field: 'name' | 'instructions' | 'model' | 'mcpServers' | 'internalTools' | 'sensitiveTools' | 'allowedEngines' | 'avatar';
 
   constructor(field: InvalidBotError['field'], message: string) {
     super(message);
@@ -103,6 +107,7 @@ const fileSchema = z.strictObject({
         internalTools: z.array(z.enum(INTERNAL_TOOLS)).max(INTERNAL_TOOLS.length).default([]),
         sensitiveTools: z.array(z.string().min(1).max(120)).max(MAX_SENSITIVE_TOOLS).default([]),
         allowedEngines: z.array(z.string().min(1).max(40)).max(20).default([]),
+        avatar: z.enum(AVATARS).optional(),
       }),
     )
     .max(MAX_BOTS)
@@ -295,6 +300,10 @@ export class BotRegistry implements BotSource {
       throw new InvalidBotError('allowedEngines', 'unknown or repeated engine');
     }
 
+    if (input.avatar !== undefined && !isAvatar(input.avatar)) {
+      throw new InvalidBotError('avatar', 'unknown avatar');
+    }
+
     return {
       name,
       instructions: input.instructions,
@@ -303,6 +312,7 @@ export class BotRegistry implements BotSource {
       internalTools: [...internal],
       sensitiveTools: [...sensitive],
       allowedEngines: [...allowed],
+      ...(input.avatar === undefined ? {} : { avatar: input.avatar }),
     };
   }
 

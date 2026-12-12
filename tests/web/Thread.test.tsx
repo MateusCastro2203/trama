@@ -13,7 +13,7 @@ function failedThread(error: string): ThreadState {
   return {
     threadId: 'dm-biscoito',
     activeTurnId: null,
-    seenIds: new Set(),
+    seenIds: new Set(), lastAt: null,
     messages: [{ id: 't1', role: 'bot', botId: 'biscoito', text: '', status: 'failed', error, usage: null, tools: [], parentTurnId: null, task: null, route: null, model: null, to: null, posts: [] }],
   };
 }
@@ -33,7 +33,7 @@ describe('Thread', () => {
     const thread: ThreadState = {
       threadId: 'dm-biscoito',
       activeTurnId: 't1',
-      seenIds: new Set(),
+      seenIds: new Set(), lastAt: null,
       messages: [
         {
           id: 't1',
@@ -80,7 +80,7 @@ describe('Thread', () => {
     const thread: ThreadState = {
       threadId: 'dm-maestro',
       activeTurnId: null,
-      seenIds: new Set(),
+      seenIds: new Set(), lastAt: null,
       messages: [
         { ...base, id: 'u1', role: 'user', botId: null, text: 'when is the pilot?' },
         { ...base, id: 'r1', role: 'bot', botId: 'maestro', text: 'The pilot is on the 20th.' },
@@ -115,7 +115,7 @@ describe('Thread', () => {
     const waitingThread = (change: Partial<ThreadState['messages'][number]['tools'][number]> = {}, status: 'streaming' | 'done' = 'streaming'): ThreadState => ({
       threadId: 'dm-biscoito',
       activeTurnId: status === 'streaming' ? 't1' : null,
-      seenIds: new Set(),
+      seenIds: new Set(), lastAt: null,
       messages: [
         {
           id: 't1', role: 'bot', botId: 'biscoito', text: '', status, error: null, usage: null, parentTurnId: null, task: null, route: null, model: null, to: null, posts: [],
@@ -250,7 +250,7 @@ describe('Thread: the model the router chose', () => {
   const routed = (change: Partial<ThreadState['messages'][number]> = {}): ThreadState => ({
     threadId: 'dm-biscoito',
     activeTurnId: null,
-    seenIds: new Set(),
+    seenIds: new Set(), lastAt: null,
     messages: [
       {
         id: 't1', role: 'bot', botId: 'biscoito', text: 'done', status: 'done', error: null, usage: null, tools: [], parentTurnId: null, task: null,
@@ -336,7 +336,7 @@ describe('Thread: what a whole request cost', () => {
         bot={boss}
         bots={[boss]}
         table={withTable ? table : null}
-        thread={{ threadId: 'dm-boss', activeTurnId: null, seenIds: new Set(), messages }}
+        thread={{ threadId: 'dm-boss', activeTurnId: null, seenIds: new Set(), lastAt: null, messages }}
       />,
     );
   const team = [message('root', null, 'fake/careful'), message('c1', 'root', 'fake/fast'), message('c2', 'root', 'fake/fast'), message('g1', 'c2', 'fake/fast')];
@@ -384,7 +384,7 @@ describe('Thread: a conversation with several bots', () => {
   const thread: ThreadState = {
     threadId: 'g-sala',
     activeTurnId: null,
-    seenIds: new Set(),
+    seenIds: new Set(), lastAt: null,
     messages: [
       { ...base, id: 'u1', role: 'user', botId: null, text: '@Farelo how far?', status: 'done', to: 'farelo', posts: [] },
       { ...base, id: 't1', role: 'bot', botId: 'farelo', text: 'Done.', status: 'done', to: null, posts: [{ id: 'p1', text: 'halfway there' }, { id: 'p2', text: 'almost' }] },

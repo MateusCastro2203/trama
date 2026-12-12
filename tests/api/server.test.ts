@@ -976,3 +976,29 @@ describe('threads with several bots', () => {
     expect((await reading).raw).not.toContain('threads.changed');
   });
 });
+
+describe('the avatar of a bot', () => {
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'trama-api-avatar-'));
+    await build();
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+  const body = { name: 'Starry', instructions: '', model: 'fake/fast', mcpServers: [] };
+
+  test('a bot is created and edited with an avatar', async () => {
+    const created = await post('/bots', { ...body, avatar: 'comet' });
+    expect(created.status).toBe(201);
+    expect((await created.json()).bot.avatar).toBe('comet');
+    const edited = await send('PUT', '/bots/starry', { ...body, avatar: 'ice' });
+    expect((await edited.json()).bot.avatar).toBe('ice');
+  });
+
+  test('an avatar that does not exist is refused and names the field', async () => {
+    const res = await post('/bots', { ...body, avatar: 'nebula' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: 'invalid_bot', field: 'avatar' });
+    expect(registry.get('starry')).toBeNull();
+  });
+});

@@ -24,7 +24,7 @@ describe.skipIf(process.env.TRAMA_LIVE !== '1')('the gateway with the real claud
   beforeAll(async () => {
     home = await mkdtemp(join(tmpdir(), 'trama-gateway-live-'));
     core = spawn(process.execPath, [entry], {
-      env: { ...process.env, TRAMA_HOME: home, TRAMA_TOKEN: 'live-secret', TRAMA_PORT: '0' },
+      env: { ...process.env, TRAMA_HOME: home, TRAMA_TOKEN: 'live-secret', TRAMA_PORT: '0', TRAMA_DEFAULT_BOTS: join(import.meta.dirname, '../fixtures/default-bots.json') },
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     const port = await new Promise<number>((resolve, reject) => {
@@ -218,7 +218,7 @@ describe.skipIf(process.env.TRAMA_LIVE !== '1')('a sensitive tool with the real 
   beforeAll(async () => {
     home = await mkdtemp(join(tmpdir(), 'trama-approval-live-'));
     core = spawn(process.execPath, [entry], {
-      env: { ...process.env, TRAMA_HOME: home, TRAMA_TOKEN: 'live-secret', TRAMA_PORT: '0' },
+      env: { ...process.env, TRAMA_HOME: home, TRAMA_TOKEN: 'live-secret', TRAMA_PORT: '0', TRAMA_DEFAULT_BOTS: join(import.meta.dirname, '../fixtures/default-bots.json') },
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     const port = await new Promise<number>((resolve, reject) => {

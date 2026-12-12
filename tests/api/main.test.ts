@@ -12,7 +12,7 @@ let child: ChildProcess | null = null;
 
 function start(env: Record<string, string>, stdin: 'ignore' | 'pipe' = 'ignore') {
   const proc = spawn(process.execPath, [entry], {
-    env: { PATH: process.env.PATH ?? '', TRAMA_HOME: home, ...env },
+    env: { PATH: process.env.PATH ?? '', TRAMA_HOME: home, TRAMA_DEFAULT_BOTS: join(import.meta.dirname, '../fixtures/default-bots.json'), ...env },
     stdio: [stdin, 'pipe', 'pipe'],
   });
   child = proc;

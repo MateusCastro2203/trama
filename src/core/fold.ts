@@ -51,10 +51,12 @@ export type ThreadState = {
   activeTurnId: string | null;
   /** Ids of every event already applied; makes folding the same event twice harmless. */
   seenIds: ReadonlySet<string>;
+  /** When the last event that changed this thread happened (ISO time), for lists that show it. */
+  lastAt: string | null;
 };
 
 export function emptyThread(threadId: string): ThreadState {
-  return { threadId, messages: [], activeTurnId: null, seenIds: new Set() };
+  return { threadId, messages: [], activeTurnId: null, seenIds: new Set(), lastAt: null };
 }
 
 /** Returns a new state with `change` applied to the still-streaming message of `turnId`. */
@@ -252,6 +254,7 @@ export function foldEvent(state: ThreadState, e: CanonicalEvent): ThreadState {
     messages,
     activeTurnId,
     seenIds: new Set(state.seenIds).add(e.id),
+    lastAt: e.ts,
   };
 }
 

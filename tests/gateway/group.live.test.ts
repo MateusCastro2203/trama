@@ -18,7 +18,7 @@ describe.skipIf(process.env.TRAMA_LIVE !== '1')('a thread with two bots on the r
   beforeAll(async () => {
     home = await mkdtemp(join(tmpdir(), 'trama-group-live-'));
     core = spawn(process.execPath, [entry], {
-      env: { ...process.env, TRAMA_HOME: home, TRAMA_TOKEN: 'live-secret', TRAMA_PORT: '0' },
+      env: { ...process.env, TRAMA_HOME: home, TRAMA_TOKEN: 'live-secret', TRAMA_PORT: '0', TRAMA_DEFAULT_BOTS: join(import.meta.dirname, '../fixtures/default-bots.json') },
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     const port = await new Promise<number>((resolve, reject) => {
