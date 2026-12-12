@@ -21,6 +21,7 @@ import { loadMcpCatalog } from '../registry/mcp-catalog.ts';
 import { loadModelTable } from '../router/models.ts';
 import { RateLimits, type Available } from '../router/router.ts';
 import { installTeam, loadExampleTeam } from '../team/example-team.ts';
+import { ThreadRegistry } from '../registry/threads.ts';
 import { BotRegistry, type BotConfig } from '../registry/registry.ts';
 import { createApp } from './server.ts';
 
@@ -78,6 +79,9 @@ const registry = await BotRegistry.open({
   mcpServers: Object.keys(mcpCatalog),
 });
 
+// Threads with several bots. A conversation with one bot needs no entry here.
+const threads = await ThreadRegistry.open({ file: join(home, 'threads.json'), botIds: () => registry.list().map((bot) => bot.id) });
+
 // The router: picks the model for bots in `auto`. The table is a file the user
 // edits; it is read again at every turn.
 const loadModels = () => loadModelTable(join(home, 'models.yaml'), join(REPO_ROOT, 'config/models.yaml'));
@@ -116,6 +120,7 @@ const harness = new Harness({
   tokens,
   gatewayUrl: () => gatewayUrl,
   prepareTools: (grant) => gateway.warm(grant),
+  threads,
   router: { table: loadModels, available: availableModels, rateLimits: new RateLimits() },
 });
 const approvals = new Approvals();
@@ -123,7 +128,8 @@ const gateway: Gateway = new Gateway({
   approvals,
   bots: registry,
   connectors,
-  internal: internalTools({ harness, bots: registry }),
+  internal: internalTools({ harness, bots: registry, threads }),
+  threads,
   catalog: Object.keys(mcpCatalog),
   emit: (event) => harness.emit(event),
 });
@@ -133,6 +139,7 @@ const app = createApp({
   harness,
   bus,
   registry,
+  threads,
   drivers,
   mcpCatalog,
   token,

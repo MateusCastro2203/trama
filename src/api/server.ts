@@ -18,10 +18,20 @@ import type { Approvals } from '../gateway/approvals.ts';
 import type { Gateway, ToolSpec } from '../gateway/gateway.ts';
 import { mountGateway } from '../gateway/http.ts';
 import type { TurnTokens } from '../gateway/tokens.ts';
-import { EngineUnavailableError, TurnActiveError, UnknownBotError, type Harness } from '../harness/harness.ts';
+import {
+  BotNotInThreadError,
+  EmptyMessageError,
+  EngineUnavailableError,
+  ThreadHasNoBotsError,
+  TurnActiveError,
+  UnknownAddresseeError,
+  UnknownBotError,
+  type Harness,
+} from '../harness/harness.ts';
 import type { McpServerEntry } from '../registry/mcp-catalog.ts';
 import type { ModelTable } from '../router/models.ts';
 import type { TeamInstall } from '../team/example-team.ts';
+import { GROUP_PREFIX, InvalidThreadError, ThreadLimitError, UnknownThreadError, type ThreadInput, type ThreadRegistry } from '../registry/threads.ts';
 import { BotLimitError, INTERNAL_TOOLS, InvalidBotError, type BotInput, type BotRegistry } from '../registry/registry.ts';
 
 const MAX_TEXT_LENGTH = 200_000;
@@ -35,7 +45,8 @@ const PROBE_CACHE_MS = 30_000;
 class BotBusyError extends Error {}
 
 const messageBody = z.object({
-  botId: z.string().min(1),
+  /** Needed in a conversation with one bot. In a thread with several, the text says who it is for. */
+  botId: z.string().min(1).optional(),
   text: z
     .string()
     .max(MAX_TEXT_LENGTH)
@@ -54,11 +65,19 @@ const botBody = z.strictObject({
   allowedEngines: z.array(z.string()).optional(),
 });
 
+// Shape only, as for a bot: the registry judges the values.
+const threadBody = z.strictObject({ title: z.string(), botIds: z.array(z.string()), defaultBotId: z.string() });
+
+/** Sent on the event stream when the list of threads changed. Not an event of any thread: nothing is stored. */
+const THREADS_CHANGED = 'threads.changed';
+
 const decisionBody = z.strictObject({ decision: z.enum(['approve', 'deny']) });
 
 export type AppDeps = {
   harness: Harness;
   registry: Pick<BotRegistry, 'create' | 'update' | 'remove'>;
+  /** The threads with several bots. Optional so the API can be tested without them. */
+  threads?: Pick<ThreadRegistry, 'list' | 'create' | 'update' | 'remove' | 'forgetBot'>;
   drivers: Record<string, Driver>;
   mcpCatalog: Record<string, McpServerEntry>;
   bus: EventBus;
@@ -101,6 +120,12 @@ export function createApp(deps: AppDeps): Hono {
     }
     return probed.result;
   }
+  /** Every open event stream; each is told when the list of threads changes. */
+  const threadWatchers = new Set<() => void>();
+  const announceThreads = () => {
+    for (const tell of threadWatchers) tell();
+  };
+
   const app = new Hono();
 
   // The gateway route comes before everything else: it has its own auth (a turn
@@ -151,6 +176,8 @@ export function createApp(deps: AppDeps): Hono {
   app.delete('/bots/:id', async (c) => {
     const id = c.req.param('id');
     await registry.remove(id, () => refuseIfBusy(id));
+    // A thread must not keep naming a bot that is gone.
+    if (deps.threads && (await deps.threads.forgetBot(id)).length > 0) announceThreads();
     return c.json({ deleted: true });
   });
 
@@ -195,6 +222,42 @@ export function createApp(deps: AppDeps): Hono {
     return c.json(await deps.models());
   });
 
+  app.get('/threads', (c) => c.json({ threads: deps.threads?.list() ?? [] }));
+
+  // Runs inside the registry's queue, right before the change: a thread is not
+  // changed under a turn that is running in it.
+  function refuseIfRunning(threadId: string): void {
+    if (harness.isThreadBusy(threadId)) throw new TurnActiveError(threadId);
+  }
+
+  app.post('/threads', async (c) => {
+    if (!deps.threads) return c.json({ error: 'not_found' }, 404);
+    const body = threadBody.safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+    const thread = await deps.threads.create(body.data as ThreadInput);
+    announceThreads();
+    return c.json({ thread }, 201);
+  });
+
+  app.put('/threads/:id', async (c) => {
+    if (!deps.threads) return c.json({ error: 'not_found' }, 404);
+    const body = threadBody.safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+    const id = c.req.param('id');
+    const thread = await deps.threads.update(id, body.data as ThreadInput, () => refuseIfRunning(id));
+    announceThreads();
+    return c.json({ thread });
+  });
+
+  // What was said stays on disk: deleting a thread only removes it from the list.
+  app.delete('/threads/:id', async (c) => {
+    if (!deps.threads) return c.json({ error: 'not_found' }, 404);
+    const id = c.req.param('id');
+    await deps.threads.remove(id, () => refuseIfRunning(id));
+    announceThreads();
+    return c.json({ deleted: true });
+  });
+
   app.get('/threads/:id/events', async (c) => {
     return c.json({ events: await harness.history(c.req.param('id')) });
   });
@@ -204,12 +267,16 @@ export function createApp(deps: AppDeps): Hono {
     const body = messageBody.safeParse(raw);
     if (!body.success) return c.json({ error: 'invalid_body' }, 400);
 
-    const { turnId } = await harness.sendMessage({
-      threadId: c.req.param('id'),
-      botId: body.data.botId,
+    const threadId = c.req.param('id');
+    // Only a thread with several bots can work out the bot from the text.
+    if (body.data.botId === undefined && !threadId.startsWith(GROUP_PREFIX)) return c.json({ error: 'invalid_body' }, 400);
+
+    const { turnId, botId } = await harness.sendMessage({
+      threadId,
+      ...(body.data.botId === undefined ? {} : { botId: body.data.botId }),
       text: body.data.text,
     });
-    return c.json({ turnId }, 202);
+    return c.json({ turnId, botId }, 202);
   });
 
   // A person answers a sensitive tool call. An engine cannot reach this route:
@@ -228,7 +295,7 @@ export function createApp(deps: AppDeps): Hono {
 
   app.get('/events', (c) => {
     return streamSSE(c, async (stream) => {
-      const pending: CanonicalEvent[] = [];
+      const pending: (CanonicalEvent | typeof THREADS_CHANGED)[] = [];
       let closed = false;
       let wake: (() => void) | null = null;
 
@@ -236,8 +303,15 @@ export function createApp(deps: AppDeps): Hono {
         pending.push(event);
         wake?.();
       });
+      const tell = () => {
+        // One notice is enough however many changes are waiting.
+        if (!pending.includes(THREADS_CHANGED)) pending.push(THREADS_CHANGED);
+        wake?.();
+      };
+      threadWatchers.add(tell);
       stream.onAbort(() => {
         closed = true;
+        threadWatchers.delete(tell);
         unsubscribe();
         wake?.();
       });
@@ -252,7 +326,9 @@ export function createApp(deps: AppDeps): Hono {
               closed = true;
               break;
             }
-            await stream.write(`data: ${JSON.stringify(pending.shift())}\n\n`);
+            const next = pending.shift();
+            // A named frame: a client that reads only plain `data:` frames as events is not confused by it.
+            await stream.write(next === THREADS_CHANGED ? `event: ${THREADS_CHANGED}\ndata: {}\n\n` : `data: ${JSON.stringify(next)}\n\n`);
           }
           if (closed) break;
 
@@ -268,6 +344,7 @@ export function createApp(deps: AppDeps): Hono {
           if (timedOut && !closed) await stream.write(': ping\n\n');
         }
       } finally {
+        threadWatchers.delete(tell);
         unsubscribe();
       }
     });
@@ -283,6 +360,13 @@ export function createApp(deps: AppDeps): Hono {
     if (error instanceof EngineUnavailableError) return c.json({ error: 'engine_unavailable' }, 409);
     if (error instanceof BotBusyError) return c.json({ error: 'bot_busy' }, 409);
     if (error instanceof BotLimitError) return c.json({ error: 'bot_limit' }, 409);
+    if (error instanceof InvalidThreadError) return c.json({ error: 'invalid_thread', field: error.field }, 400);
+    if (error instanceof ThreadLimitError) return c.json({ error: 'thread_limit' }, 409);
+    if (error instanceof UnknownThreadError) return c.json({ error: 'unknown_thread' }, 404);
+    if (error instanceof UnknownAddresseeError) return c.json({ error: 'unknown_addressee' }, 400);
+    if (error instanceof BotNotInThreadError) return c.json({ error: 'bot_not_in_thread' }, 400);
+    if (error instanceof EmptyMessageError) return c.json({ error: 'empty_message' }, 400);
+    if (error instanceof ThreadHasNoBotsError) return c.json({ error: 'thread_has_no_bots' }, 409);
     console.error('api: unexpected error', error);
     return c.json({ error: 'internal' }, 500);
   });

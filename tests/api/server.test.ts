@@ -12,6 +12,7 @@ import { Approvals } from '../../src/gateway/approvals.ts';
 import { TurnTokens } from '../../src/gateway/tokens.ts';
 import { Harness, type BotConfig } from '../../src/harness/harness.ts';
 import { BotRegistry, MAX_BOTS } from '../../src/registry/registry.ts';
+import { MAX_THREADS, ThreadRegistry } from '../../src/registry/threads.ts';
 import { installTeam, loadExampleTeam } from '../../src/team/example-team.ts';
 
 import type { ModelTable } from '../../src/router/models.ts';
@@ -44,6 +45,7 @@ let root: string;
 let bus: EventBus;
 let harness: Harness;
 let registry: BotRegistry;
+let threads: ThreadRegistry;
 let probes: number;
 let tokens: TurnTokens;
 let approvals: Approvals;
@@ -79,6 +81,7 @@ async function build(delayMs = 0, limit?: BotConfig[]) {
     engines: () => ({ fake: ['fast', 'careful'] }),
     mcpServers: ['notes'],
   });
+  threads = await ThreadRegistry.open({ file: join(root, `threads-${Math.random().toString(36).slice(2)}.json`), botIds: () => registry.list().map((b) => b.id) });
   tokens = new TurnTokens();
   approvals = new Approvals();
   connectorTools = async () => [{ name: 'read_note', description: 'Reads a note', inputSchema: { secret: '/secret/schema' } }];
@@ -88,12 +91,14 @@ async function build(delayMs = 0, limit?: BotConfig[]) {
     drivers,
     bots: registry,
     tokens,
+    threads,
     router: { table: async () => MODEL_TABLE, available: async () => ({ fake: ['fast', 'careful'] }), rateLimits: new RateLimits() },
   });
   app = createApp({
     harness,
     bus,
     registry,
+    threads,
     drivers,
     mcpCatalog: { notes: notesEntry },
     token: TOKEN,
@@ -798,5 +803,176 @@ describe('the example team', () => {
     await harness.idle();
     const { events } = (await (await app.request('/threads/dm-redator/events', { headers: auth })).json()) as { events: CanonicalEvent[] };
     expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(['route.decided', 'turn.completed']));
+  });
+});
+
+describe('threads with several bots', () => {
+  const room = { title: 'Sala', botIds: ['a', 'b'], defaultBotId: 'a' };
+  const json = async (res: Response) => ({ status: res.status, body: await res.json() });
+  const list = async () => ((await (await app.request('/threads', { headers: auth })).json()) as { threads: unknown[] }).threads;
+  const finished = async (threadId: string) => {
+    await harness.idle();
+    return harness.history(threadId);
+  };
+  /** Reads the raw SSE text until it contains `needle`. */
+  async function rawUntil(res: Response, needle: string) {
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let raw = '';
+    while (!raw.includes(needle)) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      raw += decoder.decode(value, { stream: true });
+    }
+    await reader.cancel();
+    return raw;
+  }
+
+  test('create, list, edit and delete', async () => {
+    expect(await list()).toEqual([]);
+    const created = await json(await post('/threads', room));
+    expect(created).toEqual({ status: 201, body: { thread: { id: 'g-sala', ...room } } });
+    expect(await list()).toEqual([{ id: 'g-sala', ...room }]);
+
+    const edited = await json(await send('PUT', '/threads/g-sala', { title: 'Sala 2', botIds: ['b'], defaultBotId: 'b' }));
+    expect(edited).toEqual({ status: 200, body: { thread: { id: 'g-sala', title: 'Sala 2', botIds: ['b'], defaultBotId: 'b' } } });
+
+    expect(await json(await send('DELETE', '/threads/g-sala'))).toEqual({ status: 200, body: { deleted: true } });
+    expect(await list()).toEqual([]);
+  });
+
+  test.each([
+    ['title', { ...room, title: '  ' }],
+    ['botIds', { ...room, botIds: ['a', 'ghost'] }],
+    ['botIds', { ...room, botIds: [] }],
+    ['defaultBotId', { ...room, defaultBotId: 'ghost' }],
+  ])('a bad %s → 400 invalid_thread naming the field, on create and on edit', async (field, body) => {
+    expect(await json(await post('/threads', body))).toEqual({ status: 400, body: { error: 'invalid_thread', field } });
+    await post('/threads', room);
+    expect(await json(await send('PUT', '/threads/g-sala', body))).toEqual({ status: 400, body: { error: 'invalid_thread', field } });
+    expect(await list()).toEqual([{ id: 'g-sala', ...room }]);
+  });
+
+  test.each([[{}], [{ ...room, id: 'g-mine' }], [{ ...room, botIds: 'a' }], ['not json']])('body %j → 400 invalid_body', async (body) => {
+    expect(await json(await post('/threads', body))).toEqual({ status: 400, body: { error: 'invalid_body' } });
+    expect(await list()).toEqual([]);
+  });
+
+  test('a second thread with the same title is refused; an unknown thread is 404', async () => {
+    await post('/threads', room);
+    expect(await json(await post('/threads', { ...room, title: 'sala' }))).toEqual({ status: 400, body: { error: 'invalid_thread', field: 'title' } });
+    for (const res of [await send('PUT', '/threads/g-ghost', room), await send('DELETE', '/threads/g-ghost')]) {
+      expect(await json(res)).toEqual({ status: 404, body: { error: 'unknown_thread' } });
+    }
+  });
+
+  test('there is a limit to how many threads exist', async () => {
+    for (let i = 0; i < MAX_THREADS; i += 1) expect((await post('/threads', { ...room, title: `Sala ${i}` })).status).toBe(201);
+    expect(await json(await post('/threads', { ...room, title: 'One more' }))).toEqual({ status: 409, body: { error: 'thread_limit' } });
+  });
+
+  test.each([
+    ['GET', '/threads'],
+    ['POST', '/threads'],
+    ['PUT', '/threads/g-sala'],
+    ['DELETE', '/threads/g-sala'],
+  ])('%s %s without the window token → 401', async (method, path) => {
+    await post('/threads', room);
+    const res = await app.request(path, { method, headers: { 'content-type': 'application/json' }, ...(method === 'GET' || method === 'DELETE' ? {} : { body: JSON.stringify(room) }) });
+    expect(res.status).toBe(401);
+    expect(await list()).toEqual([{ id: 'g-sala', ...room }]);
+  });
+
+  test('a message goes to the bot named at its start, or to the default; the answer says who got it', async () => {
+    await post('/threads', room);
+    const first = await json(await post('/threads/g-sala/messages', { text: 'hello' }));
+    expect(first).toMatchObject({ status: 202, body: { botId: 'a' } });
+    await harness.idle();
+    const second = await json(await post('/threads/g-sala/messages', { text: '@Bot B hello' }));
+    expect(second).toMatchObject({ status: 202, body: { botId: 'b' } });
+    const events = await finished('g-sala');
+    expect(events.filter((e) => e.type === 'user.message').map((e) => e.data)).toEqual([
+      { text: 'hello', to: 'a' },
+      { text: '@Bot B hello', to: 'b' },
+    ]);
+    expect(events.filter((e) => e.type === 'turn.started').map((e) => [e.turnId, e.botId])).toEqual([
+      [first.body.turnId, 'a'],
+      [second.body.turnId, 'b'],
+    ]);
+  });
+
+  test.each([
+    [{ text: '@ghost hello' }, 400, 'unknown_addressee'],
+    [{ text: '@Bot B' }, 400, 'empty_message'],
+    [{ text: 'hello', botId: 'ghost' }, 400, 'bot_not_in_thread'],
+  ])('message %j → %i %s, and nothing is recorded', async (body, status, error) => {
+    await post('/threads', room);
+    expect(await json(await post('/threads/g-sala/messages', body))).toEqual({ status, body: { error } });
+    expect(await finished('g-sala')).toEqual([]);
+  });
+
+  test('a message to a thread that was deleted, or never existed → 404; its events stay readable', async () => {
+    await post('/threads', room);
+    await post('/threads/g-sala/messages', { text: 'hello' });
+    const before = await finished('g-sala');
+    await send('DELETE', '/threads/g-sala');
+    expect(await json(await post('/threads/g-sala/messages', { text: 'hello' }))).toEqual({ status: 404, body: { error: 'unknown_thread' } });
+    expect(await json(await post('/threads/g-never/messages', { text: 'hello', botId: 'a' }))).toEqual({ status: 404, body: { error: 'unknown_thread' } });
+    expect(((await (await app.request('/threads/g-sala/events', { headers: auth })).json()) as { events: unknown[] }).events).toEqual(before);
+    // A new thread with the same title does not open showing the old one.
+    expect((await json(await post('/threads', room))).body.thread.id).toBe('g-sala-2');
+  });
+
+  test('a conversation with one bot still needs the bot in the body', async () => {
+    expect(await json(await post('/threads/dm-a/messages', { text: 'hello' }))).toEqual({ status: 400, body: { error: 'invalid_body' } });
+  });
+
+  test('while a turn runs in a thread it cannot be edited or deleted', async () => {
+    await build(20);
+    await post('/threads', room);
+    const { turnId } = (await (await post('/threads/g-sala/messages', { text: 'long story' })).json()) as { turnId: string };
+    expect(await json(await send('PUT', '/threads/g-sala', { ...room, botIds: ['a'] }))).toEqual({ status: 409, body: { error: 'turn_active' } });
+    expect(await json(await send('DELETE', '/threads/g-sala'))).toEqual({ status: 409, body: { error: 'turn_active' } });
+    expect(await list()).toEqual([{ id: 'g-sala', ...room }]);
+    await post(`/turns/${turnId}/cancel`, {});
+    await harness.idle();
+    expect((await send('DELETE', '/threads/g-sala')).status).toBe(200);
+  });
+
+  test('deleting a bot takes it out of every thread; a thread left with nobody takes no message', async () => {
+    await post('/threads', room);
+    await post('/threads', { title: 'Solo', botIds: ['a'], defaultBotId: 'a' });
+    expect((await send('DELETE', '/bots/a')).status).toBe(200);
+    expect(await list()).toEqual([
+      { id: 'g-sala', title: 'Sala', botIds: ['b'], defaultBotId: 'b' },
+      { id: 'g-solo', title: 'Solo', botIds: [], defaultBotId: null },
+    ]);
+    expect(await json(await post('/threads/g-solo/messages', { text: 'hello' }))).toEqual({ status: 409, body: { error: 'thread_has_no_bots' } });
+    expect((await post('/threads/g-sala/messages', { text: 'hello' })).status).toBe(202);
+  });
+
+  test('every change to the threads is announced on the event stream, outside the event log', async () => {
+    const changes: (() => unknown)[] = [
+      () => post('/threads', room),
+      () => send('PUT', '/threads/g-sala', { ...room, title: 'Sala 2' }),
+      () => send('DELETE', '/bots/b'),
+      () => send('DELETE', '/threads/g-sala'),
+    ];
+    for (const change of changes) {
+      const res = await app.request('/events', { headers: auth });
+      const reading = rawUntil(res, 'threads.changed');
+      await change();
+      expect(await reading).toContain('event: threads.changed\ndata: {}\n\n');
+    }
+  });
+
+  test('a failed change and a bot deleted from no thread announce nothing', async () => {
+    await post('/threads', { title: 'Solo', botIds: ['a'], defaultBotId: 'a' });
+    const res = await app.request('/events', { headers: auth });
+    const reading = readSse(res, (events) => events.some((e) => e.type === 'turn.completed'));
+    await post('/threads', { ...room, title: '' });
+    await send('DELETE', '/bots/b');
+    await post('/threads/dm-a/messages', { botId: 'a', text: 'hello' });
+    expect((await reading).raw).not.toContain('threads.changed');
   });
 });

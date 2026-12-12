@@ -332,6 +332,57 @@ describe('core process', () => {
       expect(servers.map(alive)).toEqual(servers.map(() => false));
     }, 30_000);
 
+    test('a thread with two bots: each message goes to one bot, a note is posted, and the other bot reads it all', async () => {
+      const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' });
+      const base = `http://127.0.0.1:${await core.port}`;
+      const send = async (text: string) => {
+        const sent = await fetch(`${base}/threads/g-padaria/messages`, { method: 'POST', headers, body: JSON.stringify({ text }) });
+        expect(sent.status).toBe(202);
+        const { turnId, botId } = (await sent.json()) as { turnId: string; botId: string };
+        let events: Event[] = [];
+        for (let attempt = 0; attempt < 200 && !events.some((e) => e.turnId === turnId && e.type === 'turn.completed'); attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          events = ((await (await fetch(`${base}/threads/g-padaria/events`, { headers })).json()) as { events: Event[] }).events;
+        }
+        return { botId, events };
+      };
+
+      const created = await fetch(`${base}/threads`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ title: 'Padaria', botIds: ['farelo', 'migalha'], defaultBotId: 'farelo' }),
+      });
+      expect(created.status).toBe(201);
+
+      // Posting a note is a tool a bot must be given.
+      const edited = await fetch(`${base}/bots/farelo`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ name: 'Farelo', instructions: 'You are Farelo.', model: 'fake/fast', mcpServers: [], internalTools: ['post_to_thread'] }),
+      });
+      expect(edited.status).toBe(200);
+
+      const first = await send('recado');
+      expect(first.botId).toBe('farelo');
+      expect(first.events.filter((e) => e.type === 'bot.posted').map((e) => [e.botId, e.data.text])).toEqual([['farelo', 'estou a caminho']]);
+
+      const second = await send('@migalha ler conversa');
+      expect(second.botId).toBe('migalha');
+      const read = textOf(second.events, 'migalha');
+      expect(read).toContain('User (to Farelo): recado');
+      expect(read).toContain('Farelo (note): estou a caminho');
+      expect(read).toContain('User (to Migalha): @migalha ler conversa');
+      // Migalha never had the box ticked: in a thread with several bots every member can read it.
+      expect(second.events.filter((e) => e.type === 'tool.result').at(-1)).toMatchObject({ botId: 'migalha', data: { ok: true } });
+
+      // The threads survive a restart.
+      core.proc.kill('SIGTERM');
+      await core.exited;
+      const again = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' });
+      const list = (await (await fetch(`http://127.0.0.1:${await again.port}/threads`, { headers })).json()) as { threads: { id: string }[] };
+      expect(list.threads.map((t) => t.id)).toEqual(['g-padaria']);
+    }, 30_000);
+
     test('the claude CLI is pointed at the gateway with a token that works only during its turn', async () => {
       const argsFile = join(home, 'args.json');
       const core = start({

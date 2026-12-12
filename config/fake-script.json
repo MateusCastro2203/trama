@@ -25,6 +25,36 @@
       ]
     },
     {
+      "match": "(?:^|\\n)(?i:recado)",
+      "chunks": [
+        "Deixei",
+        " um",
+        " recado:"
+      ],
+      "calls": [
+        {
+          "tool": "post_to_thread",
+          "arguments": {
+            "text": "estou a caminho"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?:^|\\n)(?i:ler conversa)",
+      "chunks": [
+        "Li",
+        " a",
+        " conversa:"
+      ],
+      "calls": [
+        {
+          "tool": "read_thread",
+          "arguments": {}
+        }
+      ]
+    },
+    {
       "match": "^(?i:oi|olá|ola)\\b",
       "chunks": [
         "Oi!",

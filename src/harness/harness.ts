@@ -560,6 +560,11 @@ export class Harness {
     return recovered;
   }
 
+  /** True while a root turn runs in this thread. */
+  isThreadBusy(threadId: string): boolean {
+    return this.activeByThread.has(threadId);
+  }
+
   /** True when the thread is registered as one with several bots and this bot is in it. */
   isGroupMember(threadId: string, botId: string): boolean {
     return this.threads?.get(threadId)?.botIds.includes(botId) ?? false;
