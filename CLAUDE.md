@@ -30,7 +30,7 @@ Obsidian project note: `Projetos/Trama/Trama.md`.
 | `scripts/` | `compare-team.ts`: team in auto against fixed on the largest model; `package-app.ts` and `make-icon.mjs`: the installable app |
 | `src/package` | the closed list of files that go into the app (`stage.ts`) |
 | `src/core` | events, bus, NDJSON store, fold |
-| `web/` | React window |
+| `web/` | React window; `components/settings/`: the settings, one file per section; `connector-input.ts`: a pasted command line or `mcpServers` JSON turned into command, arguments and variables |
 | `docs/specs`, `docs/plans` | design spec; one plan per stage |
 | `docs/mockups` | static HTML sketches of the window, approved before the code |
 
@@ -72,4 +72,5 @@ TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens
 - What the native box shows is what is stored and run: neither the shell nor the core trims or rewrites a command, argument or variable. A check that would change the text belongs before the box, as a refusal.
 - The values of a server's variables never go back to the page (`envNames` only); the file is mode 0600.
 - A native dialog cannot be clicked from a test: a script that drives the app replaces `dialog.showMessageBox` before importing `desktop/main.mjs`.
+- A pasted command line is never read the way a shell would: `connector-input.ts` refuses pipes, `$VAR`, `~` and wildcards instead of expanding them, because the core starts the program with no shell.
 - The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).

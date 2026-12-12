@@ -6,7 +6,7 @@ import { Avatar, GroupAvatar } from './components/Avatar.tsx';
 import { ArtDefs, BlackHole } from './components/BlackHole.tsx';
 import { BotEditor } from './components/BotEditor.tsx';
 import { Composer } from './components/Composer.tsx';
-import { Settings } from './components/Settings.tsx';
+import { Settings } from './components/settings/Settings.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { Thread } from './components/Thread.tsx';
 import { ThreadEditor } from './components/ThreadEditor.tsx';
@@ -96,7 +96,7 @@ function Chat(props: { apiBase: string; token: string }) {
       />
       <main className="conversation">
         {editing && 'settings' in editing ? (
-          <Settings api={api} addMcpServer={addMcpServer} onClose={() => setEditing(null)} />
+          <Settings api={api} addMcpServer={addMcpServer} bots={bots} onBotsChanged={reload} onClose={() => setEditing(null)} />
         ) : editing && 'threadId' in editing ? (
           <ThreadEditor
             key={editing.threadId ?? 'new-thread'}

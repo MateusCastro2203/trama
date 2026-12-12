@@ -3,7 +3,7 @@
 // during development they can come from Vite env variables instead.
 
 import type { ApiConfig } from './api.ts';
-import type { AddMcpServer } from './components/Settings.tsx';
+import type { AddMcpServer } from './components/settings/Settings.tsx';
 
 declare global {
   interface Window {

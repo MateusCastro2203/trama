@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Trama: esboço das Configurações em seções</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #09090b; --panel: #101012; --surface: #1a1a1d; --surface-2: #232327; --line: #2b2b30;
+    --ink: #ececee; --muted: #9b9ba3; --faint: #7c7c85; --accent: #dde1e7; --on-accent: #101114;
+    --ok: #6fd3a0; --danger: #f0958a; --danger-soft: rgba(240,149,138,.13);
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: var(--ink); font: 15px/1.45 -apple-system, "Inter", system-ui, sans-serif; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  .note { max-width: 1180px; margin: 18px auto 10px; padding: 0 16px; color: var(--muted); font-size: 14px; }
+  .note b { color: var(--ink); }
+  .frame { max-width: 1180px; height: 780px; margin: 0 auto 28px; display: flex; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--panel); }
+
+  /* the list of sections */
+  .nav { width: 290px; flex: none; background: var(--bg); padding: 16px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .group { display: flex; align-items: center; gap: 12px; padding: 14px 10px 8px; }
+  .group .tile { width: 34px; height: 34px; border-radius: 10px; background: var(--surface); display: grid; place-items: center; flex: none; }
+  .group strong { display: block; font-size: 15px; }
+  .group span { font-size: 13px; color: var(--muted); }
+  .nav button.item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border-radius: 10px; text-align: left; color: var(--ink); }
+  .nav button.item:hover { background: var(--surface); }
+  .nav button.item[aria-current="true"] { background: var(--surface-2); }
+  .nav button.item.later { color: var(--faint); }
+  .nav button.item .dot { margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+  .nav svg, .tile svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .tag { margin-left: auto; font-size: 11px; color: var(--faint); border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; }
+
+  /* one section */
+  .page { flex: 1; min-width: 0; overflow-y: auto; padding: 26px 40px 40px; position: relative; }
+  .page > section { display: none; max-width: 760px; }
+  .page > section.on { display: block; }
+  .close { position: absolute; top: 22px; right: 26px; font-size: 22px; color: var(--muted); }
+  h1 { margin: 0; font-size: 22px; }
+  .sub { margin: 4px 0 22px; color: var(--muted); }
+  h2 { margin: 26px 0 10px; font-size: 15px; font-weight: 600; display: flex; align-items: center; }
+  h2 .right { margin-left: auto; }
+  .card { background: var(--surface); border-radius: 16px; padding: 4px 18px; }
+  .row { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .row .text { flex: 1; min-width: 0; }
+  .row .text b { display: block; font-weight: 600; }
+  .row .text small { color: var(--muted); font-size: 14px; }
+  .row code { font: 13px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .pill { padding: 7px 16px; border-radius: 99px; background: var(--surface-2); font-weight: 600; font-size: 14px; white-space: nowrap; }
+  .pill.main { background: var(--accent); color: var(--on-accent); }
+  .pill.danger { background: var(--danger-soft); color: var(--danger); }
+  .status { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--muted); }
+  .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .status.ok i { background: var(--ok); } .status.bad i { background: var(--danger); }
+  .switch { width: 42px; height: 24px; border-radius: 99px; background: var(--surface-2); position: relative; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--muted); }
+  .switch.on { background: var(--accent); } .switch.on::after { left: 21px; background: var(--on-accent); }
+  select, input, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+  textarea, input.wide { width: 100%; }
+  textarea { font: 13px/1.5 var(--mono); min-height: 96px; resize: vertical; }
+  label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+  .steps { display: flex; gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; font-size: 13px; color: var(--faint); }
+  .steps li { flex: 1; padding: 8px 12px; border-radius: 10px; background: var(--surface); }
+  .steps li.now { color: var(--ink); background: var(--surface-2); }
+  .steps b { display: block; font-size: 12px; color: var(--muted); font-weight: 500; }
+  .tabs { display: inline-flex; background: var(--bg); border-radius: 99px; padding: 3px; margin: 10px 0 2px; }
+  .tabs button { padding: 5px 14px; border-radius: 99px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .tabs button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+  .preview { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg); font: 13px/1.6 var(--mono); }
+  .preview span { color: var(--muted); display: inline-block; width: 92px; font-family: -apple-system, system-ui, sans-serif; }
+  .bots { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .bots span { padding: 5px 12px; border-radius: 99px; background: var(--bg); font-size: 14px; border: 1px solid var(--line); }
+  .bots span.on { border-color: var(--accent); }
+  .actions { display: flex; gap: 10px; margin: 18px 0 6px; }
+  .empty { color: var(--muted); padding: 16px 0; }
+</style>
+</head>
+<body>
+
+<p class="note"><b>Esboço, não é o app.</b> Clique nas seções à esquerda. As marcadas "depois" são etapas futuras: mostro só o que cada uma teria. Em <b>Conectores</b>, clique em "Adicionar conector" para ver o formulário novo.</p>
+
+<div class="frame">
+  <nav class="nav" aria-label="Seções das configurações">
+    <div class="group"><div class="tile"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg></div><div><strong>Este computador</strong><span>3 bots</span></div></div>
+    <button class="item" data-go="conectores" aria-current="true"><svg viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v5a5 5 0 0 1-10 0zM12 17v4"/></svg>Conectores</button>
+    <button class="item later" data-go="ia"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16v4M17 18h4"/></svg>IA<span class="tag">depois</span></button>
+    <button class="item later" data-go="voce"><svg viewBox="0 0 24 24"><rect x="5" y="9" width="14" height="10" rx="3"/><path d="M12 9V5M9 14v1M15 14v1"/></svg>Você e seus bots<span class="tag">depois</span></button>
+    <button class="item later" data-go="gastos"><svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="5"/><path d="M14.5 10.2A5 5 0 1 1 10 19"/></svg>Gastos<span class="tag">depois</span></button>
+    <button class="item later" data-go="importar"><svg viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg>Importar e exportar<span class="tag">depois</span></button>
+    <button class="item later" data-go="dados"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="5" rx="1"/><path d="M5 9v10h14V9M10 13h4"/></svg>Dados<span class="tag">depois</span></button>
+
+    <div class="group"><div class="tile"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M3 12h18"/></svg></div><div><strong>Este app</strong><span>Trama 0.1.0</span></div></div>
+    <button class="item later" data-go="geral"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Geral<span class="tag">depois</span></button>
+    <button class="item later" data-go="aparencia"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-.5-2 1-2h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="8" r="1"/><circle cx="16" cy="11" r="1"/></svg>Aparência<span class="tag">depois</span></button>
+    <button class="item later" data-go="privacidade"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>Privacidade e sobre<span class="tag">depois</span></button>
+  </nav>
+
+  <div class="page">
+    <button class="close" aria-label="Fechar">×</button>
+
+    <!-- ============ Conectores: a lista ============ -->
+    <section id="conectores" class="on">
+      <h1>Conectores</h1>
+      <p class="sub">Um conector dá ferramentas aos bots: ler arquivos, consultar notas, buscar na web. Tecnicamente é um servidor MCP.</p>
+
+      <h2>Neste computador <button class="pill main right" data-go="adicionar">+ Adicionar conector</button></h2>
+      <div class="card">
+        <div class="row">
+          <div class="text"><b>notes</b><small>Lê as notas de exemplo (somente leitura). Vem com o Trama.</small><br><span class="status ok"><i></i>Funcionando · 2 ferramentas · usado por Tars</span></div>
+          <button class="pill">Testar</button>
+        </div>
+        <div class="row">
+          <div class="text"><b>meus-arquivos</b><small>Arquivos da pasta Documentos</small><br><code>npx -y @modelcontextprotocol/server-filesystem /Users/voce/Documents</code><br><span class="status ok"><i></i>Funcionando · 11 ferramentas · usado por 2 bots</span></div>
+          <button class="pill">Testar</button><button class="pill">Bots…</button><button class="pill danger">Remover</button>
+        </div>
+        <div class="row">
+          <div class="text"><b>busca</b><small>Busca na web</small><br><code>uvx mcp-server-busca</code> · <code>Variáveis: BUSCA_KEY</code><br><span class="status bad"><i></i>Não respondeu · confira se o comando existe neste computador</span></div>
+          <button class="pill">Testar</button><button class="pill">Bots…</button><button class="pill danger">Remover</button>
+        </div>
+      </div>
+      <p class="hint">O estado de cada conector aparece sozinho ao abrir a tela; "Testar" repete a checagem. "Bots…" liga ou desliga o conector em cada bot sem abrir o editor de bot.</p>
+    </section>
+
+    <!-- ============ Conectores: adicionar ============ -->
+    <section id="adicionar">
+      <h1>Adicionar conector</h1>
+      <p class="sub">Um conector é um programa que roda neste computador. Por isso o Trama sempre pede a sua confirmação numa caixa do sistema.</p>
+
+      <ol class="steps">
+        <li class="now"><b>Passo 1</b>Dizer qual é o conector</li>
+        <li><b>Passo 2</b>Confirmar na caixa do sistema</li>
+        <li><b>Passo 3</b>Escolher os bots que usam</li>
+      </ol>
+
+      <div class="card" style="padding:16px 18px">
+        <b>Como você quer informar?</b><br>
+        <div class="tabs">
+          <button aria-pressed="true">Colar a linha de comando</button>
+          <button aria-pressed="false">Colar a configuração (JSON)</button>
+          <button aria-pressed="false">Preencher campo a campo</button>
+        </div>
+        <p class="hint">A página do conector quase sempre traz uma linha de comando ou um bloco <code>"mcpServers"</code>. Cole do jeito que está: o Trama separa o programa, os argumentos e as variáveis.</p>
+
+        <label for="linha">Linha de comando</label>
+        <textarea id="linha">npx -y @modelcontextprotocol/server-filesystem "/Users/voce/Meus Documentos"</textarea>
+
+        <div class="preview" aria-label="Como o Trama entendeu">
+          <span>Programa</span>npx<br>
+          <span>Argumento 1</span>-y<br>
+          <span>Argumento 2</span>@modelcontextprotocol/server-filesystem<br>
+          <span>Argumento 3</span>/Users/voce/Meus Documentos<br>
+          <span>Variáveis</span>nenhuma
+        </div>
+        <p class="hint">Confira acima: é isto que vai aparecer na caixa do sistema e é isto que vai rodar.</p>
+
+        <label for="nome">Nome</label>
+        <input id="nome" class="wide" value="server-filesystem">
+        <p class="hint">Sugerido a partir do comando. Letras minúsculas, números e hífen.</p>
+
+        <label for="desc">Para que serve (opcional)</label>
+        <input id="desc" class="wide" placeholder="Arquivos da pasta Documentos">
+
+        <label>Variáveis de ambiente <button class="pill" style="margin-left:8px;padding:3px 12px">+ variável</button></label>
+        <p class="hint">Uma linha por variável, com nome e valor em campos separados. O valor fica escondido depois de salvo.</p>
+      </div>
+
+      <div class="actions"><button class="pill main">Continuar: confirmar na caixa do sistema…</button><button class="pill" data-go="conectores">Cancelar</button></div>
+
+      <h2>Passo 3, depois da confirmação</h2>
+      <div class="card" style="padding:16px 18px">
+        <span class="status ok"><i></i>"server-filesystem" adicionado e funcionando · 11 ferramentas</span>
+        <label>Quais bots podem usar?</label>
+        <div class="bots"><span class="on">✓ Tars</span><span>Redator</span><span>Pauteiro</span></div>
+        <div class="actions"><button class="pill main">Concluir</button></div>
+      </div>
+    </section>
+
+    <!-- ============ As outras seções: o que cada uma teria ============ -->
+    <section id="ia">
+      <h1>IA</h1><p class="sub">Os engines que os bots usam. Sempre com o login da sua assinatura: o Trama não pede nem guarda chave de API.</p>
+      <h2>Engines <button class="pill right">Verificar novamente</button></h2>
+      <div class="card">
+        <div class="row"><div class="text"><b>Claude</b><span class="status ok"><i></i>Pronto · instalado e logado</span></div><button class="pill">Como trocar de conta</button></div>
+        <div class="row"><div class="text"><b>Codex</b><span class="status"><i></i>Não instalado</span></div><button class="pill">Como instalar</button></div>
+      </div>
+      <h2>Roteador (modo Automático)</h2>
+      <div class="card">
+        <div class="row"><div class="text"><b>Tabela de modelos</b><small>Notas e custo de cada modelo, usados para escolher em bots no Automático.</small></div><button class="pill">Abrir arquivo</button></div>
+      </div>
+    </section>
+
+    <section id="voce">
+      <h1>Você e seus bots</h1><p class="sub">O que todos os bots deste computador sabem sobre você, e ajustes que valem para todos.</p>
+      <h2>Sobre você</h2>
+      <div class="card" style="padding:14px 18px"><label>Seu nome</label><input class="wide" value="Mateus"><label>Sobre mim</label><textarea style="font-family:inherit" placeholder="Compartilhado com todos os bots."></textarea><label>Regras para todos os bots</label><textarea style="font-family:inherit" placeholder="Todos os bots seguem estas regras. Quando divergem, valem as instruções do próprio bot."></textarea></div>
+      <h2>Novos bots</h2>
+      <div class="card"><div class="row"><div class="text"><b>Modelo de um bot novo</b><small>Com o que um bot começa ao ser criado.</small></div><select><option>Automático</option></select></div></div>
+      <h2>Limites</h2>
+      <div class="card">
+        <div class="row"><div class="text"><b>Limite de tempo das ferramentas</b><small>Quanto uma ferramenta pode rodar antes de ser parada.</small></div><input size="3" value="10"> min</div>
+        <div class="row"><div class="text"><b>Tempo esperando sua aprovação</b><small>Depois disso, o pedido de uma ferramenta sensível é negado.</small></div><input size="3" value="10"> min</div>
+      </div>
+    </section>
+
+    <section id="gastos">
+      <h1>Gastos</h1><p class="sub">Quanto cada bot consumiu, pelos pesos de custo da tabela de modelos. É uma estimativa: a assinatura não informa valores.</p>
+      <div class="card"><div class="row"><div class="text"><b>Esta semana</b><small>Tars 62% · Redator 30% · Pauteiro 8%</small></div><select><option>Esta semana</option></select></div></div>
+    </section>
+
+    <section id="importar">
+      <h1>Importar e exportar</h1><p class="sub">Levar seus bots e conectores para outro computador, ou guardar uma cópia.</p>
+      <div class="card">
+        <div class="row"><div class="text"><b>Exportar bots</b><small>Um arquivo com nomes, instruções e modelos. Sem conversas.</small></div><button class="pill">Exportar…</button></div>
+        <div class="row"><div class="text"><b>Importar bots</b><small>Cria os bots que ainda não existem.</small></div><button class="pill">Importar…</button></div>
+      </div>
+    </section>
+
+    <section id="dados">
+      <h1>Dados</h1><p class="sub">Tudo fica neste computador, em <code>~/.trama</code>.</p>
+      <div class="card">
+        <div class="row"><div class="text"><b>Conversas</b><small>42 conversas · 3,1 MB</small></div><button class="pill">Abrir pasta</button></div>
+        <div class="row"><div class="text"><b>Conversas de bots apagados</b><small>5 conversas sem bot</small></div><button class="pill danger">Apagar…</button></div>
+        <div class="row"><div class="text"><b>Registro do núcleo</b><small>Onde ficam os erros quando algo não funciona.</small></div><button class="pill">Mostrar arquivo</button></div>
+      </div>
+    </section>
+
+    <section id="geral">
+      <h1>Geral</h1><p class="sub">Trama neste computador.</p>
+      <h2>Idioma e digitação</h2>
+      <div class="card">
+        <div class="row"><div class="text"><b>Idioma</b></div><select><option>Seguir o sistema</option><option>Português</option><option>English</option></select></div>
+        <div class="row"><div class="text"><b>Enviar mensagens com</b></div><select><option>Enter</option><option>⌘+Enter</option></select></div>
+      </div>
+      <h2>Notificações</h2>
+      <div class="card">
+        <div class="row"><div class="text"><b>Avisar quando um bot termina ou precisa de você</b><small>Só com a janela em segundo plano.</small></div><span class="switch on"></span></div>
+        <div class="row"><div class="text"><b>Som</b></div><span class="switch"></span></div>
+      </div>
+      <h2>Inicialização</h2>
+      <div class="card"><div class="row"><div class="text"><b>Abrir ao iniciar sessão</b></div><span class="switch"></span></div></div>
+    </section>
+
+    <section id="aparencia">
+      <h1>Aparência</h1><p class="sub">O Trama é sempre escuro, em preto, cinza e prata. Aqui ficam os ajustes de leitura.</p>
+      <div class="card">
+        <div class="row"><div class="text"><b>Chamadas de ferramenta</b><small>Mostra cada ferramenta que um bot usa. Erros e aprovações sempre aparecem.</small></div><span class="switch on"></span></div>
+        <div class="row"><div class="text"><b>Tamanho do texto do chat</b></div><select><option>Médio</option></select></div>
+        <div class="row"><div class="text"><b>Largura do chat</b></div><select><option>Padrão</option></select></div>
+      </div>
+    </section>
+
+    <section id="privacidade">
+      <h1>Privacidade e sobre</h1><p class="sub">O que sai deste computador e o que não sai.</p>
+      <div class="card">
+        <div class="row"><div class="text"><b>O que sai</b><small>Só o que cada engine envia ao próprio serviço (suas mensagens e o que as ferramentas leram), pela sua assinatura.</small></div></div>
+        <div class="row"><div class="text"><b>O que fica</b><small>Bots, conversas, conectores e variáveis: em arquivos neste computador. O Trama não tem servidor nem telemetria.</small></div></div>
+        <div class="row"><div class="text"><b>Versão</b><small>Trama 0.1.0</small></div></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+  // Only to move between the sketches.
+  const show = (id) => {
+    document.querySelectorAll('.page > section').forEach((s) => s.classList.toggle('on', s.id === id));
+    const nav = id === 'adicionar' ? 'conectores' : id;
+    document.querySelectorAll('.nav .item').forEach((b) => b.setAttribute('aria-current', String(b.dataset.go === nav)));
+    document.querySelector('.page').scrollTop = 0;
+  };
+  document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)));
+</script>
+</body>
+</html>
