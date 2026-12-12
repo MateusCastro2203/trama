@@ -68,6 +68,7 @@ TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens
 - `open` from a terminal hands the app the terminal's `PATH`: it does not imitate Finder. To test the Finder case, start `Trama.app/Contents/MacOS/Trama` with `PATH=/usr/bin:/bin`.
 - The packaged app writes the core's stderr to `<userData>/logs/core.log`; unpackaged runs write it too, under their own `--user-data-dir`.
 - The MCP catalog is one object changed in place (`UserMcpServers.entries`): the registry, the gateway and the connector pool all read it live, so a server added or removed needs no restart.
+- The whole path from the page's request to the core (`createMcpAdder` in `desktop/mcp-confirm.mjs`) is a plain function with `fetch` and the box injected: test it there, not through Electron.
 - What the native box shows is what is stored and run: neither the shell nor the core trims or rewrites a command, argument or variable. A check that would change the text belongs before the box, as a refusal.
 - The values of a server's variables never go back to the page (`envNames` only); the file is mode 0600.
 - A native dialog cannot be clicked from a test: a script that drives the app replaces `dialog.showMessageBox` before importing `desktop/main.mjs`.

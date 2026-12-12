@@ -61,7 +61,8 @@ if (stale.length > 0) {
 const token = process.env.TRAMA_TOKEN;
 if (!token) fail('TRAMA_TOKEN is required; the desktop shell generates one per launch');
 // The shell's own secret: what lets it, and never the page, add an MCP server.
-// Read once and removed, so no process the core starts can inherit it.
+// Read once and removed, so no process the core starts inherits it. This is not a wall against a
+// process of the same user (it can read this process's first environment): it keeps the page out.
 const shellToken = (process.env.TRAMA_SHELL_TOKEN ?? '') === '' ? null : process.env.TRAMA_SHELL_TOKEN!;
 delete process.env.TRAMA_SHELL_TOKEN;
 if (shellToken === token) fail('TRAMA_SHELL_TOKEN must differ from TRAMA_TOKEN');

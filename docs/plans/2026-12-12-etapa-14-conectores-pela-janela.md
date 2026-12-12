@@ -44,8 +44,8 @@ formulário (página) ──IPC──▶ casca: caixa nativa "Adicionar este com
    nomes. Podem conter segredo de um serviço pessoal.
 6. **`node` como comando** continua significando "o Node do próprio app". Qualquer outro comando é
    procurado no `PATH` do núcleo; caminho de arquivo tem de ser absoluto.
-7. **Limites:** 30 conectores da pessoa; comando, argumentos e variáveis somam no máximo 2000
-   caracteres (cabem inteiros na caixa).
+7. **Limites:** 30 conectores da pessoa; até 20 argumentos e 10 variáveis; comando, argumentos e
+   variáveis somam no máximo 1000 caracteres (cabem inteiros na caixa).
 8. **Testar** é um botão: sobe o conector e lista as ferramentas, ou diz que não respondeu.
 9. Sem a casca (página aberta fora do app) a tela lista e testa, mas não adiciona.
 
@@ -76,13 +76,32 @@ formulário (página) ──IPC──▶ casca: caixa nativa "Adicionar este com
 - **Catálogo vivo:** um objeto só, alterado no lugar. Registry e gateway passaram a aceitar uma função/consulta em vez de uma lista fixa.
 - **A casca reconstrói o que a página mandou** em valores simples (`normalizeMcpInput`) antes de mostrar: o texto mostrado e o enviado saem da mesma cópia.
 - **Uma caixa por vez**; pedido com outra aberta responde `busy`. Só o quadro principal da página do app pode pedir.
-- **Limite baixou de 4000 para 2000 caracteres** (comando + argumentos + variáveis): a caixa do sistema não rola.
+- **Limite baixou de 4000 para 2000 e, na revisão, para 1000 caracteres** (comando + argumentos + variáveis): a caixa do sistema não rola.
 - **Sem esboço em `docs/mockups`:** a tela reusa o formulário dos editores, sem visual novo. Se o Mateus quiser outro desenho, o esboço vem antes.
 - **A caixa mostra o valor das variáveis** (a pessoa acabou de digitar e precisa conferir o que roda); depois de salvo a tela mostra só os nomes.
 
 ## Conferido no app real (pasta isolada)
 
 Roteiro com `dialog.showMessageBox` trocado por uma resposta programada (a caixa nativa não dá para clicar de um teste): com "Cancelar", nada é adicionado; com "Adicionar", `minhas-notas` (`node` + `mcp-servers/notes.mjs`) aparece na lista, "Testar" lista `list_notes, read_note`, o editor de bot já oferece o conector, e "Remover" o tira. A página sozinha, com o token da janela (e também mandando o token no cabeçalho da casca), recebe 403. `window.trama` tem só `apiBase`, `token` e `addMcpServer`. Arquivo `mcp-servers.json` em modo 0600. **Não conferido por mim:** a caixa nativa de verdade na tela (texto conferido, aparência não).
+
+## Revisão independente
+
+Não achou caminho para quem só tem o token da janela cadastrar um comando ou trocar o que um nome roda. Três importantes, corrigidos com teste antes:
+- **A caixa podia ficar mais alta que a tela** (50 argumentos + 50 variáveis = 108 linhas), escondendo um argumento. Limites agora: 20 argumentos, 10 variáveis, 1000 caracteres.
+- **O caminho da casca não tinha teste automático.** Virou `createMcpAdder`, função pura: "não" não envia nada, recusa do núcleo não abre caixa, uma caixa por vez, o texto mostrado é o enviado, só o último pedido leva o segredo.
+- **Dois testes não falhavam pelo que diziam.** O do limite usa agora o próprio limite (um a menos passa, um a mais não). O do segredo no ambiente do engine continua verdadeiro pelo comportamento, mas quem o garante é o filtro `TRAMA_` do driver; o `delete` no núcleo é uma segunda camada sem teste próprio.
+
+Menores corrigidos junto: caminho relativo como comando é recusado (decisão 6 não era cumprida); `ELECTRON_RUN_AS_NODE` como variável é recusado (a caixa mostraria um valor que não roda); a caixa escreve como código muito mais caracteres invisíveis (formato, marcas combinantes, seletores de variação, tags, espaços que não são o comum); a descrição aparece na caixa e tem de ser uma linha; pausa de 2 s depois de um "não", para a página não reabrir a caixa em laço.
+
+Menores que ficaram:
+- `mcp-servers.json` sem permissão de leitura derruba o núcleo (deveria abrir só com os de fábrica); um segundo `.broken` sobrescreve o primeiro;
+- o segredo da casca continua visível no ambiente inicial do processo do núcleo para outro processo do mesmo usuário (passar por stdin fecharia);
+- resultado de "Testar" fica na tela se o conector for removido e outro de mesmo nome adicionado;
+- o formulário não permite argumento vazio;
+- bot que ainda cita um nome removido ganha as ferramentas de um conector novo com o mesmo nome, sem aviso na caixa;
+- letras parecidas de outros alfabetos (homóglifos) não são marcadas na caixa;
+- a recusa `forbidden` (quadro que não é o principal, URL que não é do app) fica em `main.mjs`, sem teste automático;
+- a altura real da caixa nativa com o conteúdo máximo não foi medida na tela.
 
 ## Fora desta etapa
 

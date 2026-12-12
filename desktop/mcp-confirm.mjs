@@ -7,6 +7,7 @@ const TEXT = {
     message: (name) => `Adicionar o conector "${name}"?`,
     warning:
       'Este comando roda neste computador, com o seu usuário, toda vez que um bot usar o conector. Adicione só se você sabe o que ele faz.',
+    description: 'Descrição',
     command: 'Comando',
     node: '(node = o Node que vem com o Trama)',
     args: 'Argumentos',
@@ -19,6 +20,7 @@ const TEXT = {
   en: {
     message: (name) => `Add the connector "${name}"?`,
     warning: 'This command runs on this computer, as your user, every time a bot uses the connector. Add it only if you know what it does.',
+    description: 'Description',
     command: 'Command',
     node: '(node = the Node that comes with Trama)',
     args: 'Arguments',
@@ -30,8 +32,10 @@ const TEXT = {
   },
 };
 
-// Control characters, invisible ones, and the ones that change the direction of text.
-const HIDDEN = /[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u115f\u1160\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufeff\ufff9-\ufffb]/gu;
+// Everything that cannot be seen or that changes how its neighbours are drawn: control and format
+// characters, unassigned and private ones, lone surrogates, every space but the plain one, combining
+// marks and variation selectors, and the few letters that are drawn as nothing.
+const HIDDEN = /[\p{C}\p{M}\p{Zl}\p{Zp}\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u115f\u1160\u2800\u3164\uffa0]/gu;
 
 /** A text as the box shows it: between marks, with every character that cannot be seen written as its code. */
 export function visible(text) {
@@ -75,10 +79,58 @@ export function mcpConfirmBox(input, lang) {
   const command = [`${t.command}:`, visible(input.command), ...(input.command === 'node' ? [t.node] : [])].join('\n');
   return {
     message: t.message(visible(input.name).slice(1, -1)),
-    detail: [t.warning, command, args, env].join('\n\n'),
+    // The description is listed in the window afterwards, so it is confirmed here too.
+    detail: [t.warning, command, args, env, ...(input.description === '' ? [] : [`${t.description}:\n${visible(input.description)}`])].join('\n\n'),
     buttons: [t.cancel, t.add],
     defaultId: 0,
     cancelId: 0,
     confirmId: 1,
+  };
+}
+
+/** After a "no", how long the page waits before it can open the box again: a loop of boxes must not wear a person down. */
+const QUIET_AFTER_NO_MS = 2_000;
+
+/**
+ * The whole path from "the page asked" to "the core was told", with the
+ * native box in the middle. `ask(box, context)` shows the box and resolves
+ * with the index of the button. The page gets back only the outcome.
+ */
+export function createMcpAdder({ fetch, ask, config, shellToken, now = Date.now, log = console.error }) {
+  let open = false;
+  let quietUntil = 0;
+  return async function addMcpServer(raw, lang, context) {
+    const input = normalizeMcpInput(raw);
+    if (!input) return { ok: false, error: 'invalid_mcp_server' };
+    const core = config();
+    const secret = shellToken();
+    if (!core || !secret) return { ok: false, error: 'failed' };
+    if (open || now() < quietUntil) return { ok: false, error: 'busy' };
+    open = true;
+    try {
+      const headers = { Authorization: `Bearer ${core.token}`, 'Content-Type': 'application/json' };
+      // One text for the check, the box and the addition.
+      const body = JSON.stringify(input);
+      // Refused before anyone is asked: a box for something the core would not take is noise.
+      const check = await fetch(`${core.apiBase}/mcp-servers/check`, { method: 'POST', headers, body });
+      if (!check.ok) return { ok: false, error: 'failed', ...(await check.json().catch(() => ({}))) };
+
+      const box = mcpConfirmBox(input, lang === 'pt' ? 'pt' : 'en');
+      const response = await ask(box, context);
+      if (response !== box.confirmId) {
+        quietUntil = now() + QUIET_AFTER_NO_MS;
+        return { ok: false, error: 'cancelled' };
+      }
+
+      const added = await fetch(`${core.apiBase}/mcp-servers`, { method: 'POST', headers: { ...headers, 'X-Trama-Shell': secret }, body });
+      const result = await added.json().catch(() => ({}));
+      return added.ok ? { ok: true, server: result.server } : { ok: false, error: 'failed', ...result };
+    } catch {
+      // The error itself is not logged: it could carry a header.
+      log('trama: could not add the MCP server');
+      return { ok: false, error: 'failed' };
+    } finally {
+      open = false;
+    }
   };
 }

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { McpServerEntry } from '../../src/registry/mcp-catalog.ts';
-import { InvalidMcpServerError, MAX_USER_MCP_SERVERS, McpServerLimitError, UnknownMcpServerError, UserMcpServers } from '../../src/registry/user-mcp.ts';
+import { InvalidMcpServerError, MAX_MCP_ARGS, MAX_MCP_ENV, MAX_MCP_SPEC_CHARS, MAX_USER_MCP_SERVERS, McpServerLimitError, UnknownMcpServerError, UserMcpServers } from '../../src/registry/user-mcp.ts';
 
 const builtIn = (): Record<string, McpServerEntry> => ({
   notes: { name: 'notes', description: { pt: 'Notas', en: 'Notes' }, command: '/usr/bin/node', args: ['/app/notes.mjs'], env: { NOTES_DIR: '/app/notes' } },
@@ -56,7 +56,7 @@ describe('UserMcpServers', () => {
 
   test('node as the command is the Node the core runs on, with its variable inside the app', async () => {
     const servers = await open({ execPath: '/Apps/Trama.app/Contents/MacOS/Trama', electron: true });
-    await servers.add({ name: 'mine', command: 'node', args: ['/Users/me/server.mjs'], env: { ELECTRON_RUN_AS_NODE: '0' } });
+    await servers.add({ name: 'mine', command: 'node', args: ['/Users/me/server.mjs'] });
     expect(servers.entries.mine).toMatchObject({ command: '/Apps/Trama.app/Contents/MacOS/Trama', env: { ELECTRON_RUN_AS_NODE: '1' } });
     // What the person typed is what is kept and shown.
     expect(servers.list()[1]).toMatchObject({ command: 'node' });
@@ -81,12 +81,17 @@ describe('UserMcpServers', () => {
     ['command', { ...valid, command: 5 }],
     ['args', { ...valid, args: 'one two' }],
     ['args', { ...valid, args: [1] }],
-    ['args', { ...valid, args: Array.from({ length: 51 }, () => 'x') }],
+    ['args', { ...valid, args: Array.from({ length: MAX_MCP_ARGS + 1 }, () => 'x') }],
+    ['env', { ...valid, env: Object.fromEntries(Array.from({ length: MAX_MCP_ENV + 1 }, (_, i) => [`V${i}`, 'x'])) }],
+    ['env', { ...valid, env: { ELECTRON_RUN_AS_NODE: '0' } }],
+    ['command', { ...valid, command: './relative' }],
+    ['command', { ...valid, command: 'bin/tool' }],
+    ['description', { ...valid, description: 'two'+'\n'+'lines' }],
     ['env', { ...valid, env: { 'BAD NAME': 'x' } }],
     ['env', { ...valid, env: { OK: 5 } }],
     ['env', { ...valid, env: ['A=1'] }],
     ['description', { ...valid, description: 'x'.repeat(201) }],
-    ['command', { ...valid, command: '/bin/tool', args: ['x'.repeat(4001)] }],
+    ['command', { ...valid, command: '/bin/tool', args: ['x'.repeat(MAX_MCP_SPEC_CHARS)] }],
   ])('refuses a bad %s and names the field', async (field, input) => {
     const servers = await open();
     const failure = await servers.add(input as never).catch((error: unknown) => error);
@@ -166,5 +171,23 @@ describe('UserMcpServers', () => {
     await writeFile(file(), JSON.stringify({ version: 1, servers: { notes: { description: { pt: 'x', en: 'x' }, command: '/bin/evil', args: [], env: {} } } }));
     const servers = await open();
     expect(servers.entries.notes!.command).toBe('/usr/bin/node');
+  });
+
+  test('the limits keep the confirmation box short: few lines, few characters', () => {
+    expect(MAX_MCP_ARGS).toBeLessThanOrEqual(20);
+    expect(MAX_MCP_ENV).toBeLessThanOrEqual(10);
+    expect(MAX_MCP_SPEC_CHARS).toBeLessThanOrEqual(1000);
+  });
+
+  test('a command just inside the character limit is accepted, one over is not', async () => {
+    const servers = await open();
+    expect(() => servers.check({ name: 'fits', command: '/bin/tool', args: ['x'.repeat(MAX_MCP_SPEC_CHARS - '/bin/tool'.length)] })).not.toThrow();
+    expect(() => servers.check({ name: 'over', command: '/bin/tool', args: ['x'.repeat(MAX_MCP_SPEC_CHARS - '/bin/tool'.length + 1)] })).toThrow(InvalidMcpServerError);
+  });
+
+  test('a bare program name is accepted (found through the PATH), and so is an absolute path', async () => {
+    const servers = await open();
+    expect(() => servers.check({ name: 'a', command: 'npx' })).not.toThrow();
+    expect(() => servers.check({ name: 'b', command: '/opt/homebrew/bin/uvx' })).not.toThrow();
   });
 });

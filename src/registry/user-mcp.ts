@@ -12,10 +12,15 @@ import { MCP_SERVER_NAME_RE, resolveRuntime, type McpServerEntry, type Runtime }
 
 export const MAX_USER_MCP_SERVERS = 30;
 /** Command, arguments and variables together: all of it has to fit in the confirmation box. */
-export const MAX_MCP_SPEC_CHARS = 2_000;
+export const MAX_MCP_SPEC_CHARS = 1_000;
 const MAX_DESCRIPTION_CHARS = 200;
-const MAX_ARGS = 50;
-const MAX_ENV = 50;
+/** Few of each: every argument and variable is one line of the confirmation box, and the box does not scroll. */
+export const MAX_MCP_ARGS = 20;
+export const MAX_MCP_ENV = 10;
+const MAX_ARGS = MAX_MCP_ARGS;
+const MAX_ENV = MAX_MCP_ENV;
+/** Set by the core itself for a `node` server inside the app: a value typed here would be shown and then not used. */
+const RESERVED_ENV = new Set(['ELECTRON_RUN_AS_NODE']);
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,99}$/;
 
 /** What the person types. Nothing in it is trimmed or changed before it is stored. */
@@ -174,14 +179,18 @@ export class UserMcpServers {
     if (this.has(name)) throw new InvalidMcpServerError('name', 'another MCP server already has this name');
 
     const description = raw.description ?? '';
-    if (typeof description !== 'string' || description.length > MAX_DESCRIPTION_CHARS) {
-      throw new InvalidMcpServerError('description', `the description can have at most ${MAX_DESCRIPTION_CHARS} characters`);
+    if (typeof description !== 'string' || description.length > MAX_DESCRIPTION_CHARS || /[\r\n\0]/.test(description)) {
+      throw new InvalidMcpServerError('description', `the description is one line of at most ${MAX_DESCRIPTION_CHARS} characters`);
     }
 
     // Shown and run exactly as typed, so what would not be seen in the box is refused: edges of space, line breaks.
     const command = raw.command;
     if (typeof command !== 'string' || command === '' || command !== command.trim() || /[\r\n\0]/.test(command)) {
       throw new InvalidMcpServerError('command', 'the command is one line with no space at either end');
+    }
+    // A relative path would be resolved against a folder the box does not show.
+    if (command.includes('/') && !command.startsWith('/')) {
+      throw new InvalidMcpServerError('command', 'the command is a program name or an absolute path');
     }
 
     const args = raw.args ?? [];
@@ -195,7 +204,7 @@ export class UserMcpServers {
       env === null ||
       Array.isArray(env) ||
       Object.keys(env).length > MAX_ENV ||
-      Object.entries(env).some(([key, value]) => !ENV_NAME_RE.test(key) || typeof value !== 'string' || value.includes('\0'))
+      Object.entries(env).some(([key, value]) => !ENV_NAME_RE.test(key) || RESERVED_ENV.has(key) || typeof value !== 'string' || value.includes('\0'))
     ) {
       throw new InvalidMcpServerError('env', `the variables are at most ${MAX_ENV} names with a text each`);
     }
