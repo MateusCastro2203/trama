@@ -2,10 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ThreadState, ToolCall } from '../../../src/core/fold.ts';
 import type { BotConfig } from '../../../src/harness/harness.ts';
 import type { ModelTable } from '../../../src/router/models.ts';
+import { avatarOf } from '../../../src/registry/avatars.ts';
 import { requestCost } from '../../../src/team/measure.ts';
 import { ApiError, type Decision } from '../api.ts';
 import { errorText, useT } from '../i18n/index.ts';
 import type { Dict } from '../i18n/pt.ts';
+import { Avatar } from './Avatar.tsx';
+import { BlackHole } from './BlackHole.tsx';
 
 /** Engine failures the window knows how to say in the person's language; the rest is shown as it came. */
 function failureText(t: Dict, error: string): string {
@@ -73,6 +76,7 @@ function ApprovalCard(props: {
 
   return (
     <li className="approval" role="group" aria-label={t.approval.title(props.botName, tool.name)}>
+      <p className="approval-kicker">{t.approval.asks}</p>
       <p className="approval-title">
         {t.approval.wants(props.botName)} <code>{visible(tool.name)}</code>
       </p>
@@ -179,7 +183,10 @@ export function Thread(props: {
       }}
     >
       {messages.length === 0 ? (
-        <p className="notice">{props.group ? t.emptyGroup(props.title ?? '') : t.emptyThread(props.bot?.name ?? '')}</p>
+        <div className="thread-empty">
+          <BlackHole />
+          <p className="notice">{props.group ? t.emptyGroup(props.title ?? '') : t.emptyThread(props.bot?.name ?? '')}</p>
+        </div>
       ) : (
         <ol>
           {messages.map((message) => (
@@ -190,7 +197,13 @@ export function Thread(props: {
               data-status={message.status}
               data-child={message.parentTurnId !== null ? 'true' : undefined}
             >
-              <span className="author">{message.role === 'user' ? t.you : nameOf(message.botId)}</span>
+              <span className="who">
+                {message.role === 'bot' && message.botId !== null && (
+                  // A bot that was deleted keeps the face its id gives it.
+                  <Avatar kind={avatarOf(props.bots.find((bot) => bot.id === message.botId) ?? { id: message.botId })} size="sm" />
+                )}
+                <span className="author">{message.role === 'user' ? t.you : nameOf(message.botId)}</span>
+              </span>
               {props.group && message.role === 'user' && message.to !== null && <span className="sent-to">{t.sentTo(nameOf(message.to))}</span>}
               {message.task !== null && (
                 <p className="task">
@@ -212,7 +225,12 @@ export function Thread(props: {
               )}
               <div className="bubble">
                 {message.text}
-                {message.status === 'streaming' && <span className="cursor" aria-label={t.working} />}
+                {message.status === 'streaming' &&
+                  (message.text === '' ? (
+                    <span className="orbit" role="img" aria-label={t.working} />
+                  ) : (
+                    <span className="cursor" aria-label={t.working} />
+                  ))}
               </div>
               {message.route !== null && (
                 <p className="route">

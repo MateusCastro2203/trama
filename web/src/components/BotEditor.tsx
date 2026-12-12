@@ -6,13 +6,15 @@
 // never describe how one is started.
 
 import { useEffect, useId, useState, type FormEvent } from 'react';
+import { AVATARS, avatarOf, type Avatar as AvatarKind } from '../../../src/registry/avatars.ts';
+import { Avatar } from './Avatar.tsx';
 import type { BotConfig } from '../../../src/harness/harness.ts';
 import type { InternalTool } from '../../../src/registry/registry.ts';
 import { ApiError, type Api, type ConnectorTool, type EngineInfo, type McpServerInfo, type ModelTable } from '../api.ts';
 import { errorText, useT } from '../i18n/index.ts';
 
-type Field = 'name' | 'instructions' | 'model' | 'mcpServers' | 'internalTools' | 'sensitiveTools' | 'allowedEngines';
-const FIELDS: readonly string[] = ['name', 'instructions', 'model', 'mcpServers', 'internalTools', 'sensitiveTools', 'allowedEngines'];
+type Field = 'name' | 'instructions' | 'model' | 'mcpServers' | 'internalTools' | 'sensitiveTools' | 'allowedEngines' | 'avatar';
+const FIELDS: readonly string[] = ['name', 'instructions', 'model', 'mcpServers', 'internalTools', 'sensitiveTools', 'allowedEngines', 'avatar'];
 /** In the engine list, the choice that hands the model to the router. Also what such a bot has as its model. */
 const AUTO = 'auto';
 const TASK_TYPES = ['conversation', 'extraction', 'synthesis', 'code', 'reasoning'] as const;
@@ -47,6 +49,9 @@ export function BotEditor(props: {
   const [internal, setInternal] = useState<string[]>(bot?.internalTools ?? []);
   const [sensitive, setSensitive] = useState<string[]>(bot?.sensitiveTools ?? []);
   const [allowed, setAllowed] = useState<string[]>(bot?.allowedEngines ?? []);
+  /** Null: none chosen, so none is sent and the window keeps showing the one from the id. */
+  const [avatar, setAvatar] = useState<AvatarKind | null>(bot?.avatar ?? null);
+  const shownAvatar = avatar ?? (bot ? avatarOf(bot) : null);
   /** What was chosen before switching to automatic, so switching back does not lose it. */
   const [lastFixed, setLastFixed] = useState<{ engine: string; model: string } | null>(null);
   /** The router's table, asked for only when automatic is chosen. */
@@ -255,6 +260,7 @@ export function BotEditor(props: {
       sensitiveTools: sensitive,
       // The list only means something to the router.
       allowedEngines: isAuto ? allowed : [],
+      ...(avatar === null ? {} : { avatar }),
     };
     try {
       props.onSaved(bot ? await api.updateBot(bot.id, input) : await api.createBot(input));
@@ -307,6 +313,27 @@ export function BotEditor(props: {
         {...invalid('name')}
       />
       {errorFor('name')}
+
+      <fieldset className="avatar-field">
+        <legend id={`${ids}-avatar`}>{t.editor.avatar}</legend>
+        <div className="avatar-picker" role="radiogroup" aria-labelledby={`${ids}-avatar`}>
+          {AVATARS.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              role="radio"
+              aria-checked={shownAvatar === kind}
+              aria-label={t.editor.avatarNames[kind]}
+              title={t.editor.avatarNames[kind]}
+              onClick={() => setAvatar(kind)}
+            >
+              <Avatar kind={kind} />
+            </button>
+          ))}
+        </div>
+        <p className="field-hint">{t.editor.avatarHint}</p>
+      </fieldset>
+      {errorFor('avatar')}
 
       <label htmlFor={`${ids}-instructions`}>{t.editor.instructions}</label>
       <textarea

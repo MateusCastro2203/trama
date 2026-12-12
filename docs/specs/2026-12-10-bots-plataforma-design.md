@@ -256,6 +256,7 @@ O Mateus falou de arquitetura e resultado; estas escolhas de implementação sã
 ## 8. Decidido pelo Mateus depois da primeira versão
 
 - **Nome do app: Trama** (2026-12-12; antes Cookies-Bot, trocado na etapa 11). A pasta do código continua `bots/`.
+- **Cara do app** (etapa 12, 2026-12-12): só tema escuro, em preto, cinza e prata; um buraco negro desenhado aqui como marca; cada bot tem um avatar (oito corpos celestes em SVG); a lista lateral mostra a última frase e a hora de cada conversa. De fábrica vem um bot só, o Tars. Esboço aprovado em `docs/mockups/2026-12-12-interface-trama.html`. Busca e marca de "não lida" ficaram fora.
 - **Quem escreve o código: o Claude escreve tudo e explica.** Decisão de 2026-12-10, no lugar
   do modo misto do começo. O Claude escreve testes e código de cada etapa e explica cada peça;
   o Mateus lê, pergunta e escreve as notas de cada etapa com as próprias palavras.

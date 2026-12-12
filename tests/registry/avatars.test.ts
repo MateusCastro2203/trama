@@ -19,9 +19,9 @@ describe('avatarOf', () => {
     expect(AVATARS).toContain(avatarOf({ id: 'biscoito' }));
   });
 
-  test('different ids spread over all eight', () => {
-    const seen = new Set(Array.from({ length: 200 }, (_, i) => avatarOf({ id: `bot-${i}` })));
-    expect([...seen].sort()).toEqual([...AVATARS].sort());
+  test('different ids spread over seven of them: the ringed giant is only ever chosen, never drawn by lot', () => {
+    const seen = new Set(Array.from({ length: 400 }, (_, i) => avatarOf({ id: `bot-${i}` })));
+    expect([...seen].sort()).toEqual(AVATARS.filter((kind) => kind !== 'ringed').sort());
   });
 
   test('an avatar that is not in the list (a file edited by hand) falls back to the one from the id', () => {

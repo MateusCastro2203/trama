@@ -4,6 +4,9 @@
 export const AVATARS = ['ringed', 'moon', 'ocean', 'sun', 'ice', 'rust', 'comet', 'pulsar'] as const;
 export type Avatar = (typeof AVATARS)[number];
 
+/** The ringed giant is the face of the main bot: it is chosen, never handed out by lot. */
+const DRAWN = AVATARS.filter((kind) => kind !== 'ringed');
+
 export function isAvatar(value: unknown): value is Avatar {
   return (AVATARS as readonly unknown[]).includes(value);
 }
@@ -21,5 +24,5 @@ export function avatarOf(bot: { id: string; avatar?: Avatar | undefined }): Avat
     hash ^= bot.id.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193);
   }
-  return AVATARS[(hash >>> 0) % AVATARS.length]!;
+  return DRAWN[(hash >>> 0) % DRAWN.length]!;
 }

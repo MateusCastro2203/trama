@@ -79,16 +79,7 @@ export function Composer(props: {
           {errorText(t, errorCode)}
         </p>
       )}
-      {props.mentions && props.mentions.length > 0 && (
-        <div className="mentions" role="group" aria-label={t.mentions}>
-          {props.mentions.map((member) => (
-            <button key={member.id} type="button" className="mention" aria-label={t.mention(member.name)} onClick={() => mention(member.name)}>
-              @{member.name}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="composer-row">
+      <div className="composer-box">
         <textarea
           id="message"
           ref={field}
@@ -108,15 +99,28 @@ export function Composer(props: {
             }
           }}
         />
-        {busy ? (
-          <button type="button" className="stop" onClick={() => void stop()}>
-            {t.stop}
-          </button>
-        ) : (
-          <button type="submit" disabled={sending || props.draft.trim() === ''}>
-            {t.send}
-          </button>
-        )}
+        <div className="composer-bar">
+          {props.mentions && props.mentions.length > 0 && (
+            <div className="mentions" role="group" aria-label={t.mentions}>
+              {props.mentions.map((member) => (
+                <button key={member.id} type="button" className="mention" aria-label={t.mention(member.name)} onClick={() => mention(member.name)}>
+                  @{member.name}
+                </button>
+              ))}
+            </div>
+          )}
+          {busy ? (
+            <button type="button" className="stop" onClick={() => void stop()}>
+              {t.stop}
+            </button>
+          ) : (
+            <button type="submit" className="send" aria-label={t.send} title={t.send} disabled={sending || props.draft.trim() === ''}>
+              <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 19V5M6 11l6-6 6 6" />
+              </svg>
+            </button>
+          )}
+        </div>
       </div>
       <p className="hint">{t.sendHint}</p>
     </form>

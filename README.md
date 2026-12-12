@@ -29,10 +29,13 @@ pnpm typecheck
 
 ## Engines
 
-| Bot | Engine | Needs |
-|---|---|---|
-| Biscoito, Arquivista | `claude/haiku` | the `claude` CLI installed and logged in to a subscription (`claude auth status`) |
-| Migalha, Farelo | `fake` | nothing |
+| Engine | Needs |
+|---|---|
+| `claude` | the `claude` CLI installed and logged in to a subscription (`claude auth status`) |
+| `fake` | nothing: it is there to try the app and for the tests |
+
+A new install starts with one bot, **Tars**, on `claude` with the model chosen
+by the router. Every other bot is made in the window.
 
 A Claude bot runs as `claude -p` with no native tools and none of your settings, hooks
 or `CLAUDE.md`. The only tools it can have are the MCP servers its
@@ -47,7 +50,8 @@ id is stored as an event (`session.ref`).
 against the real CLI (spends a little quota). The normal suite never does.
 
 The fake engine answers `oi`, streams a long text for `conta ...` (use it to
-try the Stop button) and fails on purpose for `!erro`.
+try the Stop button) and fails on purpose for `!erro`. To use it, create a bot
+and pick `fake` as its engine.
 
 Conversations are stored in `~/.trama` (override with `TRAMA_HOME`).
 
@@ -56,7 +60,12 @@ Conversations are stored in `~/.trama` (override with `TRAMA_HOME`).
 A bot is configuration, not a process: a name, instructions, an `engine/model`
 and a list of MCP servers. Bots live in `~/.trama/bots.json`, written the
 first time the app runs from `config/default-bots.json`. Create, edit and delete
-them in the window ("New bot", "Edit").
+them in the window ("New bot", "Edit"). `TRAMA_DEFAULT_BOTS=<file>` names
+another file of starting bots; the tests use it.
+
+Each bot has an avatar, one of eight celestial bodies drawn for this project.
+Pick it in the editor; a bot with none gets one from its id (never the ringed
+giant, which is Tars's).
 
 - An edit applies from the next message on. Editing or deleting a bot that is
   answering is refused.
@@ -133,9 +142,8 @@ claude CLI ──HTTP MCP──► gateway (core) ──stdio MCP──► notes
 - **`read_thread()`** returns the finished messages of the conversation the bot
   is in. It has no thread parameter: a bot reads only its own conversation.
 
-A bot gets internal tools in the editor ("Internal tools"). The default bot
-Maestro has both and is told to pass questions about notes to Arquivista. It is
-created on a first run only; on an existing install, tick `delegate` on any bot.
+A bot gets internal tools in the editor ("Internal tools"): tick `delegate` on
+the bot that should hand out tasks.
 
 ## Approval
 
@@ -262,7 +270,7 @@ members and a default bot, and lives in `<home>/threads.json`. A conversation
 with one bot needs no entry: it is still `dm-<bot>`.
 
 - **One bot answers each message.** The one named at its very start
-  (`@Farelo ...`, by name or id, case and accents ignored), else the default.
+  (`@Tars ...`, by name or id, case and accents ignored), else the default.
   A name that is not a member is refused (`unknown_addressee`): a message sent
   to the wrong bot in silence would be worse. The core decides this, not the
   window; the answer to `POST /threads/:id/messages` says who got it.

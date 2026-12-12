@@ -1,7 +1,12 @@
+import type { ThreadState } from '../../../src/core/fold.ts';
 import type { BotConfig } from '../../../src/harness/harness.ts';
+import { avatarOf } from '../../../src/registry/avatars.ts';
 import { useState } from 'react';
 import { ApiError, type ConnectionStatus, type TeamInstall, type ThreadConfig } from '../api.ts';
 import { errorText, useT, type Lang } from '../i18n/index.ts';
+import { previewOf, shortTime, type Preview } from '../preview.ts';
+import { Avatar, GroupAvatar } from './Avatar.tsx';
+import { BlackHole, Mark } from './BlackHole.tsx';
 
 const LANGS: Lang[] = ['pt', 'en'];
 
@@ -22,10 +27,30 @@ export function Sidebar(props: {
   activeThreadIds?: ReadonlySet<string>;
   onSelectThread?: (threadId: string) => void;
   onNewThread?: () => void;
+  /** Every conversation the window has loaded, by thread id: where the last line and its time come from. */
+  threads?: Record<string, ThreadState>;
+  /** Only tests change this. */
+  now?: Date;
 }) {
   const { t, lang, setLang } = useT();
   const [adding, setAdding] = useState(false);
   const [teamNote, setTeamNote] = useState<{ text: string; failed: boolean } | null>(null);
+  const now = props.now ?? new Date();
+  const nameOf = (botId: string | null) => props.bots.find((bot) => bot.id === botId)?.name ?? botId ?? '';
+  const preview = (threadId: string, group: boolean): Preview | null => {
+    const thread = props.threads?.[threadId];
+    return thread ? previewOf(thread, nameOf, t, group) : null;
+  };
+  /** Name, time, last line: the same three lines for a bot and for a conversation with several. */
+  const label = (name: string, last: Preview | null) => (
+    <span className="bot-text">
+      <span className="bot-row">
+        <span className="bot-name">{name}</span>
+        {last !== null && shortTime(last.at, now, t, lang) !== '' && <span className="bot-time">{shortTime(last.at, now, t, lang)}</span>}
+      </span>
+      {last !== null && <span className="bot-last">{last.text}</span>}
+    </span>
+  );
 
   function addTeam() {
     if (adding) return;
@@ -52,7 +77,11 @@ export function Sidebar(props: {
 
   return (
     <aside className="sidebar">
-      <div className="brand">{t.appName}</div>
+      <BlackHole className="side-art" />
+      <div className="brand">
+        <Mark />
+        {t.appName}
+      </div>
 
       <nav aria-label={t.bots}>
         <h2>{t.bots}</h2>
@@ -68,10 +97,8 @@ export function Sidebar(props: {
                   aria-current={bot.id === props.selectedId ? 'true' : undefined}
                   onClick={() => props.onSelect(bot.id)}
                 >
-                  <span className="avatar" aria-hidden="true">
-                    {bot.name.slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="bot-name">{bot.name}</span>
+                  <Avatar kind={avatarOf(bot)} />
+                  {label(bot.name, preview(`dm-${bot.id}`, false))}
                   {props.activeBotIds.has(bot.id) && (
                     <span className="pulse" role="status" aria-label={t.working} title={t.working} />
                   )}
@@ -110,10 +137,8 @@ export function Sidebar(props: {
                     aria-current={group.id === props.selectedThreadId ? 'true' : undefined}
                     onClick={() => props.onSelectThread?.(group.id)}
                   >
-                    <span className="avatar group" aria-hidden="true">
-                      #
-                    </span>
-                    <span className="bot-name">{group.title}</span>
+                    <GroupAvatar />
+                    {label(group.title, preview(group.id, true))}
                     {props.activeThreadIds?.has(group.id) && (
                       <span className="pulse" role="status" aria-label={t.working} title={t.working} />
                     )}

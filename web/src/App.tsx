@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { emptyThread } from '../../src/core/fold.ts';
+import { avatarOf } from '../../src/registry/avatars.ts';
 import { createApi, type ModelTable } from './api.ts';
+import { Avatar, GroupAvatar } from './components/Avatar.tsx';
+import { ArtDefs, BlackHole } from './components/BlackHole.tsx';
 import { BotEditor } from './components/BotEditor.tsx';
 import { Composer } from './components/Composer.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
@@ -58,6 +61,7 @@ function Chat(props: { apiBase: string; token: string }) {
 
   return (
     <div className="app">
+      <ArtDefs />
       <Sidebar
         bots={bots}
         selectedId={selected?.id ?? null}
@@ -78,6 +82,7 @@ function Chat(props: { apiBase: string; token: string }) {
           setEditing(null);
         }}
         onNewThread={() => setEditing({ threadId: null })}
+        threads={threads}
         onAddTeam={async () => {
           const result = await api.installExampleTeam();
           await reload();
@@ -124,8 +129,11 @@ function Chat(props: { apiBase: string; token: string }) {
         ) : group && groupThread ? (
           <>
             <header className="conversation-header">
-              <h1>{group.title}</h1>
-              <span className="members">{members.map((bot) => bot.name).join(', ')}</span>
+              <div className="pill" title={members.map((bot) => bot.name).join(', ')}>
+                <GroupAvatar size="sm" />
+                <h1>{group.title}</h1>
+                <span className="chip">{t.botCount(members.length)}</span>
+              </div>
               <button type="button" className="edit-bot" onClick={() => setEditing({ threadId: group.id })}>
                 {t.editBot}
               </button>
@@ -155,8 +163,11 @@ function Chat(props: { apiBase: string; token: string }) {
         ) : selected && thread ? (
           <>
             <header className="conversation-header">
-              <h1>{selected.name}</h1>
-              <code>{selected.model}</code>
+              <div className="pill">
+                <Avatar kind={avatarOf(selected)} size="sm" />
+                <h1>{selected.name}</h1>
+                <code className="chip">{selected.model === 'auto' ? t.editor.auto : selected.model}</code>
+              </div>
               <button type="button" className="edit-bot" onClick={() => setEditing({ botId: selected.id })}>
                 {t.editBot}
               </button>
@@ -180,7 +191,13 @@ function Chat(props: { apiBase: string; token: string }) {
             />
           </>
         ) : (
-          <p className="notice">{loaded ? t.noBots : t.loadingBots}</p>
+          <div className="empty">
+            <div>
+              <BlackHole />
+              <h1>{t.appName}</h1>
+              <p>{loaded ? t.noBots : t.loadingBots}</p>
+            </div>
+          </div>
         )}
       </main>
     </div>
