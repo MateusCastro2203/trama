@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import { mcpConfirmBox, normalizeMcpInput } from './mcp-confirm.mjs';
 import { appendLog, coreCommand, enginePath } from './runtime.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -45,6 +46,13 @@ let coreStderr = '';
 let quitting = false;
 /** @type {{ apiBase: string, token: string } | null} */
 let config = null;
+/**
+ * What lets this process, and never the page, add an MCP server to the core.
+ * It is not in `config`: the page has no way to read it.
+ * @type {string | null}
+ */
+let shellToken = null;
+let confirmingMcp = false;
 
 /** Where everything the core writes to stderr is kept: opened from Finder, the app has no terminal. */
 const logFile = () => join(app.getPath('userData'), 'logs', 'core.log');
@@ -52,7 +60,7 @@ const logFile = () => join(app.getPath('userData'), 'logs', 'core.log');
 const logNote = () => `\n\n${text().logAt}\n${logFile()}`;
 
 /** Starts the core and resolves with the port it announced. */
-function startCore(token) {
+function startCore(token, shellSecret) {
   return new Promise((resolve, reject) => {
     const how = coreCommand({ packaged: app.isPackaged, execPath: process.execPath, root: ROOT });
     appendLog(logFile(), `--- Trama ${app.getVersion()} started ${new Date().toISOString()} ---\n`);
@@ -64,6 +72,7 @@ function startCore(token) {
         ...(app.isPackaged ? { PATH: enginePath(process.env.PATH, app.getPath('home')) } : {}),
         ...how.env,
         TRAMA_TOKEN: token,
+        TRAMA_SHELL_TOKEN: shellSecret,
         TRAMA_PORT: '0',
         // The core leaves when this process does; see the stdin pipe below.
         TRAMA_EXIT_WITH_PARENT: '1',
@@ -136,6 +145,47 @@ function stopCore() {
   });
 }
 
+/**
+ * A form in the page asks to add an MCP server: a command that will run on
+ * this machine. The page cannot add it. This shows the exact command in a
+ * native box and, only with a yes, sends it to the core with the shell's secret.
+ */
+async function addMcpServer(window, raw, lang) {
+  const input = normalizeMcpInput(raw);
+  if (!input || !config || !shellToken) return { ok: false, error: 'invalid_mcp_server' };
+  if (confirmingMcp) return { ok: false, error: 'busy' };
+  confirmingMcp = true;
+  try {
+    const headers = { Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json' };
+    const body = JSON.stringify(input);
+    // Refused before anyone is asked: a box for something the core would not take is noise.
+    const check = await fetch(`${config.apiBase}/mcp-servers/check`, { method: 'POST', headers, body });
+    if (!check.ok) return { ok: false, ...(await check.json().catch(() => ({ error: 'failed' }))) };
+
+    const box = mcpConfirmBox(input, lang === 'pt' ? 'pt' : 'en');
+    const answer = await dialog.showMessageBox(window, {
+      type: 'warning',
+      message: box.message,
+      detail: box.detail,
+      buttons: box.buttons,
+      defaultId: box.defaultId,
+      cancelId: box.cancelId,
+      noLink: true,
+    });
+    if (answer.response !== box.confirmId) return { ok: false, error: 'cancelled' };
+
+    // The same text that was shown, byte for byte.
+    const added = await fetch(`${config.apiBase}/mcp-servers`, { method: 'POST', headers: { ...headers, 'X-Trama-Shell': shellToken }, body });
+    const result = await added.json().catch(() => ({ error: 'failed' }));
+    return added.ok ? { ok: true, server: result.server } : { ok: false, ...result };
+  } catch (error) {
+    console.error('trama: could not add the MCP server:', error);
+    return { ok: false, error: 'failed' };
+  } finally {
+    confirmingMcp = false;
+  }
+}
+
 function isAppUrl(url) {
   return IS_DEV ? url.startsWith(`${DEV_URL}/`) : url.startsWith('file://');
 }
@@ -186,6 +236,14 @@ if (!app.requestSingleInstanceLock()) {
     event.returnValue = isAppUrl(event.senderFrame?.url ?? '') ? config : null;
   });
 
+  // Only the app's own page, in its main frame, may ask.
+  ipcMain.handle('trama:add-mcp-server', (event, raw, lang) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const frame = event.senderFrame;
+    if (!window || !frame || frame !== event.sender.mainFrame || !isAppUrl(frame.url)) return { ok: false, error: 'forbidden' };
+    return addMcpServer(window, raw, lang);
+  });
+
   app.on('window-all-closed', () => app.quit());
 
   app.on('will-quit', (event) => {
@@ -206,7 +264,8 @@ if (!app.requestSingleInstanceLock()) {
 
     const token = randomBytes(32).toString('hex');
     try {
-      const port = await startCore(token);
+      shellToken = randomBytes(32).toString('hex');
+      const port = await startCore(token, shellToken);
       config = { apiBase: `http://127.0.0.1:${port}`, token };
       createWindow();
     } catch (error) {

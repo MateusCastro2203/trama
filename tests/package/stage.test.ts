@@ -15,6 +15,7 @@ const WANTED = [
   'config/notes-sample/segunda.md',
   'desktop/icon.icns',
   'desktop/main.mjs',
+  'desktop/mcp-confirm.mjs',
   'desktop/preload.cjs',
   'desktop/runtime.mjs',
   'dist/core/main.mjs',
