@@ -1,0 +1,129 @@
+{
+  "request": "Monte o diário da semana a partir das notas.",
+  "facts": [
+    {
+      "id": "pilot-day",
+      "groups": [
+        [
+          "piloto"
+        ],
+        [
+          "dia 20",
+          "dia vinte",
+          "20/"
+        ]
+      ]
+    },
+    {
+      "id": "guests-owner",
+      "groups": [
+        [
+          "marina"
+        ],
+        [
+          "convidados"
+        ]
+      ]
+    },
+    {
+      "id": "code-review",
+      "groups": [
+        [
+          "tiago"
+        ],
+        [
+          "revisao de codigo"
+        ]
+      ]
+    },
+    {
+      "id": "slow-query",
+      "groups": [
+        [
+          "consulta lenta"
+        ],
+        [
+          "relatorios"
+        ]
+      ]
+    },
+    {
+      "id": "migration-in-test",
+      "groups": [
+        [
+          "migracao"
+        ],
+        [
+          "ambiente de teste"
+        ]
+      ]
+    },
+    {
+      "id": "room-and-time",
+      "groups": [
+        [
+          "auditorio"
+        ],
+        [
+          "14h",
+          "14 h",
+          "14:00",
+          "14 horas"
+        ]
+      ]
+    },
+    {
+      "id": "index-fix",
+      "groups": [
+        [
+          "indice"
+        ]
+      ]
+    },
+    {
+      "id": "guest-count",
+      "groups": [
+        [
+          "12 pessoas",
+          "doze pessoas",
+          "12 convidados"
+        ]
+      ]
+    },
+    {
+      "id": "projector-tested",
+      "groups": [
+        [
+          "projetor"
+        ],
+        [
+          "testado",
+          "funcionando"
+        ]
+      ]
+    },
+    {
+      "id": "cache-later",
+      "groups": [
+        [
+          "cache"
+        ],
+        [
+          "depois do piloto"
+        ]
+      ]
+    }
+  ],
+  "days": [
+    "segunda",
+    "terca",
+    "quarta",
+    "quinta",
+    "sexta"
+  ],
+  "allowedNames": [
+    "Marina",
+    "Tiago",
+    "Farol"
+  ]
+}
