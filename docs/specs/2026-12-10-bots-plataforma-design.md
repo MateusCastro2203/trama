@@ -152,6 +152,11 @@ carimbar eventos. Expõe:
   (2026-12-12: a etapa 9 entregou o time de exemplo só com `delegate`. `post_to_thread` e endereçar
   com `@bot` continuam fora: o time não precisou deles. Ficam para uma etapa própria de threads
   com vários bots.)
+  (2026-12-12: a etapa 10 entregou threads com vários bots: cadastro em `threads.json`, um
+  destinatário por mensagem (`@bot` no começo ou o bot padrão), `post_to_thread` como evento
+  `bot.posted`, `read_thread` para todo membro e `delegate` só entre membros. Vários destinatários
+  por mensagem e bot que responde sem ser chamado continuam fora. Plano:
+  `docs/plans/2026-12-12-etapa-10-threads-com-varios-bots.md`.)
 
 Memória de longo prazo dos bots fica fora da v1 *(minha escolha)*: é uma peça inteira à parte.
 

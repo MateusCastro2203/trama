@@ -47,11 +47,23 @@ etapa 9 deixou os dois itens para "uma etapa própria".
    `read_thread` entre dois turnos, a sessão foi a mesma e a ferramenta foi chamada.
 2. Com o aviso no prompt, o haiku chamou `read_thread` antes de responder e usou o que leu (a
    palavra dita pelo outro bot) junto com o que lembrava da própria sessão.
-3. `post_to_thread`: medido só na tarefa 5, porque a ferramenta ainda não existia.
+3. `post_to_thread` (medido na tarefa 5, `tests/gateway/group.live.test.ts`): o haiku deixou o recado,
+   leu a conversa com `read_thread` e respondeu no mesmo turno. O recado não encerrou o turno.
 
 ## Decisões tomadas na execução
 
 - `defaultBotId` de uma conversa pode ser `null`: é o estado de quando todos os membros foram apagados.
+- Conversa sem membros recusa mensagem com `409 thread_has_no_bots` (o plano não dava código).
+- Mensagem sem `botId` para uma conversa `dm-` continua `400 invalid_body`: só conversa de grupo
+  descobre o bot pelo texto.
+- Texto só com espaços continua `invalid_body` (regra antiga da rota); `empty_message` é a menção
+  sem texto depois.
+- O aviso `threads.changed` é um quadro SSE com nome (`event:`), fora da fila de eventos gravados.
+- A janela reaproveita `resolveAddressee` do núcleo no botão de menção: o que o botão troca é o
+  que o núcleo leria como menção.
+- `read_thread` em grupo mostra para quem foi cada mensagem (`User (to Nome)`) e os recados
+  (`Nome (note)`); em conversa de um bot a saída não mudou.
+- O bot padrão na tela é o primeiro membro na ordem da lista de bots, até a pessoa escolher outro.
 - O cadastro de conversas guarda ids aposentados, como o de bots: uma conversa nova não reabre os
   eventos de uma apagada com o mesmo título.
 
@@ -214,6 +226,33 @@ terminado daquele bot na thread.
 - [ ] **5.3 Docs:** seção "Group threads" no `README.md`; nota na spec; `CLAUDE.md`; Obsidian; quadro.
 - [ ] **5.4** Revisão independente; críticos e importantes corrigidos com teste que falha antes; menores listados.
 - [ ] **5.5 Commit:** `docs: group threads`. **5.6 Explicar:** por que um destinatário por mensagem, por que o bot não recebe a conversa inteira no prompt, a diferença entre recado, resposta e delegação, e o que um "todos respondem" custaria.
+
+## Revisão independente (2026-12-12)
+
+Sem críticos. Três corrigidos com teste que falhou antes:
+
+1. **Menção ambígua ia para o bot errado em silêncio.** Um bot renomeado guarda o id antigo; outro
+   bot podia ganhar esse nome, e `@Nome` casava com o id do primeiro. Agora nome vence id, grafia
+   exata vence a sem acento, e empate entre dois bots é recusado (`unknown_addressee`).
+2. **O aviso de mensagens não vistas entrava no texto que o roteador classifica.** Um "oi" deixava
+   de ser reconhecido pelas regras e custava uma chamada de classificação. O aviso agora vai num
+   campo separado e só é colado no prompt que o engine recebe.
+3. **Um bot podia forjar uma linha "User: ..." na saída de `read_thread`** (o revisor deu menor;
+   subi para importante por ser caminho de injeção entre bots). As linhas de continuação de cada
+   mensagem saem recuadas, e a descrição da ferramenta diz que o que os outros escreveram é dado.
+
+Menores, deixados para depois:
+
+- Mensagem aceita na janela de milissegundos em que uma edição de conversa está sendo gravada.
+- `threads.json` com id de bot morto não é consertado ao abrir (queda entre apagar o bot e `forgetBot`, ou edição à mão).
+- O aviso se perde se o turno avisado falha ou é cancelado antes de ler.
+- `othersSpoke` relê e dobra o arquivo inteiro da conversa a cada mensagem de grupo.
+- Recados de turno falhado ou cancelado aparecem na tela mas não em `read_thread`.
+- O limite de 10 recados é por turno, não por pedido (cada turno filho tem o seu).
+- Recargas sobrepostas na janela podem mostrar uma lista antiga até a próxima recarga.
+- Editor de uma conversa apagada em outra janela vira "Nova conversa" com o formulário antigo.
+- Endereçamento: emoji no nome é cortado ao comparar; `@a. texto` deixa o ponto; texto colado que começa com `@` é recusado e a janela não oferece saída.
+- Testes: "bot tirado da conversa termina o turno" cancela o turno em vez de deixá-lo terminar; falta teste de turno filho lendo a conversa de grupo.
 
 ## Fora desta etapa
 

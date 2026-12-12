@@ -20,9 +20,9 @@ Obsidian project note: `Projetos/Cookies-Bot/Cookies-Bot.md`.
 |---|---|
 | `desktop/` | Electron shell: starts the core, opens the window |
 | `src/api` | HTTP API + SSE; `main.ts` wires everything |
-| `src/harness` | owns every turn, root and child |
+| `src/harness` | owns every turn, root and child; decides which bot a message is for (`address.ts`) |
 | `src/gateway` | the MCP server engines see: turn tokens, connectors, internal tools, approval of sensitive calls |
-| `src/registry` | bots (`bots.json`) and the MCP catalog |
+| `src/registry` | bots (`bots.json`), group threads (`threads.json`) and the MCP catalog |
 | `src/drivers` | one driver per engine (`claude`, `fake`) |
 | `src/router` | model table (`models.yaml`), task classifier, model choice |
 | `src/team` | the example team: install, cost of a request, rubric, comparison |
@@ -38,6 +38,7 @@ pnpm test            # all automatic tests
 pnpm typecheck
 pnpm build:web
 COOKIES_LIVE=1 pnpm test tests/gateway/gateway.live.test.ts   # real claude CLI, spends quota
+COOKIES_LIVE=1 pnpm test tests/gateway/group.live.test.ts     # two bots in one thread, two haiku turns
 pnpm compare-team    # real claude CLI, 7 turns on fable: spends quota
 ```
 
@@ -49,4 +50,7 @@ pnpm compare-team    # real claude CLI, 7 turns on fable: spends quota
 - The CLI cuts an MCP tool call whose plain JSON answer takes over 60 s; the gateway answers as an event stream with keep-alive.
 - Electron and the real `claude` do not run inside the sandbox.
 - A bot's id comes from its name. A team is installed in dependency order so each bot is told the ids the others really got.
+- A group thread (`g-<slug>`) is registered; a `dm-<bot>` thread is not. In a group, each bot has its own engine session and reads the others with `read_thread`: the conversation is never pasted into its prompt.
+- `threads.changed` on the SSE stream is a named frame, not an event: it is never stored.
+- A fake-engine reply that must match inside a group thread cannot anchor on `^` alone: the prompt may start with the unseen-messages line.
 - Isolated app run: `COOKIES_HOME=<dir> ./node_modules/.bin/electron --user-data-dir=<dir> <script>`.

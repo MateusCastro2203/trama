@@ -249,6 +249,41 @@ What the report does not prove:
   nothing about how well the text reads.
 - Cost weights are ratios of list prices, not what a subscription charges.
 
+## Group threads
+
+A conversation with several bots ("Conversas" in the sidebar). It has a title,
+members and a default bot, and lives in `<home>/threads.json`. A conversation
+with one bot needs no entry: it is still `dm-<bot>`.
+
+- **One bot answers each message.** The one named at its very start
+  (`@Farelo ...`, by name or id, case and accents ignored), else the default.
+  A name that is not a member is refused (`unknown_addressee`): a message sent
+  to the wrong bot in silence would be worse. The core decides this, not the
+  window; the answer to `POST /threads/:id/messages` says who got it.
+- **Each bot keeps its own engine session.** A bot is not handed the whole
+  conversation. When others spoke since its last turn, its prompt gets one
+  line saying so, and it reads them with `read_thread`, which every member of
+  a group thread has.
+- **Notes.** A bot given `post_to_thread` can leave a note in the middle of
+  its turn ("halfway there"). A note is shown at once, ends nothing and wakes
+  nobody. At most 10 per turn; it can be marked to ask for approval.
+- **Delegation** inside a group thread reaches only its members.
+- Deleting a bot takes it out of every thread. Deleting a thread removes it
+  from the list; its events stay on disk, and its id is not given out again.
+
+| Route | Answer |
+|---|---|
+| `GET /threads` | `{ threads }` |
+| `POST /threads` | `201 { thread }` · `400 invalid_thread` + `field` · `409 thread_limit` |
+| `PUT /threads/:id`, `DELETE /threads/:id` | `404 unknown_thread` · `409 turn_active` while a turn runs in it |
+| `POST /threads/:id/messages` | `202 { turnId, botId }` · `400 unknown_addressee`, `bot_not_in_thread`, `empty_message` · `409 thread_has_no_bots` |
+
+A change to the list is announced on the event stream as a frame named
+`threads.changed`. It is a notice, not an event: nothing is stored.
+
+What this stage does not do: several addressees in one message, a bot that
+answers without being called, bots taking turns on their own.
+
 ## How it fits together
 
 ```
@@ -258,7 +293,7 @@ desktop/main.mjs   Electron shell: starts the core, opens the window, stops both
 src/api            HTTP API + SSE stream            ◄── web/ (React window)
 src/harness        runs one turn: prompt → driver → events
 src/gateway        the one MCP server engines see: connectors, internal tools, turn tokens
-src/registry       the bots (bots.json) and the MCP server catalog
+src/registry       the bots (bots.json), the group threads (threads.json) and the MCP server catalog
 src/drivers        one driver per engine, all emit the same events
 src/core           events, bus, NDJSON store, fold (events → screen state)
 ```
