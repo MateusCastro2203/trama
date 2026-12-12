@@ -1,0 +1,46 @@
+# Model table of the router. A bot in `auto` gets, for each message, the cheapest
+# model here whose score for the kind of task reaches the minimum for its difficulty.
+#
+# The copy the app reads is models.yaml in the data folder (~/.cookies-bot by
+# default). It is read again at every turn: an edit applies from the next message.
+#
+# costWeight is relative, not money: haiku = 1.
+# scores go from 0 to 100, one per kind of task.
+
+minScore:
+  low: 50
+  medium: 70
+  high: 85
+
+models:
+  - model: claude/haiku
+    costWeight: 1
+    source: >-
+      Cost: ratio of public list prices per token, as reported by third-party
+      pricing pages in December 2026 (not checked against the official page).
+      Scores: estimates, no public benchmark found for this model.
+    scores: { conversation: 75, extraction: 70, synthesis: 62, code: 60, reasoning: 55 }
+
+  - model: claude/sonnet
+    costWeight: 20
+    source: >-
+      Cost: same price ratio as above. code: SWE-Bench Pro 81.3% as reported by
+      third-party comparison sites (not checked against the model card).
+      Other scores: estimates.
+    scores: { conversation: 85, extraction: 85, synthesis: 82, code: 81, reasoning: 78 }
+
+  - model: claude/opus
+    costWeight: 40
+    source: >-
+      Cost: same price ratio as above. code: SWE-Bench Pro 89.9% as reported by
+      third-party comparison sites (not checked against the model card).
+      Other scores: estimates.
+    scores: { conversation: 90, extraction: 90, synthesis: 88, code: 90, reasoning: 84 }
+
+  - model: claude/fable
+    costWeight: 80
+    source: >-
+      Cost: same price ratio as above; the pages disagree on this model's price.
+      Scores: estimates, no public benchmark found for this model. Placed above
+      opus because the vendor presents it as the more capable tier.
+    scores: { conversation: 95, extraction: 94, synthesis: 93, code: 94, reasoning: 95 }
