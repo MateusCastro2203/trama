@@ -211,6 +211,19 @@ e `pnpm package` → `out/Trama-darwin-<arch>/Trama.app`.
   um bot no `claude` real. É aqui que a pasta `~/.cookies-bot` é movida, se ainda não foi.
 - [ ] **5.3** Obsidian e quadro: registrar a etapa.
 
+## Decisões tomadas na execução
+
+- **`resolveRuntime` ficou dentro de `loadMcpCatalog`**, que ganhou um terceiro parâmetro (`runtime`). O pool de conectores não mudou: ele já roda o que o catálogo entrega.
+- **O sinal de "estou dentro do Electron" é a própria variável** `ELECTRON_RUN_AS_NODE=1` no ambiente do núcleo, lida uma vez e apagada. Não uso `process.versions.electron`: assim o teste com o núcleo real roda em `node` comum.
+- **O log é gravado também fora do pacote** (`pnpm start`), na pasta de preferências daquela execução. Um caminho só para os dois modos.
+- **`desktop/icon.icns` entra no app** (lista fechada) e **`desktop/runtime.d.mts`** dá os tipos de `runtime.mjs` aos testes; o `.mjs` continua JavaScript puro porque o Electron o carrega como está.
+- **Assinatura local depois de empacotar** (`codesign --force --deep -s -`): sem ela `codesign --verify` reclama dos arquivos acrescentados.
+- **`pnpm icon` é um script do Electron** (`scripts/make-icon.mjs`), não `.ts`: quem desenha o SVG é uma janela invisível.
+
+## Conferido no app real (pasta isolada)
+
+`pnpm package` → `out/Trama-darwin-arm64/Trama.app`, 21 arquivos montados. Aberto com `open` e `PATH=/usr/bin:/bin`: um só app "Trama" na lista do sistema (o núcleo não aparece como app), log com `engine claude: installed, logged in`, `bots.json` só com o Tars. Segunda abertura no mesmo perfil sai sozinha; continua um núcleo só. SIGTERM encerra tudo: nenhum processo sobrando. Teste opt-in: 4 de 4, incluindo o app copiado para pasta com espaço no nome. Não conferido por mim: fechar a janela com o mouse (o comportamento é o mesmo `window-all-closed` de antes) e o duplo clique no Finder, que é do Mateus.
+
 ## Fora desta etapa
 
 - Assinatura, notarização, `.dmg`, atualização automática, outras plataformas.

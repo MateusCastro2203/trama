@@ -19,7 +19,7 @@ Obsidian project note: `Projetos/Trama/Trama.md`.
 
 | Path | Role |
 |---|---|
-| `desktop/` | Electron shell: starts the core, opens the window |
+| `desktop/` | Electron shell: starts the core, opens the window; `runtime.mjs`: how the core is started, engine `PATH`, log file |
 | `src/api` | HTTP API + SSE; `main.ts` wires everything |
 | `src/harness` | owns every turn, root and child; decides which bot a message is for (`address.ts`) |
 | `src/gateway` | the MCP server engines see: turn tokens, connectors, internal tools, approval of sensitive calls |
@@ -27,7 +27,8 @@ Obsidian project note: `Projetos/Trama/Trama.md`.
 | `src/drivers` | one driver per engine (`claude`, `fake`) |
 | `src/router` | model table (`models.yaml`), task classifier, model choice |
 | `src/team` | the example team: install, cost of a request, rubric, comparison |
-| `scripts/` | `compare-team.ts`: team in auto against fixed on the largest model |
+| `scripts/` | `compare-team.ts`: team in auto against fixed on the largest model; `package-app.ts` and `make-icon.mjs`: the installable app |
+| `src/package` | the closed list of files that go into the app (`stage.ts`) |
 | `src/core` | events, bus, NDJSON store, fold |
 | `web/` | React window |
 | `docs/specs`, `docs/plans` | design spec; one plan per stage |
@@ -42,6 +43,9 @@ pnpm build:web
 TRAMA_LIVE=1 pnpm test tests/gateway/gateway.live.test.ts   # real claude CLI, spends quota
 TRAMA_LIVE=1 pnpm test tests/gateway/group.live.test.ts     # two bots in one thread, two haiku turns
 pnpm compare-team    # real claude CLI, 7 turns on fable: spends quota
+pnpm build:core      # the core as one file: dist/core/main.mjs
+pnpm package         # out/Trama-darwin-<arch>/Trama.app (macOS, this machine only)
+TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens the real app, isolated
 ```
 
 ## Known traps
@@ -58,4 +62,9 @@ pnpm compare-team    # real claude CLI, 7 turns on fable: spends quota
 - Isolated app run: `TRAMA_HOME=<dir> ./node_modules/.bin/electron --user-data-dir=<dir> <script>`.
 - A new data folder starts with Tars alone. Tests that need bots on the fake engine start the core with `TRAMA_DEFAULT_BOTS=tests/fixtures/default-bots.json`.
 - `web/src/styles.css` keeps the class names the tests query (`.bot`, `.bot-name`, `.message`, `.author`, `.tool`, `.approval`, `.request-total`, `.team-note`): restyle, do not rename.
+- Packaged, the core runs on the app's binary with `ELECTRON_RUN_AS_NODE=1`. The core deletes that variable from its own environment at start; only an MCP server whose catalog command is `node` gets it back. An engine CLI must never inherit it.
+- `dist/core/main.mjs` and `src/api/main.ts` are both two folders under the root on purpose: the core finds `config/` and `mcp-servers/` the same way in both.
+- A new file the app needs at run time must be added to `src/package/stage.ts`, or the packaged app opens without it. No asar: the core starts processes from files inside the app.
+- `open` from a terminal hands the app the terminal's `PATH`: it does not imitate Finder. To test the Finder case, start `Trama.app/Contents/MacOS/Trama` with `PATH=/usr/bin:/bin`.
+- The packaged app writes the core's stderr to `<userData>/logs/core.log`; unpackaged runs write it too, under their own `--user-data-dir`.
 - The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).

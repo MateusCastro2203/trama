@@ -11,9 +11,8 @@ model of your choice (subscription CLIs such as `claude`, `codex`, `grok`).
 Built in stages to learn the architecture; see the design in
 [`docs/specs`](docs/specs/2026-12-10-bots-plataforma-design.md).
 
-**Current state: stages 1 to 3.** The core, the event stream and the chat
-window work end to end. One bot answers through the real `claude` CLI; two
-scripted bots cost nothing and are there for trying things out.
+**Current state: stages 1 to 13** (stage 5, a second engine, is on hold). The app
+runs from the repository or as an installed `Trama.app`.
 
 ## Run
 
@@ -26,6 +25,35 @@ pnpm dev        # same, with hot reload
 pnpm test       # unit and integration tests
 pnpm typecheck
 ```
+
+## Install on the Mac
+
+```bash
+pnpm package    # builds out/Trama-darwin-<arch>/Trama.app
+```
+
+Copy `Trama.app` to `/Applications` (or `~/Applications`) and open it with a
+double click. It is built for the machine that ran the command: no Apple
+signature, no notarization, no installer, no automatic update.
+
+- The app carries the core inside it (one file, run on the app's own binary)
+  and needs neither `node` nor the repository once built. The `claude` CLI is
+  not inside: install it and log in as before.
+- Opened from Finder, an app does not get the terminal's `PATH`. The core looks
+  for engine CLIs in the system `PATH` and then in `~/.local/bin`,
+  `~/.claude/local`, `/opt/homebrew/bin` and `/usr/local/bin`. A CLI installed
+  anywhere else shows as "not installed" in the bot editor; link it into one of
+  those folders.
+- There is no terminal either: everything the core writes goes to
+  `~/Library/Application Support/Trama/logs/core.log` (at most 1 MB). At start
+  it has one line per engine, for example `engine claude: installed, logged in`
+  or `engine claude: not installed (looked for claude)`. An error box names
+  this file.
+- The installed app and `pnpm start` share one data folder (`~/.trama`) and one
+  instance lock: with one open, the other only brings its window forward.
+- `pnpm icon` rebuilds `desktop/icon.icns` from `desktop/icon.svg`.
+- `TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts` builds the app
+  and opens it in a temporary folder (slow; opens a window for a moment).
 
 ## Engines
 
