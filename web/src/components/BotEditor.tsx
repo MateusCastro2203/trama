@@ -161,6 +161,15 @@ export function BotEditor(props: {
     setModel(lastFixed?.engine === id ? lastFixed.model : (options?.engines.find((e) => e.id === id)?.models[0] ?? ''));
   }
 
+  /**
+   * The engines the router could ever pick: the ones with a model in its table.
+   * An engine with no row (the scripted `fake` one, in the app's own table) is
+   * left out, unless it is already ticked and has to be shown to be unticked.
+   * Until the table arrives, all of them.
+   */
+  const inTable = table !== null && table !== 'error' ? new Set(table.models.map((entry) => splitModel(entry.model)[0])) : null;
+  const routable = (options?.engines ?? []).filter((e) => inTable === null || inTable.has(e.id) || allowed.includes(e.id));
+
   /** Whether a row of the table names a model some usable engine offers. A typo in the file shows here. */
   function offeredNow(name: string): boolean {
     const [id, model] = splitModel(name);
@@ -387,7 +396,7 @@ export function BotEditor(props: {
           <p className="field-hint">{t.editor.autoHint}</p>
           <fieldset>
             <legend>{t.editor.allowedEngines}</legend>
-            {options.engines.map((e) => (
+            {routable.map((e) => (
               <label key={e.id} className="check">
                 <input
                   type="checkbox"

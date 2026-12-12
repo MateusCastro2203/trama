@@ -352,11 +352,43 @@ describe('BotEditor: automatic model', () => {
     await waitFor(() => expect(api.createBot).toHaveBeenCalledWith(expect.objectContaining({ model: 'auto', allowedEngines: [] })));
   });
 
+  test('an engine with no model in the router table is not offered to the router: it could never be chosen', async () => {
+    const claudeOnly = { minScore: { low: 50, medium: 70, high: 85 }, models: [{ model: 'claude/haiku', costWeight: 1, source: 'made up', scores: { conversation: 61, extraction: 62, synthesis: 63, code: 64, reasoning: 65 } }] };
+    const api = fakeApi({ listModels: vi.fn(async () => claudeOnly) as never });
+    await open(api);
+    type(en.editor.engine, 'auto');
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: en.editor.allowEngine('claude') })).toBeTruthy());
+    expect(screen.queryByRole('checkbox', { name: en.editor.allowEngine('fake') })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: en.editor.allowEngine('other') })).toBeNull();
+    // It is still an engine a bot can be fixed on.
+    expect([...(screen.getByLabelText(en.editor.engine) as HTMLSelectElement).options].map((o) => o.value)).toContain('fake');
+  });
+
+  test('an engine already ticked stays in the list even without a row, so it can be unticked', async () => {
+    const claudeOnly = { minScore: { low: 50, medium: 70, high: 85 }, models: [{ model: 'claude/haiku', costWeight: 1, source: 'made up', scores: { conversation: 61, extraction: 62, synthesis: 63, code: 64, reasoning: 65 } }] };
+    const api = fakeApi({ listModels: vi.fn(async () => claudeOnly) as never });
+    await open(api, autoBot);
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: en.editor.allowEngine('claude') })).toBeTruthy());
+    expect(box(en.editor.allowEngine('fake')).checked).toBe(true);
+  });
+
+  test('while the table has not arrived, every engine is listed', async () => {
+    const api = fakeApi({ listModels: vi.fn(() => new Promise(() => {})) as never });
+    await open(api);
+    type(en.editor.engine, 'auto');
+    expect(screen.getByRole('checkbox', { name: en.editor.allowEngine('fake') })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: en.editor.allowEngine('claude') })).toBeTruthy();
+  });
+
   test('the engines the router may use are boxes; ticking one saves it, and an engine that is not usable cannot be ticked', async () => {
-    const api = fakeApi();
+    // The table names an engine that is not installed: it is listed, but cannot be ticked.
+    const scores = { conversation: 61, extraction: 62, synthesis: 63, code: 64, reasoning: 65 };
+    const withOther = { minScore: { low: 50, medium: 70, high: 85 }, models: [{ model: 'fake/fast', costWeight: 1, source: 'made up', scores }, { model: 'other/big', costWeight: 2, source: 'made up', scores }] };
+    const api = fakeApi({ listModels: vi.fn(async () => withOther) as never });
     await open(api);
     type(en.editor.name, 'Chooser');
     type(en.editor.engine, 'auto');
+    await screen.findByRole('table', { name: en.editor.modelTable });
     expect(box(en.editor.allowEngine('other')).disabled).toBe(true);
     fireEvent.click(box(en.editor.allowEngine('fake')));
     click(en.editor.save);
@@ -364,7 +396,10 @@ describe('BotEditor: automatic model', () => {
   });
 
   test('a bot already in auto opens that way, with its engines ticked', async () => {
-    await open(fakeApi(), autoBot);
+    // The table names both engines, so both are offered to the router.
+    const scores = { conversation: 61, extraction: 62, synthesis: 63, code: 64, reasoning: 65 };
+    const both = { minScore: { low: 50, medium: 70, high: 85 }, models: [{ model: 'fake/fast', costWeight: 1, source: 'made up', scores }, { model: 'claude/haiku', costWeight: 2, source: 'made up', scores }] };
+    await open(fakeApi({ listModels: vi.fn(async () => both) as never }), autoBot);
     expect(field(en.editor.engine).value).toBe('auto');
     expect(box(en.editor.allowEngine('fake')).checked).toBe(true);
     expect(box(en.editor.allowEngine('claude')).checked).toBe(false);
