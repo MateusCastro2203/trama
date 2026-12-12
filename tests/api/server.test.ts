@@ -578,6 +578,30 @@ describe('engines and MCP servers', () => {
     expect(probes).toBe(1);
   });
 
+  test('GET /engines?fresh=1 probes again: the person just logged in and asked to check', async () => {
+    await app.request('/engines', { headers: auth });
+    const res = await app.request('/engines?fresh=1', { headers: auth });
+    expect(res.status).toBe(200);
+    expect(probes).toBe(2);
+    await app.request('/engines', { headers: auth });
+    expect(probes).toBe(2);
+  });
+
+  test('an engine that says its version has it passed on, as one short line', async () => {
+    const versioned = createApp({
+      harness, bus, registry, mcpCatalog: {}, token: TOKEN, allowedOrigins: [],
+      drivers: { v: { id: 'v', async probe() { return { installed: true, loggedIn: true, models: [], version: '2.1.0 (Claude Code)' }; }, async *runTurn() {} } },
+    });
+    expect(await (await versioned.request('/engines', { headers: auth })).json()).toEqual({ engines: [{ id: 'v', installed: true, loggedIn: true, models: [], version: '2.1.0 (Claude Code)' }] });
+  });
+
+  test('GET /models/file says where the table the person edits is; 404 without one', async () => {
+    expect((await app.request('/models/file', { headers: auth })).status).toBe(404);
+    const withFile = createApp({ harness, bus, registry, drivers: {}, mcpCatalog: {}, token: TOKEN, allowedOrigins: [], modelsFile: '/home/me/.trama/models.yaml' });
+    expect(await (await withFile.request('/models/file', { headers: auth })).json()).toEqual({ file: '/home/me/.trama/models.yaml' });
+    expect((await withFile.request('/models/file')).status).toBe(401);
+  });
+
   test('GET /mcp-servers lists a built-in server by name and description and never its command, arguments or paths', async () => {
     const res = await app.request('/mcp-servers', { headers: auth });
     const text = await res.text();

@@ -203,6 +203,7 @@ const app = createApp({
   listConnectorTools: (name) => connectors.listTools(name),
   userMcp: { servers: userMcp, shellToken, forget: (name) => connectors.recycle(name) },
   models: loadModels,
+  modelsFile: join(home, 'models.yaml'),
   exampleTeam: async () =>
     installTeam(await loadExampleTeam(join(REPO_ROOT, 'config/example-team.json')), { suffix: '', model: null }, {
       existing: () => registry.list(),

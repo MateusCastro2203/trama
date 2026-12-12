@@ -5,6 +5,8 @@
 export type ProbeResult = {
   installed: boolean;
   loggedIn: boolean;
+  /** What the engine says its version is, when it says. */
+  version?: string;
   models: string[];
 };
 

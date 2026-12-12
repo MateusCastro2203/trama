@@ -90,6 +90,8 @@ export type AppDeps = {
   exampleTeam?: () => Promise<TeamInstall>;
   /** Reads the router's model table. */
   models?: () => Promise<ModelTable>;
+  /** Where that table is on disk, to tell the person which file to edit. */
+  modelsFile?: string;
   /** The calls waiting for a person. Only this API, behind the window token, settles them. */
   approvals?: Pick<Approvals, 'decide'>;
   /** Starts a connector if needed and lists its tools, for the bot editor. */
@@ -119,13 +121,14 @@ export function createApp(deps: AppDeps): Hono {
   const { harness, bus, registry, drivers, mcpCatalog, token, allowedOrigins } = deps;
 
   let probed: { at: number; result: Promise<({ id: string } & ProbeResult)[]> } | null = null;
-  function probeEngines() {
-    if (probed === null || Date.now() - probed.at > PROBE_CACHE_MS) {
+  function probeEngines(fresh = false) {
+    if (fresh || probed === null || Date.now() - probed.at > PROBE_CACHE_MS) {
       const result = Promise.all(
         Object.entries(drivers).map(async ([id, driver]) => {
           // An engine that cannot even be probed is, for the window, not installed.
-          const probe = await driver.probe().catch(() => ({ installed: false, loggedIn: false, models: [] }));
-          return { id, installed: probe.installed, loggedIn: probe.loggedIn, models: probe.models };
+          const probe = await driver.probe().catch((): ProbeResult => ({ installed: false, loggedIn: false, models: [] }));
+          const version = typeof probe.version === 'string' ? probe.version.split('\n')[0]!.slice(0, 80) : '';
+          return { id, installed: probe.installed, loggedIn: probe.loggedIn, models: probe.models, ...(version === '' ? {} : { version }) };
         }),
       );
       probed = { at: Date.now(), result };
@@ -193,7 +196,8 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ deleted: true });
   });
 
-  app.get('/engines', async (c) => c.json({ engines: await probeEngines() }));
+  // `fresh=1`: the person installed or logged in an engine and asked to look again.
+  app.get('/engines', async (c) => c.json({ engines: await probeEngines(c.req.query('fresh') === '1') }));
 
   // A built-in server shows name and description only. One the person added
   // also shows its command, but never the value of a variable.
@@ -266,6 +270,8 @@ export function createApp(deps: AppDeps): Hono {
     if (!deps.models) return c.json({ error: 'not_found' }, 404);
     return c.json(await deps.models());
   });
+
+  app.get('/models/file', (c) => (deps.modelsFile ? c.json({ file: deps.modelsFile }) : c.json({ error: 'not_found' }, 404)));
 
   app.get('/threads', (c) => c.json({ threads: deps.threads?.list() ?? [] }));
 

@@ -268,6 +268,12 @@ code { font: 0.86em var(--mono); color: var(--muted); }
 .settings-bar h2 { font-size: 14px; color: var(--muted); font-weight: 500; }
 .settings-bar .primary { margin-left: auto; height: 34px; padding: 0 16px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 14px; }
 .settings-bar .primary:disabled { opacity: 0.4; }
+.settings-bar .quiet { margin-left: auto; height: 32px; padding: 0 14px; border-radius: 99px; background: var(--surface-2); color: var(--ink); font-weight: 600; font-size: 13px; }
+.settings-bar .quiet:disabled { opacity: 0.5; }
+.settings-bar .field-hint { margin-left: auto; }
+.settings-bar .field-hint + .quiet { margin-left: 0; }
+.engine-version { font: 12.5px var(--mono); color: var(--faint); }
+.settings-row-text a { color: var(--accent); }
 .settings-card { margin: 0; padding: 2px 16px; list-style: none; border-radius: 14px; background: var(--surface); }
 .settings-card.padded { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; }
 .settings-card > * + * { border-top: 1px solid var(--line); }

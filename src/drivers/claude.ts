@@ -271,7 +271,8 @@ export class ClaudeDriver implements Driver {
         // Not JSON: treat as not logged in.
       }
     }
-    return { installed: true, loggedIn, models: [...MODELS] };
+    const line = version.split('\n')[0]!.trim().slice(0, 80);
+    return { installed: true, loggedIn, models: [...MODELS], ...(line === '' ? {} : { version: line }) };
   }
 
   async stop(): Promise<void> {

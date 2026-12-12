@@ -9,7 +9,7 @@ import type { BotInput } from '../../src/registry/registry.ts';
 import type { ThreadConfig, ThreadInput } from '../../src/registry/threads.ts';
 import type { TeamInstall } from '../../src/team/example-team.ts';
 
-export type EngineInfo = { id: string; installed: boolean; loggedIn: boolean; models: string[] };
+export type EngineInfo = { id: string; installed: boolean; loggedIn: boolean; models: string[]; version?: string };
 /** A built-in server shows name and description. One the person added also shows its command; never the value of a variable. */
 export type McpServerInfo =
   | { name: string; description: { pt: string; en: string }; builtIn: true }
@@ -44,7 +44,8 @@ export type Api = {
   createBot(input: BotInput): Promise<BotConfig>;
   updateBot(id: string, input: BotInput): Promise<BotConfig>;
   deleteBot(id: string): Promise<void>;
-  listEngines(): Promise<EngineInfo[]>;
+  /** `fresh`: ask each engine again now, instead of the answer kept for a while. */
+  listEngines(fresh?: boolean): Promise<EngineInfo[]>;
   listMcpServers(): Promise<McpServerInfo[]>;
   /** The same list, and whether this core takes additions (only from the desktop shell). */
   listMcpCatalog(): Promise<{ servers: McpServerInfo[]; canAdd: boolean }>;
@@ -58,6 +59,8 @@ export type Api = {
   installExampleTeam(): Promise<TeamInstall>;
   /** The router's model table, for reading. */
   listModels(): Promise<ModelTable>;
+  /** Where the model table is on disk. */
+  modelsFile(): Promise<string>;
   /** Answers a tool call that is waiting for a person. */
   decideApproval(threadId: string, toolId: string, decision: Decision): Promise<void>;
   history(threadId: string): Promise<CanonicalEvent[]>;
@@ -154,8 +157,8 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
       await request<{ deleted: boolean }>(`/bots/${encodeURIComponent(id)}`, { method: 'DELETE' });
     },
 
-    async listEngines() {
-      return (await request<{ engines: EngineInfo[] }>('/engines')).engines;
+    async listEngines(fresh = false) {
+      return (await request<{ engines: EngineInfo[] }>(fresh ? '/engines?fresh=1' : '/engines')).engines;
     },
 
     async listMcpServers() {
@@ -185,6 +188,10 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
 
     async listModels() {
       return request<ModelTable>('/models');
+    },
+
+    async modelsFile() {
+      return (await request<{ file: string }>('/models/file')).file;
     },
 
     async decideApproval(threadId, toolId, decision) {
