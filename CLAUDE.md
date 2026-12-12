@@ -19,7 +19,7 @@ Obsidian project note: `Projetos/Trama/Trama.md`.
 
 | Path | Role |
 |---|---|
-| `desktop/` | Electron shell: starts the core, opens the window; `runtime.mjs`: how the core is started, engine `PATH`, log file; `mcp-confirm.mjs`: the native box that confirms a new MCP server |
+| `desktop/` | Electron shell: starts the core, opens the window; `runtime.mjs`: how the core is started, engine `PATH`, log file; `mcp-confirm.mjs`: the native box that confirms a new MCP server; `extras.mjs`: system notices and open-at-login |
 | `src/api` | HTTP API + SSE; `main.ts` wires everything |
 | `src/harness` | owns every turn, root and child; decides which bot a message is for (`address.ts`) |
 | `src/gateway` | the MCP server engines see: turn tokens, connectors, internal tools, approval of sensitive calls |
@@ -73,4 +73,7 @@ TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens
 - The values of a server's variables never go back to the page (`envNames` only); the file is mode 0600.
 - A native dialog cannot be clicked from a test: a script that drives the app replaces `dialog.showMessageBox` before importing `desktop/main.mjs`.
 - A pasted command line is never read the way a shell would: `connector-input.ts` refuses pipes, `$VAR`, `~` and wildcards instead of expanding them, because the core starts the program with no shell.
+- Window-only choices (language, send key, notices) live in the window's `localStorage`, under the app's `userData`, not in `TRAMA_HOME`.
+- A system notice names the bot and what happened, never text from the conversation; the shell shows none while the window is in front.
+- Open-at-login exists only in the packaged app. Never call `app.setLoginItemSettings` from a test or a drive script: it changes the person's real login items.
 - The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).

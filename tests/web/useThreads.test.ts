@@ -78,6 +78,7 @@ function fakeApi(histories: Record<string, CanonicalEvent[]> = {}) {
     api,
     calls,
     emit: (e: CanonicalEvent) => act(() => onEvent(e)),
+    emitRaw: (e: CanonicalEvent) => onEvent(e),
     status: (s: ConnectionStatus) => act(() => onStatus(s)),
     setBots: (next: typeof bots) => {
       listed = next;
@@ -93,6 +94,20 @@ function fakeApi(histories: Record<string, CanonicalEvent[]> = {}) {
 }
 
 describe('useThreads', () => {
+  test('each live event is handed on with the thread before and after it; history read again is not', async () => {
+    const fake = fakeApi({ 'dm-b': [makeEvent('user.message', { threadId: 'dm-b', turnId: null, botId: null }, { text: 'old' })] });
+    const seen: string[] = [];
+    renderHook(() => useThreads(fake.api, (event, before, after) => seen.push(`${event.type}:${before.activeTurnId}->${after.activeTurnId}`)));
+    fake.status('connected');
+    await waitFor(() => expect(fake.calls).toContain('history:dm-b'));
+    // Two events with no render between them: the second still sees the first.
+    act(() => {
+      fake.emitRaw(started);
+      fake.emitRaw(completed);
+    });
+    expect(seen).toEqual(['turn.started:null->t1', 'turn.completed:t1->null']);
+  });
+
   test('threadIdFor builds the direct-message thread id', () => {
     expect(threadIdFor('biscoito')).toBe('dm-biscoito');
   });

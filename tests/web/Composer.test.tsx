@@ -13,7 +13,7 @@ const members = [
   { id: 'b', name: 'Bot B' },
 ];
 
-function Held(props: { start?: string; onSend?: (text: string) => Promise<void>; readOnly?: boolean; mentions?: typeof members }) {
+function Held(props: { sendKey?: 'enter' | 'mod-enter'; start?: string; onSend?: (text: string) => Promise<void>; readOnly?: boolean; mentions?: typeof members }) {
   const [draft, setDraft] = useState(props.start ?? '');
   return (
     <Composer
@@ -25,6 +25,7 @@ function Held(props: { start?: string; onSend?: (text: string) => Promise<void>;
       onCancel={async () => {}}
       mentions={props.mentions}
       readOnly={props.readOnly}
+      sendKey={props.sendKey}
     />
   );
 }
@@ -69,5 +70,25 @@ describe('Composer in a conversation with several bots', () => {
     render(<Held readOnly mentions={[]} />);
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.getByText(en.threadNoBots)).toBeTruthy();
+  });
+});
+
+describe('Composer: the key that sends', () => {
+  test('by default Enter sends and the hint says so', async () => {
+    const onSend = vi.fn(async () => {});
+    render(<Held start="hi" onSend={onSend} />);
+    expect(screen.getByText(en.sendHint)).toBeTruthy();
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith('hi'));
+  });
+
+  test('with Cmd+Enter chosen, Enter alone does not send and Cmd+Enter does', async () => {
+    const onSend = vi.fn(async () => {});
+    render(<Held start="hi" onSend={onSend} sendKey="mod-enter" />);
+    expect(screen.getByText(en.sendHintMod)).toBeTruthy();
+    expect(fireEvent.keyDown(field(), { key: 'Enter' })).toBe(true);
+    expect(onSend).not.toHaveBeenCalled();
+    fireEvent.keyDown(field(), { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith('hi'));
   });
 });

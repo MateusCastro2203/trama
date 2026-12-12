@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { resolveAddressee } from '../../../src/harness/address.ts';
 import { ApiError } from '../api.ts';
 import { errorText, useT } from '../i18n/index.ts';
+import { sendsOn, type SendKey } from '../prefs.ts';
 
 export function Composer(props: {
   botName: string;
+  /** The key that sends; Enter when not given. */
+  sendKey?: SendKey;
   draft: string;
   onDraftChange: (text: string) => void;
   activeTurnId: string | null;
@@ -92,8 +95,7 @@ export function Composer(props: {
             if (errorCode) setErrorCode(null);
           }}
           onKeyDown={(e) => {
-            // isComposing: Enter that confirms an IME candidate must not send.
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (sendsOn(props.sendKey ?? 'enter', { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, isComposing: e.nativeEvent.isComposing })) {
               e.preventDefault();
               void submit();
             }
@@ -122,7 +124,7 @@ export function Composer(props: {
           )}
         </div>
       </div>
-      <p className="hint">{t.sendHint}</p>
+      <p className="hint">{props.sendKey === 'mod-enter' ? t.sendHintMod : t.sendHint}</p>
     </form>
   );
 }

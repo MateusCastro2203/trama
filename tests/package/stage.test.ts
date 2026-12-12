@@ -13,6 +13,7 @@ const WANTED = [
   'config/default-bots.json',
   'config/mcp-servers.json',
   'config/notes-sample/segunda.md',
+  'desktop/extras.mjs',
   'desktop/icon.icns',
   'desktop/main.mjs',
   'desktop/mcp-confirm.mjs',

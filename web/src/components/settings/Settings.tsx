@@ -5,10 +5,11 @@ import { useT } from '../../i18n/index.ts';
 import { About } from './About.tsx';
 import { Connectors, type AddMcpServer } from './Connectors.tsx';
 import { Engines } from './Engines.tsx';
+import { General, type ShellExtras } from './General.tsx';
 
 export type { AddMcpResult, AddMcpServer, McpServerDraft } from './Connectors.tsx';
 
-const SECTIONS = ['connectors', 'engines', 'about'] as const;
+const SECTIONS = ['connectors', 'engines', 'general', 'about'] as const;
 export type SettingsSection = (typeof SECTIONS)[number];
 
 /**
@@ -19,6 +20,8 @@ export function Settings(props: {
   api: Pick<Api, 'listMcpCatalog' | 'listConnectorTools' | 'deleteMcpServer' | 'updateBot' | 'listEngines' | 'listModels' | 'modelsFile'>;
   /** Null outside the desktop app: only the shell can ask the person and add. */
   addMcpServer: AddMcpServer | null;
+  /** Null outside the desktop app: notices and opening at login are the shell's to do. */
+  shell?: ShellExtras | null;
   bots: BotConfig[];
   /** A bot was given or lost a connector: the list of bots has to be read again. */
   onBotsChanged: () => void | Promise<void>;
@@ -49,6 +52,8 @@ export function Settings(props: {
           <Connectors api={props.api} addMcpServer={props.addMcpServer} bots={props.bots} onBotsChanged={props.onBotsChanged} />
         ) : section === 'engines' ? (
           <Engines api={props.api} bots={props.bots} />
+        ) : section === 'general' ? (
+          <General shell={props.shell ?? null} />
         ) : (
           <About />
         )}

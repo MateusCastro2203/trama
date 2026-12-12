@@ -27,7 +27,11 @@ function applyEvents(threads: Threads, events: CanonicalEvent[]): Threads {
   return next;
 }
 
-export function useThreads(api: Api): {
+export function useThreads(
+  api: Api,
+  /** Told of each event as it arrives live, with the thread before and after it. History read again is not live. */
+  onLive?: (event: CanonicalEvent, before: ThreadState, after: ThreadState) => void,
+): {
   bots: BotConfig[];
   /** The conversations with several bots. */
   groups: ThreadConfig[];
@@ -48,6 +52,13 @@ export function useThreads(api: Api): {
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [loaded, setLoaded] = useState(false);
   const alive = useRef(true);
+  /** The threads as of the last event, for the live callback. */
+  const latest = useRef<Threads>(threads);
+  const live = useRef(onLive);
+  useEffect(() => {
+    latest.current = threads;
+    live.current = onLive;
+  });
 
   const reload = useCallback(async () => {
     try {
@@ -69,7 +80,14 @@ export function useThreads(api: Api): {
     alive.current = true;
 
     const stop = api.subscribe(
-      (event) => setThreads((current) => applyEvents(current, [event])),
+      (event) => {
+        const before = latest.current[event.threadId] ?? emptyThread(event.threadId);
+        const after = foldEvent(before, event);
+        // Kept here too: two events can arrive before the next render.
+        if (after !== before) latest.current = { ...latest.current, [event.threadId]: after };
+        setThreads((current) => applyEvents(current, [event]));
+        live.current?.(event, before, after);
+      },
       (next) => {
         setStatus(next);
         // Also runs after every reconnect: whatever happened while the stream

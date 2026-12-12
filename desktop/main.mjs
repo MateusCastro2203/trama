@@ -7,7 +7,8 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Notification, session, shell } from 'electron';
+import { createLoginItem, createNotifier } from './extras.mjs';
 import { createMcpAdder } from './mcp-confirm.mjs';
 import { appendLog, coreCommand, enginePath } from './runtime.mjs';
 
@@ -167,6 +168,30 @@ const addMcpServer = createMcpAdder({
     ).response,
 });
 
+/** One notifier per window, so the pause between notices is kept across requests. */
+const notifiers = new WeakMap();
+function createNotifierFor(window) {
+  let notifier = notifiers.get(window);
+  if (!notifier) {
+    notifier = createNotifier({
+      isFocused: () => window.isFocused(),
+      show: ({ title, body }) => {
+        const notice = new Notification({ title, body, silent: true });
+        // A click on the notice brings the window back.
+        notice.on('click', () => {
+          if (window.isDestroyed()) return;
+          if (window.isMinimized()) window.restore();
+          window.show();
+          window.focus();
+        });
+        notice.show();
+      },
+    });
+    notifiers.set(window, notifier);
+  }
+  return notifier;
+}
+
 function isAppUrl(url) {
   return IS_DEV ? url.startsWith(`${DEV_URL}/`) : url.startsWith('file://');
 }
@@ -224,6 +249,24 @@ if (!app.requestSingleInstanceLock()) {
     if (!window || !frame || frame !== event.sender.mainFrame || !isAppUrl(frame.url)) return { ok: false, error: 'forbidden' };
     return addMcpServer(raw, lang, window);
   });
+
+  /** The window of a request, when it comes from the app's own page in its main frame; otherwise null. */
+  const ownWindow = (event) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const frame = event.senderFrame;
+    return window && frame && frame === event.sender.mainFrame && isAppUrl(frame.url) ? window : null;
+  };
+
+  // A bot finished or needs the person, and the window is not in front.
+  ipcMain.handle('trama:notify', (event, input) => {
+    const window = ownWindow(event);
+    if (!window || !Notification.isSupported()) return false;
+    return createNotifierFor(window)(input);
+  });
+
+  const loginItem = createLoginItem({ app });
+  ipcMain.handle('trama:get-open-at-login', (event) => (ownWindow(event) ? loginItem.get() : { supported: false, enabled: false }));
+  ipcMain.handle('trama:set-open-at-login', (event, enabled) => (ownWindow(event) ? loginItem.set(enabled) : { supported: false, enabled: false }));
 
   app.on('window-all-closed', () => app.quit());
 

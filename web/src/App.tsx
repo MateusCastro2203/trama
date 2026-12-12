@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { emptyThread } from '../../src/core/fold.ts';
 import { avatarOf } from '../../src/registry/avatars.ts';
+import type { CanonicalEvent } from '../../src/core/events.ts';
+import type { ThreadState } from '../../src/core/fold.ts';
 import { createApi, type ModelTable } from './api.ts';
 import { Avatar, GroupAvatar } from './components/Avatar.tsx';
 import { ArtDefs, BlackHole } from './components/BlackHole.tsx';
@@ -10,7 +12,9 @@ import { Settings } from './components/settings/Settings.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { Thread } from './components/Thread.tsx';
 import { ThreadEditor } from './components/ThreadEditor.tsx';
-import { readAddMcpServer, readConfig } from './config.ts';
+import { readAddMcpServer, readConfig, readShellExtras } from './config.ts';
+import { noticeFor } from './notices.ts';
+import { usePrefs } from './prefs.ts';
 import { useT } from './i18n/index.ts';
 import { threadIdFor, useThreads } from './useThreads.ts';
 
@@ -23,14 +27,34 @@ export function App() {
 
 function Chat(props: { apiBase: string; token: string }) {
   const api = useMemo(() => createApi(props), [props.apiBase, props.token]);
-  const { bots, groups, threads, status, loaded, reload, send, sendToThread, cancel } = useThreads(api);
+  const { t } = useT();
+  const { prefs } = usePrefs();
+  /** Notices and opening at login; null in a plain browser. */
+  const shell = useMemo(readShellExtras, []);
+  /** What the notice needs, read when an event arrives rather than when this function was made. */
+  const noticeContext = useRef({ names: new Map<string, string>(), notify: prefs.notify, t });
+  // The shell shows nothing while the window is in front; here only the text is chosen.
+  const onLive = useCallback(
+    (event: CanonicalEvent, before: ThreadState, after: ThreadState) => {
+      const context = noticeContext.current;
+      if (shell === null || !context.notify) return;
+      const notice = noticeFor(event, before, after);
+      if (notice === null) return;
+      const name = (notice.botId !== null && context.names.get(notice.botId)) || context.t.settings.notices.aBot;
+      shell.notify({ title: context.t.appName, body: context.t.settings.notices[notice.kind](name) });
+    },
+    [shell],
+  );
+  const { bots, groups, threads, status, loaded, reload, send, sendToThread, cancel } = useThreads(api, onLive);
+  useEffect(() => {
+    noticeContext.current = { names: new Map(bots.map((bot) => [bot.id, bot.name])), notify: prefs.notify, t };
+  });
   /** The editor takes the place of the conversation while open: of a bot, or of a conversation with several bots. */
   const [editing, setEditing] = useState<{ botId: string | null } | { threadId: string | null } | { settings: true } | null>(null);
   /** The shell's way to ask the person before a connector is added; null in a plain browser. */
   const addMcpServer = useMemo(readAddMcpServer, []);
   /** A conversation with several bots, when one is open instead of a bot. */
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
-  const { t } = useT();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** One draft per bot, so switching conversations never loses typed text. */
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -96,7 +120,7 @@ function Chat(props: { apiBase: string; token: string }) {
       />
       <main className="conversation">
         {editing && 'settings' in editing ? (
-          <Settings api={api} addMcpServer={addMcpServer} bots={bots} onBotsChanged={reload} onClose={() => setEditing(null)} />
+          <Settings api={api} addMcpServer={addMcpServer} shell={shell} bots={bots} onBotsChanged={reload} onClose={() => setEditing(null)} />
         ) : editing && 'threadId' in editing ? (
           <ThreadEditor
             key={editing.threadId ?? 'new-thread'}
@@ -158,6 +182,7 @@ function Chat(props: { apiBase: string; token: string }) {
             <Composer
               key={`composer-${groupKey}`}
               botName={groupDefault?.name ?? ''}
+              sendKey={prefs.sendKey}
               draft={drafts[groupKey] ?? ''}
               onDraftChange={(text) => setDrafts((all) => ({ ...all, [groupKey]: text }))}
               activeTurnId={groupThread.activeTurnId}
@@ -190,6 +215,7 @@ function Chat(props: { apiBase: string; token: string }) {
             <Composer
               key={`composer-${selected.id}`}
               botName={selected.name}
+              sendKey={prefs.sendKey}
               draft={drafts[selected.id] ?? ''}
               onDraftChange={(text) => setDrafts((all) => ({ ...all, [selected.id]: text }))}
               activeTurnId={thread.activeTurnId}
