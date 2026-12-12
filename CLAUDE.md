@@ -23,7 +23,7 @@ Obsidian project note: `Projetos/Trama/Trama.md`.
 | `src/api` | HTTP API + SSE; `main.ts` wires everything |
 | `src/harness` | owns every turn, root and child; decides which bot a message is for (`address.ts`) |
 | `src/gateway` | the MCP server engines see: turn tokens, connectors, internal tools, approval of sensitive calls |
-| `src/registry` | bots (`bots.json`), group threads (`threads.json`), the MCP catalog and the servers the person added (`user-mcp.ts`, kept in `<home>/mcp-servers.json`) |
+| `src/registry` | bots (`bots.json`), group threads (`threads.json`), the MCP catalog and the servers the person added (`user-mcp.ts`, kept in `<home>/mcp-servers.json`); `profile.ts`: about the person, rules for every bot and limits (`<home>/settings.json`) |
 | `src/drivers` | one driver per engine (`claude`, `fake`) |
 | `src/router` | model table (`models.yaml`), task classifier, model choice |
 | `src/team` | the example team: install, cost of a request, rubric, comparison |
@@ -76,4 +76,5 @@ TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens
 - Window-only choices (language, send key, notices) live in the window's `localStorage`, under the app's `userData`, not in `TRAMA_HOME`.
 - A system notice names the bot and what happened, never text from the conversation; the shell shows none while the window is in front.
 - Open-at-login exists only in the packaged app. Never call `app.setLoginItemSettings` from a test or a drive script: it changes the person's real login items.
+- The profile's texts are appended to every bot's instructions at each turn. An empty profile leaves them byte-identical on purpose; any change to the texts changes the instructions hash, so every bot starts a new engine session.
 - The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).

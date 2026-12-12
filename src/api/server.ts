@@ -14,6 +14,7 @@ import type { EventBus } from '../core/bus.ts';
 import type { CanonicalEvent } from '../core/events.ts';
 import { InvalidThreadIdError } from '../core/store.ts';
 import type { Driver, ProbeResult } from '../drivers/driver.ts';
+import { InvalidProfileError, type Profile } from '../registry/profile.ts';
 import type { Approvals } from '../gateway/approvals.ts';
 import type { Gateway, ToolSpec } from '../gateway/gateway.ts';
 import { mountGateway } from '../gateway/http.ts';
@@ -92,6 +93,8 @@ export type AppDeps = {
   models?: () => Promise<ModelTable>;
   /** Where that table is on disk, to tell the person which file to edit. */
   modelsFile?: string;
+  /** About the person, rules for every bot, limits. */
+  profile?: Pick<Profile, 'get' | 'update'>;
   /** The calls waiting for a person. Only this API, behind the window token, settles them. */
   approvals?: Pick<Approvals, 'decide'>;
   /** Starts a connector if needed and lists its tools, for the bot editor. */
@@ -194,6 +197,24 @@ export function createApp(deps: AppDeps): Hono {
     // A thread must not keep naming a bot that is gone.
     if (deps.threads && (await deps.threads.forgetBot(id)).length > 0) announceThreads();
     return c.json({ deleted: true });
+  });
+
+  app.get('/profile', (c) => (deps.profile ? c.json({ profile: deps.profile.get() }) : c.json({ error: 'not_found' }, 404)));
+
+  app.put('/profile', async (c) => {
+    if (!deps.profile) return c.json({ error: 'not_found' }, 404);
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'invalid_body' }, 400);
+    }
+    try {
+      return c.json({ profile: await deps.profile.update(body) });
+    } catch (error) {
+      if (error instanceof InvalidProfileError) return c.json({ error: 'invalid_profile', field: error.field }, 400);
+      throw error;
+    }
   });
 
   // `fresh=1`: the person installed or logged in an engine and asked to look again.

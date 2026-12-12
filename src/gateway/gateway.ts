@@ -66,7 +66,8 @@ type GatewayDeps = {
   emit(event: CanonicalEvent): Promise<void>;
   /** Where a sensitive call waits for a person. */
   approvals: Approvals;
-  connectorTimeoutMs?: number;
+  /** As a function it is read at each call: the person can change the limit. */
+  connectorTimeoutMs?: number | (() => number);
   warmTimeoutMs?: number;
 };
 
@@ -127,7 +128,7 @@ export class Gateway {
   private readonly catalog: { has(name: string): boolean };
   private readonly emit: (event: CanonicalEvent) => Promise<void>;
   private readonly approvals: Approvals;
-  private readonly connectorTimeoutMs: number;
+  private readonly connectorTimeoutMs: () => number;
   private readonly warmTimeoutMs: number;
 
   constructor(deps: GatewayDeps) {
@@ -138,7 +139,8 @@ export class Gateway {
     this.catalog = Array.isArray(deps.catalog) ? new Set(deps.catalog) : deps.catalog;
     this.emit = deps.emit;
     this.approvals = deps.approvals;
-    this.connectorTimeoutMs = deps.connectorTimeoutMs ?? DEFAULT_CONNECTOR_TIMEOUT_MS;
+    const connectorLimit = deps.connectorTimeoutMs ?? DEFAULT_CONNECTOR_TIMEOUT_MS;
+    this.connectorTimeoutMs = typeof connectorLimit === 'function' ? connectorLimit : () => connectorLimit;
     this.warmTimeoutMs = deps.warmTimeoutMs ?? DEFAULT_WARM_TIMEOUT_MS;
   }
 
@@ -335,7 +337,7 @@ export class Gateway {
       run: (args, signal) =>
         limited(
           signal,
-          this.connectorTimeoutMs,
+          this.connectorTimeoutMs(),
           (inner) => this.connectors.callTool(server, tool, args, inner),
           // A server that stopped answering would cost every later call the full wait.
           () => void this.connectors.recycle?.(server).catch(() => {}),

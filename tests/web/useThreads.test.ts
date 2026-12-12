@@ -40,6 +40,8 @@ function fakeApi(histories: Record<string, CanonicalEvent[]> = {}) {
     listConnectorTools: unused,
     listModels: unused,
     modelsFile: unused,
+    getProfile: unused,
+    saveProfile: unused,
     installExampleTeam: unused,
     decideApproval: unused,
     createThread: unused,

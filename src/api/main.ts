@@ -13,6 +13,7 @@ import { resolveHome, ThreadStore } from '../core/store.ts';
 import { ClaudeDriver } from '../drivers/claude.ts';
 import type { Driver } from '../drivers/driver.ts';
 import { FakeDriver, loadFakeScript } from '../drivers/fake.ts';
+import { Profile } from '../registry/profile.ts';
 import { Connectors } from '../gateway/connectors.ts';
 import { Approvals } from '../gateway/approvals.ts';
 import { Gateway } from '../gateway/gateway.ts';
@@ -167,7 +168,11 @@ const tokens = new TurnTokens();
 const connectors = new Connectors(mcpCatalog);
 /** Known only once the server is listening; until then a turn would get no tools. */
 let gatewayUrl: string | null = null;
+// About the person, rules for every bot and the limits: read at each turn and each call.
+const profile = await Profile.open({ file: join(home, 'settings.json') });
+
 const harness = new Harness({
+  profile: () => profile.get(),
   bus,
   store,
   drivers,
@@ -178,7 +183,7 @@ const harness = new Harness({
   threads,
   router: { table: loadModels, available: availableModels, rateLimits: new RateLimits() },
 });
-const approvals = new Approvals();
+const approvals = new Approvals({ timeoutMs: () => profile.get().approvalMinutes * 60_000 });
 const gateway: Gateway = new Gateway({
   approvals,
   bots: registry,
@@ -186,6 +191,7 @@ const gateway: Gateway = new Gateway({
   internal: internalTools({ harness, bots: registry, threads }),
   threads,
   catalog: userMcp,
+  connectorTimeoutMs: () => profile.get().toolMinutes * 60_000,
   emit: (event) => harness.emit(event),
 });
 await harness.recoverInterrupted();
@@ -204,6 +210,7 @@ const app = createApp({
   userMcp: { servers: userMcp, shellToken, forget: (name) => connectors.recycle(name) },
   models: loadModels,
   modelsFile: join(home, 'models.yaml'),
+  profile,
   exampleTeam: async () =>
     installTeam(await loadExampleTeam(join(REPO_ROOT, 'config/example-team.json')), { suffix: '', model: null }, {
       existing: () => registry.list(),

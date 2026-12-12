@@ -15,10 +15,12 @@ type Pending = { threadId: string; settle: (verdict: ApprovalVerdict) => void };
 
 export class Approvals {
   private readonly waiting = new Map<string, Pending>();
-  private readonly timeoutMs: number;
+  private readonly timeoutMs: () => number;
 
-  constructor(options: { timeoutMs?: number } = {}) {
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  /** `timeoutMs` as a function is read when each call starts waiting: the person can change the limit. */
+  constructor(options: { timeoutMs?: number | (() => number) } = {}) {
+    const limit = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.timeoutMs = typeof limit === 'function' ? limit : () => limit;
   }
 
   /** Settles exactly once. Rejects only if this call is already waiting. */
@@ -28,7 +30,7 @@ export class Approvals {
 
     return new Promise((resolve) => {
       const onAbort = () => settle('cancelled');
-      const timer = setTimeout(() => settle('timeout'), this.timeoutMs);
+      const timer = setTimeout(() => settle('timeout'), this.timeoutMs());
       const settle = (verdict: ApprovalVerdict) => {
         clearTimeout(timer);
         signal.removeEventListener('abort', onAbort);

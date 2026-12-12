@@ -48,6 +48,18 @@ describe('Approvals', () => {
     expect(approvals.pending('dm-a')).toEqual(['u1']);
   });
 
+  test('the wait can be a limit read when the call starts waiting', async () => {
+    vi.useFakeTimers();
+    let limit = 1_000;
+    const approvals = new Approvals({ timeoutMs: () => limit });
+    limit = 3_000;
+    const wait = approvals.wait(key('u9'), never);
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(approvals.pending('dm-a')).toEqual(['u9']);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await wait).toBe('timeout');
+  });
+
   test('nobody answering in time is a timeout, and a late decision is unknown', async () => {
     vi.useFakeTimers();
     const approvals = new Approvals({ timeoutMs: 1_000 });

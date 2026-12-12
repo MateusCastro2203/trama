@@ -7,8 +7,10 @@ import type { ModelTable } from '../../src/router/models.ts';
 import type { BotConfig } from '../../src/harness/harness.ts';
 import type { BotInput } from '../../src/registry/registry.ts';
 import type { ThreadConfig, ThreadInput } from '../../src/registry/threads.ts';
+import type { ProfileData } from '../../src/registry/profile.ts';
 import type { TeamInstall } from '../../src/team/example-team.ts';
 
+export type { ProfileData };
 export type EngineInfo = { id: string; installed: boolean; loggedIn: boolean; models: string[]; version?: string };
 /** A built-in server shows name and description. One the person added also shows its command; never the value of a variable. */
 export type McpServerInfo =
@@ -61,6 +63,10 @@ export type Api = {
   listModels(): Promise<ModelTable>;
   /** Where the model table is on disk. */
   modelsFile(): Promise<string>;
+  /** About the person, rules for every bot, limits. */
+  getProfile(): Promise<ProfileData>;
+  /** Changes the fields given and keeps the rest. */
+  saveProfile(change: Partial<ProfileData>): Promise<ProfileData>;
   /** Answers a tool call that is waiting for a person. */
   decideApproval(threadId: string, toolId: string, decision: Decision): Promise<void>;
   history(threadId: string): Promise<CanonicalEvent[]>;
@@ -192,6 +198,14 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
 
     async modelsFile() {
       return (await request<{ file: string }>('/models/file')).file;
+    },
+
+    async getProfile() {
+      return (await request<{ profile: ProfileData }>('/profile')).profile;
+    },
+
+    async saveProfile(change) {
+      return (await request<{ profile: ProfileData }>('/profile', { method: 'PUT', body: JSON.stringify(change) })).profile;
     },
 
     async decideApproval(threadId, toolId, decision) {

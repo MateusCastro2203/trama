@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { Profile } from '../../src/registry/profile.ts';
 import { createApp } from '../../src/api/server.ts';
 import { EventBus } from '../../src/core/bus.ts';
 import type { CanonicalEvent } from '../../src/core/events.ts';
@@ -607,6 +608,46 @@ describe('engines and MCP servers', () => {
     const text = await res.text();
     expect(JSON.parse(text)).toEqual({ servers: [{ name: 'notes', description: { pt: 'Notas', en: 'Notes' }, builtIn: true }], canAdd: false });
     expect(text).not.toContain('secret');
+  });
+});
+
+describe('the profile: about the person, rules for every bot, limits', () => {
+  const make = async () => {
+    const profile = await Profile.open({ file: join(root, `settings-${Math.random().toString(36).slice(2)}.json`) });
+    return { profile, api: createApp({ harness, bus, registry, drivers: {}, mcpCatalog: {}, token: TOKEN, allowedOrigins: [], profile }) };
+  };
+  const put = (api: ReturnType<typeof createApp>, body: unknown, headers: Record<string, string> = auth) =>
+    api.request('/profile', { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  test('GET /profile gives the defaults at first; PUT changes the fields given', async () => {
+    const { api, profile } = await make();
+    expect(await (await api.request('/profile', { headers: auth })).json()).toEqual({ profile: { name: '', about: '', rules: '', approvalMinutes: 5, toolMinutes: 1 } });
+    const res = await put(api, { name: 'Ana', rules: 'Be kind.' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ profile: { name: 'Ana', about: '', rules: 'Be kind.', approvalMinutes: 5, toolMinutes: 1 } });
+    expect(profile.get().name).toBe('Ana');
+  });
+
+  test('a value that is refused names its field, and nothing changes', async () => {
+    const { api, profile } = await make();
+    const res = await put(api, { name: 'Ana', approvalMinutes: 0 });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid_profile', field: 'approvalMinutes' });
+    expect(profile.get().name).toBe('');
+  });
+
+  test('a body that is not JSON is refused', async () => {
+    const { api } = await make();
+    const res = await api.request('/profile', { method: 'PUT', headers: { ...auth, 'Content-Type': 'application/json' }, body: '{oops' });
+    expect(res.status).toBe(400);
+  });
+
+  test('both need the window token; without a profile there is no route', async () => {
+    const { api } = await make();
+    expect((await api.request('/profile')).status).toBe(401);
+    expect((await put(api, { name: 'x' }, {})).status).toBe(401);
+    expect((await app.request('/profile', { headers: auth })).status).toBe(404);
+    expect((await put(app, { name: 'x' })).status).toBe(404);
   });
 });
 

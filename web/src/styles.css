@@ -303,6 +303,10 @@ label.settings-row-text { margin: 0; font-weight: 400; }
 .switch[aria-checked="true"]::after { left: 21px; background: var(--on-accent); }
 .switch:disabled { opacity: 0.4; cursor: default; }
 
+.settings-minutes { flex: none; align-self: center; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+.settings-section .settings-minutes input[type="text"] { width: 64px; text-align: right; }
+.settings-section > .editor-actions .field-hint { margin-left: 4px; }
+
 /* A connector in the list, and what opens under it. */
 .connector-name { font-family: var(--mono); }
 .connector-command { font: 13px var(--mono); color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }

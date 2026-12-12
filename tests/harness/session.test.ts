@@ -216,6 +216,22 @@ describe('Harness and the bot source', () => {
     expect(inputs.map((i) => [i.systemPrompt, i.model])).toEqual([['old', 'm'], ['new', 'big']]);
   });
 
+  test('what the person says about themselves and asks of every bot goes into every turn, as it is at that moment', async () => {
+    const { driver, inputs } = recordingDriver();
+    const bot: BotConfig = { id: 'a', name: 'A', instructions: 'be brief', model: 'eng/m', mcpServers: [], internalTools: [], sensitiveTools: [], allowedEngines: [] };
+    let profile = { name: '', about: '', rules: '' };
+    const harness = new Harness({ bus, store, drivers: { eng: driver }, bots: { list: () => [bot], get: (id: string) => (id === 'a' ? bot : null) }, profile: () => profile });
+    await say(harness, 'a');
+    profile = { name: 'Ana', about: '', rules: 'Answer in Portuguese.' };
+    await say(harness, 'a');
+    expect(inputs[0]!.systemPrompt).toBe('be brief');
+    expect(inputs[1]!.systemPrompt).toContain('be brief');
+    expect(inputs[1]!.systemPrompt).toContain('Name: Ana');
+    expect(inputs[1]!.systemPrompt).toContain('Answer in Portuguese.');
+    // New instructions: the engine session of the old ones is not resumed.
+    expect(inputs[1]!.sessionRef ?? null).toBeNull();
+  });
+
   test('a bot removed from the source is unknown on the next message', async () => {
     const { driver } = recordingDriver();
     let present = true;

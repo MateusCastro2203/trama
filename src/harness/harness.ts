@@ -21,6 +21,7 @@ import { foldThread } from '../core/fold.ts';
 import { InvalidThreadIdError, type ThreadStore } from '../core/store.ts';
 import { RateLimitError, type Driver, type DriverOutput } from '../drivers/driver.ts';
 import { TurnTokens, type TurnGrant } from '../gateway/tokens.ts';
+import { composeInstructions, type ProfileData } from '../registry/profile.ts';
 import { AUTO_MODEL, UnknownBotError, type BotConfig, type BotSource } from '../registry/registry.ts';
 import { CLASSIFIER_INSTRUCTIONS, classifyByRules, parseClassifierAnswer, type Classification } from '../router/classify.ts';
 import type { ModelTable } from '../router/models.ts';
@@ -146,6 +147,7 @@ export type RouterDeps = {
 /** Used when neither the rules nor a model could say what kind of task this is. */
 const DEFAULT_CLASSIFICATION: Classification = { taskType: 'conversation', difficulty: 'medium' };
 const CLASSIFY_TIMEOUT_MS = 20_000;
+const NO_PROFILE = { name: '', about: '', rules: '' };
 export const NO_MODEL_AFTER_LIMIT = 'the model hit its rate limit and no other model is available';
 /** How much of a message the classifier model reads. */
 const CLASSIFY_PROMPT_CHARS = 4_000;
@@ -178,6 +180,8 @@ type HarnessDeps = {
   /** Picks the model for bots in `auto`. Without it such a bot cannot run. */
   router?: RouterDeps;
   classifyTimeoutMs?: number;
+  /** What the person says about themselves and asks of every bot; read at each turn and added to the bot's instructions. */
+  profile?: () => Pick<ProfileData, 'name' | 'about' | 'rules'>;
   /** The threads with several bots. Without it every thread is a conversation with the bot the client names. */
   threads?: ThreadSource;
 };
@@ -223,6 +227,7 @@ export class Harness {
   /** How many notes each running turn has posted to its thread. */
   private readonly posts = new Map<string, number>();
   private readonly classifyTimeoutMs: number;
+  private readonly profile: () => Pick<ProfileData, 'name' | 'about' | 'rules'>;
 
   constructor(deps: HarnessDeps) {
     this.bus = deps.bus;
@@ -236,6 +241,7 @@ export class Harness {
     this.router = deps.router ?? null;
     this.threads = deps.threads ?? null;
     this.classifyTimeoutMs = deps.classifyTimeoutMs ?? CLASSIFY_TIMEOUT_MS;
+    this.profile = deps.profile ?? (() => NO_PROFILE);
   }
 
   listBots(): BotConfig[] {
@@ -324,7 +330,7 @@ export class Harness {
     const finished = this.execute(
       { threadId, turnId, botId },
       controller,
-      { ...requestFor(bot, target, text, thread !== null), ...(notice === undefined ? {} : { notice }) },
+      { ...requestFor(bot, target, text, thread !== null, this.profile()), ...(notice === undefined ? {} : { notice }) },
       { rootTurnId: turnId, depth: 0, child: false },
     ).then(() => undefined);
     this.turns.set(turnId, { threadId, botId, controller, finished });
@@ -385,7 +391,7 @@ export class Harness {
       const outcome = await this.execute(
         ctx,
         controller,
-        requestFor(bot, target, task, this.isGroupMember(parent.threadId, botId)),
+        requestFor(bot, target, task, this.isGroupMember(parent.threadId, botId), this.profile()),
         { rootTurnId: parent.rootTurnId, depth, child: true },
         () => (timedOut ? 'the delegated task took too long' : null),
       );
@@ -824,8 +830,8 @@ function startedAs(target: Target | null): { engine: string; model: string } {
 }
 
 /** `inGroup`: a member of a thread with several bots can always read the thread, so it has a tool. */
-function requestFor(bot: BotConfig, target: Target | null, prompt: string, inGroup: boolean): TurnRequest {
-  return { target, allowedEngines: bot.allowedEngines, prompt, systemPrompt: bot.instructions, hasTools: inGroup || hasTools(bot) };
+function requestFor(bot: BotConfig, target: Target | null, prompt: string, inGroup: boolean, profile: Pick<ProfileData, 'name' | 'about' | 'rules'>): TurnRequest {
+  return { target, allowedEngines: bot.allowedEngines, prompt, systemPrompt: composeInstructions(bot.instructions, profile), hasTools: inGroup || hasTools(bot) };
 }
 
 function sessionKey(threadId: string, botId: string | null, engine: string): string {
