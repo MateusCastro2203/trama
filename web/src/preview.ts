@@ -15,6 +15,8 @@ const LOCALE: Record<Lang, string> = { pt: 'pt-BR', en: 'en-US' };
 export function previewOf(thread: ThreadState, nameOf: (botId: string | null) => string, t: Dict, group = false): Preview | null {
   for (let i = thread.messages.length - 1; i >= 0; i -= 1) {
     const message = thread.messages[i]!;
+    // A turn one bot ran for another is working material, not what the conversation said last.
+    if (message.parentTurnId !== null) continue;
     const text = message.text.replace(/\s+/g, ' ').trim();
     let line: string | null = null;
     if (text !== '') {

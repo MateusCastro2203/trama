@@ -105,3 +105,29 @@ dia da semana; antes → `12/12`).
 
 - Busca, "não lida", editor em janela sobreposta, tema claro.
 - Ícone do app e pacote (etapa 13).
+
+## Decisões tomadas na execução
+
+- **O gigante com anéis nunca é sorteado.** No app real, um bot sem avatar caiu no mesmo desenho do Tars. O sorteio pelo id usa só os outros sete; o gigante só aparece quando é escolhido.
+- **O esboço mostrava os botões "+" ao lado dos títulos da lista.** Ficaram os botões de texto que já existiam ("+ Novo bot"), com estilo novo: mesmos nomes acessíveis, nenhum teste muda.
+- **Editor em cartões só por CSS.** Os grupos (`fieldset`) viraram cartões e as caixas de marcar viraram chaves, sem mudar a marcação: continuam caixas de marcar para teclado e leitor de tela.
+- **Ordem dos botões de aprovação:** Negar, Aprovar, à direita, como antes. O esboço punha Aprovar primeiro; isso deixaria a ordem na tela diferente da ordem do teclado.
+- **Arquivo de bots iniciais é conferido pelo mesmo formato do `bots.json`** antes de qualquer gravação (achado da revisão).
+
+## Conferido no app real
+
+Pasta isolada, engine de mentira. Telas em 1100 px e 520 px: conversa, conversa vazia, editor de bot (topo e fim), editor de conversa. Dois turnos enviados; a lista mostrou a última frase e a hora. Com 10 bots e janela de 560 px de altura, a seção "Conversas" continua visível (88 px) e o rodapé dentro da janela. Sem processo sobrando.
+
+## Revisão independente
+
+Sem críticos. Dois importantes, corrigidos com teste antes ou conferidos no app:
+- a seção "Conversas" podia ficar com altura zero quando a lista de bots enchia a coluna (CSS; conferido no app real);
+- a frase da lista mostrava o turno de um bot ajudante em vez da resposta do bot chamado (`previewOf` agora pula turnos filhos).
+
+Menores que ficaram para depois:
+- a hora na lista não muda sozinha à meia-noite (só no próximo evento);
+- contraste de `--faint` em texto de 12,5 px sobre o item selecionado (~3,8:1) e do texto de exemplo do campo de mensagem (~4,2:1); anel de foco do campo de mensagem é fraco;
+- "Você" some também para leitor de tela nas mensagens da pessoa;
+- seletor de avatar sem setas do teclado (oito paradas de Tab) e sem como voltar a "nenhum";
+- sem teste para `PUT` com avatar desconhecido; um teste de hora usa o relógio real e pode falhar à meia-noite;
+- `lastAt` é a hora do último evento aplicado, não a maior: histórico aplicado depois de um evento novo o faz voltar.

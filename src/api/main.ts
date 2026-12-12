@@ -24,7 +24,7 @@ import { loadModelTable } from '../router/models.ts';
 import { RateLimits, type Available } from '../router/router.ts';
 import { installTeam, loadExampleTeam } from '../team/example-team.ts';
 import { ThreadRegistry } from '../registry/threads.ts';
-import { BotRegistry, type BotConfig } from '../registry/registry.ts';
+import { BotRegistry, parseDefaultBots, type BotConfig } from '../registry/registry.ts';
 import { createApp } from './server.ts';
 
 const SHUTDOWN_GRACE_MS = 5_000;
@@ -100,9 +100,7 @@ const mcpCatalog = await loadMcpCatalog(join(REPO_ROOT, 'config/mcp-servers.json
 async function loadDefaultBots(): Promise<BotConfig[]> {
   const file = (process.env.TRAMA_DEFAULT_BOTS ?? '').trim() || join(REPO_ROOT, 'config/default-bots.json');
   try {
-    const parsed: unknown = JSON.parse(await readFile(file, 'utf8'));
-    if (!Array.isArray(parsed)) throw new Error('not a list of bots');
-    return parsed as BotConfig[];
+    return parseDefaultBots(JSON.parse(await readFile(file, 'utf8')));
   } catch (error) {
     return fail(`the starting bots in ${file} could not be read: ${(error as Error).message}`);
   }

@@ -50,9 +50,9 @@ code { font: 0.86em var(--mono); color: var(--muted); }
 .sidebar > :not(.side-art) { position: relative; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 46px 10px 10px; font-weight: 650; font-size: 19px; letter-spacing: -0.01em; }
 .brand svg { width: 30px; height: 30px; flex: none; }
-.sidebar nav { display: flex; flex-direction: column; gap: 2px; min-height: 0; }
-.sidebar nav:first-of-type { flex: 0 1 auto; overflow-y: auto; }
-.sidebar nav + nav { flex: 1 1 0; overflow-y: auto; }
+/* Each list scrolls on its own and never shrinks to nothing: a long list of bots cannot hide the conversations. */
+.sidebar nav { display: flex; flex-direction: column; gap: 2px; flex: 0 1 auto; min-height: 88px; overflow-y: auto; }
+.sidebar footer { margin-top: auto; }
 .sidebar h2 { margin: 0; padding: 14px 12px 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .sidebar ul { display: flex; flex-direction: column; gap: 2px; }
 .bot { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border-radius: 14px; text-align: left; }
@@ -133,7 +133,7 @@ code { font: 0.86em var(--mono); color: var(--muted); }
 /* No height limit and no scrolling: all of the input (at most 2000 characters) is in view. */
 .approval-input { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--bg); color: var(--muted); font: 13.5px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .approval-warning, .approval-error { margin: 0; font-size: 13px; color: var(--danger); }
-.approval-actions { display: flex; flex-direction: row-reverse; justify-content: flex-end; gap: 8px; }
+.approval-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .approval-actions button { padding: 8px 18px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 15px; }
 .approval-actions button.secondary { background: var(--surface-2); color: var(--ink); }
 .approval-actions button:disabled { opacity: 0.5; }
@@ -231,7 +231,7 @@ code { font: 0.86em var(--mono); color: var(--muted); }
   .sidebar { max-height: 42vh; overflow-y: auto; padding-bottom: 6px; }
   .side-art { display: none; }
   .brand { padding-top: 34px; }
-  .sidebar nav, .sidebar nav:first-of-type, .sidebar nav + nav { flex: none; overflow: visible; }
+  .sidebar nav { flex: none; min-height: 0; overflow: visible; }
   .sidebar h2 { padding-top: 6px; }
   .conversation { border-radius: 14px 14px 0 0; }
   .thread { padding: 14px 16px 6px; }

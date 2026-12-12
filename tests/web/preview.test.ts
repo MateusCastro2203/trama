@@ -50,6 +50,14 @@ describe('previewOf', () => {
     expect(previewOf(thread, nameOf, en)?.text).toBe(en.failed);
   });
 
+  test('a turn one bot ran for another is not the last line: the answer of the bot that was asked is', () => {
+    const child = { threadId: THREAD, turnId: 'c1', botId: 'helper' };
+    const asked = [said('q'), started('t1'), makeEvent('turn.started', child, { engine: 'fake', model: 'fast', parentTurnId: 't1', task: 'find it' }), makeEvent('text.done', child, { text: 'raw facts' }), makeEvent('turn.completed', child, {})];
+    // The helper has finished and the bot that was asked has said nothing yet.
+    expect(previewOf(foldThread(THREAD, asked), nameOf, en)?.text).toBe(en.working);
+    expect(previewOf(foldThread(THREAD, [...asked, done('t1', 'the answer'), completed('t1')]), nameOf, en)?.text).toBe('the answer');
+  });
+
   test('in a conversation with several bots, a bot line says who', () => {
     const thread = foldThread(THREAD, [said('q'), started('t1'), done('t1', 'summary ready'), completed('t1')]);
     expect(previewOf(thread, nameOf, en, true)?.text).toBe('Tars: summary ready');

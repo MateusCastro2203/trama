@@ -115,6 +115,11 @@ const fileSchema = z.strictObject({
   retiredIds: z.array(z.string().regex(BOT_ID_RE)).max(MAX_RETIRED_IDS).default([]),
 });
 
+/** The bots a new data folder starts with, read from a file: the same shape as in `bots.json`, or it throws. */
+export function parseDefaultBots(value: unknown): BotConfig[] {
+  return fileSchema.shape.bots.parse(value) as BotConfig[];
+}
+
 const copy = (bot: BotConfig): BotConfig => ({
   ...bot,
   mcpServers: [...bot.mcpServers],

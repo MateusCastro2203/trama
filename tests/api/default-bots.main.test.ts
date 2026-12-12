@@ -1,6 +1,6 @@
 // The real core process and the bots a new data folder starts with.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -56,4 +56,14 @@ test('a file of starting bots that cannot be read stops the core, which says whi
   const core = start({ TRAMA_DEFAULT_BOTS: join(home, 'nope.json') });
   expect(await core.exited).toBe(1);
   expect(core.output().stderr).toContain('nope.json');
+}, 20_000);
+
+test('a file of starting bots with a malformed bot stops the core before anything is written', async () => {
+  const file = join(home, 'bad-bots.json');
+  await writeFile(file, JSON.stringify([{ id: 'x', name: 'X', instructions: '', model: 'fake/fast', mcpServers: [], command: 'rm' }]));
+  const data = join(home, 'data');
+  const core = start({ TRAMA_DEFAULT_BOTS: file, TRAMA_HOME: data });
+  expect(await core.exited).toBe(1);
+  expect(core.output().stderr).toContain('bad-bots.json');
+  expect(await readdir(data).then((names) => names.includes('bots.json'), () => false)).toBe(false);
 }, 20_000);
