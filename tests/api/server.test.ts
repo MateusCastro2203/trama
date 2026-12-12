@@ -651,6 +651,49 @@ describe('the profile: about the person, rules for every bot, limits', () => {
   });
 });
 
+describe('spending', () => {
+  const row = { turns: 1, inputTokens: 10, outputTokens: 5, weightedTokens: 0.015, unmeasured: 0 };
+  const make = () => {
+    const asked: (Date | null)[] = [];
+    const spending = async (since: Date | null) => {
+      asked.push(since);
+      return { total: row, byBot: [{ botId: 'biscoito', ...row }], byModel: [{ model: 'claude/haiku', ...row }] };
+    };
+    const now = () => new Date('2026-12-12T15:00:00.000Z');
+    return { asked, api: createApp({ harness, bus, registry, drivers: {}, mcpCatalog: {}, token: TOKEN, allowedOrigins: [], spending, now }) };
+  };
+
+  test('GET /spending sums everything when no period is given', async () => {
+    const { api, asked } = make();
+    const res = await api.request('/spending', { headers: auth });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ days: null, since: null, total: row, byBot: [{ botId: 'biscoito', ...row }], byModel: [{ model: 'claude/haiku', ...row }] });
+    expect(asked).toEqual([null]);
+  });
+
+  test.each([['7', '2026-12-05T15:00:00.000Z'], ['30', '2026-11-12T15:00:00.000Z']])('days=%s starts that many days before now', async (days, since) => {
+    const { api, asked } = make();
+    const body = (await (await api.request(`/spending?days=${days}`, { headers: auth })).json()) as { days: number; since: string };
+    expect(body.days).toBe(Number(days));
+    expect(body.since).toBe(since);
+    expect(asked[0]?.toISOString()).toBe(since);
+  });
+
+  test.each([['0'], ['8'], ['-7'], ['7.5'], ['abc'], ['']])('days=%j is refused', async (days) => {
+    const { api, asked } = make();
+    const res = await api.request(`/spending?days=${days}`, { headers: auth });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid_period' });
+    expect(asked).toEqual([]);
+  });
+
+  test('it needs the window token; without the dependency there is no route', async () => {
+    const { api } = make();
+    expect((await api.request('/spending')).status).toBe(401);
+    expect((await app.request('/spending', { headers: auth })).status).toBe(404);
+  });
+});
+
 describe('the data on disk', () => {
   const make = () => {
     const removed: string[] = [];

@@ -8,10 +8,13 @@ import type { BotConfig } from '../../src/harness/harness.ts';
 import type { BotInput } from '../../src/registry/registry.ts';
 import type { ThreadConfig, ThreadInput } from '../../src/registry/threads.ts';
 import type { DataSummary } from '../../src/core/data.ts';
+import type { Spending as SpendingSums } from '../../src/team/spending.ts';
 import type { ProfileData } from '../../src/registry/profile.ts';
 import type { TeamInstall } from '../../src/team/example-team.ts';
 
 export type { ProfileData };
+/** What each bot used. `days` and `since` are null for the whole history. */
+export type SpendingInfo = SpendingSums & { days: number | null; since: string | null };
 /** What is on disk. `modelsFile` is null when the core has no model table. */
 export type DataInfo = DataSummary & { modelsFile: string | null };
 export type EngineInfo = { id: string; installed: boolean; loggedIn: boolean; models: string[]; version?: string };
@@ -66,6 +69,8 @@ export type Api = {
   listModels(): Promise<ModelTable>;
   /** Where the model table is on disk. */
   modelsFile(): Promise<string>;
+  /** What each bot used in the last `days` (1, 7 or 30), or in the whole history when null. */
+  getSpending(days: number | null): Promise<SpendingInfo>;
   /** What is on disk and where. */
   getData(): Promise<DataInfo>;
   /** Deletes the conversations no bot or group owns. Cannot be undone. */
@@ -205,6 +210,10 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
 
     async modelsFile() {
       return (await request<{ file: string }>('/models/file')).file;
+    },
+
+    async getSpending(days) {
+      return request<SpendingInfo>(days === null ? '/spending' : `/spending?days=${days}`);
     },
 
     async getData() {

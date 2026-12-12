@@ -313,6 +313,15 @@ label.settings-row-text { margin: 0; font-weight: 400; }
 .settings-section .settings-minutes input[type="text"] { width: 64px; text-align: right; }
 .settings-section > .editor-actions .field-hint { margin-left: 4px; }
 
+.settings-period { margin-left: auto; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
+.settings-period label { margin: 0; font-weight: 400; color: var(--muted); }
+.settings-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.settings-table th, .settings-table td { padding: 11px 18px; text-align: right; font-weight: 400; border-top: 1px solid var(--line); }
+.settings-table thead th { border-top: 0; color: var(--muted); font-size: 13px; }
+.settings-table th:first-child { text-align: left; width: 40%; }
+.settings-table tbody th { font-weight: 600; overflow-wrap: anywhere; }
+.settings-table tfoot th, .settings-table tfoot td { font-weight: 600; }
+
 /* A connector in the list, and what opens under it. */
 .connector-name { font-family: var(--mono); }
 .connector-command { font: 13px var(--mono); color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }

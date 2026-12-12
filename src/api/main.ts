@@ -13,6 +13,7 @@ import { resolveHome, ThreadStore } from '../core/store.ts';
 import { ClaudeDriver } from '../drivers/claude.ts';
 import type { Driver } from '../drivers/driver.ts';
 import { removeOrphans, summarizeData } from '../core/data.ts';
+import { spendingOf } from '../team/spending.ts';
 import { FakeDriver, loadFakeScript } from '../drivers/fake.ts';
 import { Profile } from '../registry/profile.ts';
 import { Connectors } from '../gateway/connectors.ts';
@@ -215,6 +216,10 @@ const app = createApp({
   models: loadModels,
   modelsFile: join(home, 'models.yaml'),
   profile,
+  spending: async (since) => {
+    const events = (await Promise.all((await store.listThreads()).map((id) => store.read(id)))).flat();
+    return spendingOf(events, await loadModels(), since);
+  },
   data: {
     summary: () => summarizeData({ home, store, live: liveThreadIds }),
     removeOrphans: () => removeOrphans({ store, live: liveThreadIds }),
