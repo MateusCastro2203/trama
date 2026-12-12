@@ -1,4 +1,10 @@
-# Cookies-Bot
+# Trama
+
+Formerly Cookies-Bot. The first start under the new name moves the old data
+folder (~/.cookies-bot) to `~/.trama`, unless `TRAMA_HOME` is set or `~/.trama` already exists.
+Quit the old app before opening the new one: the folder is moved, and an old
+window left open would keep writing to a folder that is no longer there.
+A variable still set under the old prefix stops the core, which names its new `TRAMA_*`.
 
 A desktop app to talk to a team of bots, where each bot runs on an engine and
 model of your choice (subscription CLIs such as `claude`, `codex`, `grok`).
@@ -37,18 +43,18 @@ driver strips `ANTHROPIC_*` and `CLAUDE_CODE_USE_*` from the CLI's environment. 
 conversation continues across turns and restarts because the engine's session
 id is stored as an event (`session.ref`).
 
-`COOKIES_LIVE=1 pnpm test tests/drivers/claude.live.test.ts` runs the driver
+`TRAMA_LIVE=1 pnpm test tests/drivers/claude.live.test.ts` runs the driver
 against the real CLI (spends a little quota). The normal suite never does.
 
 The fake engine answers `oi`, streams a long text for `conta ...` (use it to
 try the Stop button) and fails on purpose for `!erro`.
 
-Conversations are stored in `~/.cookies-bot` (override with `COOKIES_HOME`).
+Conversations are stored in `~/.trama` (override with `TRAMA_HOME`).
 
 ## Bots
 
 A bot is configuration, not a process: a name, instructions, an `engine/model`
-and a list of MCP servers. Bots live in `~/.cookies-bot/bots.json`, written the
+and a list of MCP servers. Bots live in `~/.trama/bots.json`, written the
 first time the app runs from `config/default-bots.json`. Create, edit and delete
 them in the window ("New bot", "Edit").
 
@@ -59,7 +65,7 @@ them in the window ("New bot", "Edit").
   messages stay on screen). The `claude` CLI keeps a session's original system
   prompt when resuming, so this is the only way an edit takes effect.
 - Deleting a bot removes its configuration. Its conversation stays on disk in
-  `~/.cookies-bot/threads/`.
+  `~/.trama/threads/`.
 - If `bots.json` cannot be read, it is renamed to `bots.json.broken` and the
   app starts with the default bots.
 
@@ -96,7 +102,7 @@ section.
 ## Gateway
 
 Every tool call of every bot passes through the core. To an engine there is
-one MCP server, the **gateway** (`POST /mcp` on the core, named `cookies`
+one MCP server, the **gateway** (`POST /mcp` on the core, named `trama`
 inside the CLI). Behind it are the servers of the catalog, which the core
 reaches as an MCP client, and the core's own tools.
 
@@ -187,7 +193,7 @@ turn.started (auto) → route.decided → text… → turn.completed
    it under the answer: `claude/sonnet · synthesis, medium · the cheapest that
    reaches the minimum score`.
 
-- **The table** is `models.yaml` in the data folder (`~/.cookies-bot`), created
+- **The table** is `models.yaml` in the data folder (`~/.trama`), created
   from `config/models.yaml`. It is read at every turn: an edit applies from the
   next message. A file that cannot be read is set aside as `models.yaml.broken`
   and the defaults come back. The editor shows the table but does not edit it.

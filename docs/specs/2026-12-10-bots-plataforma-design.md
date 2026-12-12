@@ -1,4 +1,4 @@
-# Cookies-Bot — plataforma própria de time de agentes (estilo MausBot) · Design
+# Trama — plataforma própria de time de agentes (estilo MausBot) · Design
 
 **Data:** 2026-12-10 · **Onde vive:** `bots/` neste repo · **Status:** aprovado pelo Mateus em 2026-12-10
 
@@ -248,14 +248,14 @@ O Mateus falou de arquitetura e resultado; estas escolhas de implementação sã
 - **Visual simples e consistente**, sem sistema de design próprio; polimento não é objetivo.
 - **Custo como peso relativo**, não dólar.
 - **Ferramentas nativas do engine desligadas na v1.**
-- **Dados em `~/.cookies-bot/`** (configurável por variável de ambiente); nada de transcript no git.
+- **Dados em `~/.trama/`** (configurável por variável de ambiente); nada de transcript no git.
 - **Config de bots e `models.yaml` versionados** em `bots/config/`.
 - **Testes**: driver `fake` para o núcleo; para drivers reais, gravações do protocolo nativo
   reproduzidas em teste, mais um teste ao vivo opcional.
 
 ## 8. Decidido pelo Mateus depois da primeira versão
 
-- **Nome do app: Cookies-Bot.** A pasta do código continua `bots/`.
+- **Nome do app: Trama** (2026-12-12; antes Cookies-Bot, trocado na etapa 11). A pasta do código continua `bots/`.
 - **Quem escreve o código: o Claude escreve tudo e explica.** Decisão de 2026-12-10, no lugar
   do modo misto do começo. O Claude escreve testes e código de cada etapa e explica cada peça;
   o Mateus lê, pergunta e escreve as notas de cada etapa com as próprias palavras.

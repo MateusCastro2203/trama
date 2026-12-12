@@ -1,8 +1,8 @@
-# Cookies-Bot
+# Trama
 
 Personal study project: a bot platform built in stages to understand the architecture.
 Desktop app (Electron shell + local Node core). Bots run on subscription CLIs (`claude` today).
-Obsidian project note: `Projetos/Cookies-Bot/Cookies-Bot.md`.
+Obsidian project note: `Projetos/Trama/Trama.md`.
 
 ## Rules
 
@@ -12,7 +12,7 @@ Obsidian project note: `Projetos/Cookies-Bot/Cookies-Bot.md`.
 - An MCP server command comes only from `config/mcp-servers.json`, never from the API or the window.
 - A sensitive tool runs only after its `tool.approved` event is on disk. Only the window token can approve.
 - Commit and push only when Mateus asks.
-- Test first. Automatic tests never call the real CLI; real tests are opt-in (`COOKIES_LIVE=1`).
+- Test first. Automatic tests never call the real CLI; real tests are opt-in (`TRAMA_LIVE=1`).
 
 ## Layout
 
@@ -37,8 +37,8 @@ Obsidian project note: `Projetos/Cookies-Bot/Cookies-Bot.md`.
 pnpm test            # all automatic tests
 pnpm typecheck
 pnpm build:web
-COOKIES_LIVE=1 pnpm test tests/gateway/gateway.live.test.ts   # real claude CLI, spends quota
-COOKIES_LIVE=1 pnpm test tests/gateway/group.live.test.ts     # two bots in one thread, two haiku turns
+TRAMA_LIVE=1 pnpm test tests/gateway/gateway.live.test.ts   # real claude CLI, spends quota
+TRAMA_LIVE=1 pnpm test tests/gateway/group.live.test.ts     # two bots in one thread, two haiku turns
 pnpm compare-team    # real claude CLI, 7 turns on fable: spends quota
 ```
 
@@ -53,4 +53,5 @@ pnpm compare-team    # real claude CLI, 7 turns on fable: spends quota
 - A group thread (`g-<slug>`) is registered; a `dm-<bot>` thread is not. In a group, each bot has its own engine session and reads the others with `read_thread`: the conversation is never pasted into its prompt.
 - `threads.changed` on the SSE stream is a named frame, not an event: it is never stored.
 - A fake-engine reply that must match inside a group thread cannot anchor on `^` alone: the prompt may start with the unseen-messages line.
-- Isolated app run: `COOKIES_HOME=<dir> ./node_modules/.bin/electron --user-data-dir=<dir> <script>`.
+- Isolated app run: `TRAMA_HOME=<dir> ./node_modules/.bin/electron --user-data-dir=<dir> <script>`.
+- The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).

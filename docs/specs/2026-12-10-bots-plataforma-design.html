@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cookies-Bot — plataforma própria de time de agentes · Design</title>
+<title>Trama — plataforma própria de time de agentes · Design</title>
 <style>
   :root { --bg:#fbfaf7; --fg:#1f2328; --muted:#5c6570; --line:#e3e0d8; --accent:#b4532a; --code:#f1eee6; --card:#ffffff; --mine:#fff4d6; --mine-fg:#6b4e00; }
   @media (prefers-color-scheme: dark) {
@@ -42,7 +42,7 @@
 <body>
 <main>
 
-<h1>Cookies-Bot — plataforma própria de time de agentes (estilo MausBot)</h1>
+<h1>Trama — plataforma própria de time de agentes (estilo MausBot)</h1>
 <div class="meta">Design · 2026-12-10 · vive em <code>bots/</code> · <strong>aprovado pelo Mateus em 2026-12-10</strong> · <span class="mine">minha escolha</span> marca decisão que eu tomei, não combinada contigo</div>
 
 <nav>
@@ -221,14 +221,14 @@
   <li><strong>Visual simples e consistente</strong>, sem sistema de design próprio; polimento não é objetivo.</li>
   <li><strong>Custo como peso relativo</strong>, não dólar.</li>
   <li><strong>Ferramentas nativas do engine desligadas na v1.</strong></li>
-  <li><strong>Dados em <code>~/.cookies-bot/</code></strong> (configurável por variável de ambiente); nada de transcript no git.</li>
+  <li><strong>Dados em <code>~/.trama/</code></strong> (configurável por variável de ambiente); nada de transcript no git.</li>
   <li><strong>Config de bots e <code>models.yaml</code> versionados</strong> em <code>bots/config/</code>.</li>
   <li><strong>Testes</strong>: driver <code>fake</code> para o núcleo; para drivers reais, gravações do protocolo nativo reproduzidas em teste, mais um teste ao vivo opcional.</li>
 </ul>
 
 <h2 id="s8">8. Decidido pelo Mateus depois da primeira versão</h2>
 <ul>
-  <li><strong>Nome do app: Cookies-Bot.</strong> A pasta do código continua <code>bots/</code>.</li>
+  <li><strong>Nome do app: Trama</strong> (2026-12-12; antes Cookies-Bot, trocado na etapa 11). A pasta do código continua <code>bots/</code>.</li>
   <li><strong>Quem escreve o código: misto.</strong> Em cada etapa, eu escrevo os testes, o esqueleto, a casca Electron e as telas. O Mateus escreve o miolo que carrega o conceito: a tradução do driver, a dobra de eventos, o gateway, a regra do roteador. Eu reviso o que ele escreve.</li>
 </ul>
 

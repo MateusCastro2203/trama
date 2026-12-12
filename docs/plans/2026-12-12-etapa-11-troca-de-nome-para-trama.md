@@ -173,6 +173,30 @@ resumo da conversa pelos eventos (`withSummary`, que já existe para a troca de 
 - [ ] **5.4** Explicar ao Mateus como reabrir o app dele: fechar o que está rodando, abrir o novo;
   a pasta é movida sozinha na primeira partida.
 
+## Revisão independente (2026-12-12)
+
+Sem críticos. A troca mecânica saiu limpa (todo par que escreve e lê um nome bate). Dois importantes:
+
+1. **Qualquer `COOKIES_*` além do token era ignorada em silêncio.** A receita antiga de rodar o app
+   isolado (`COOKIES_HOME=<pasta>`) passaria a rodar em cima da pasta real e a migraria. Corrigido
+   com teste que falhou antes: o núcleo recusa partir e diz o nome novo de cada variável.
+2. **O app antigo aberto enquanto o novo parte.** A trava de instância única fica na pasta de
+   preferências do Electron, que mudou com o nome; o app novo não é barrado e move a pasta debaixo
+   do núcleo antigo. Decisão: não escrevi detecção de processo para uma mudança que acontece uma
+   vez. Ficou como aviso no README e passo obrigatório (5.4): fechar o app antigo antes. Se der
+   errado, nada se perde: as duas pastas ficam no disco e a mensagem perdida fica na antiga.
+
+Também entrou: a mensagem de falha da migração diz a saída (mover à mão ou usar `TRAMA_HOME`).
+
+Menores, deixados para depois:
+
+- As linhas "movida" e "as duas existem" só saem no stderr do núcleo; a casca não mostra.
+- O teste de guarda pode ser enganado: uma linha com a nota permitida libera o resto da linha;
+  `antes` casa dentro de palavra; todo `docs/plans/` é permitido, inclusive planos futuros; não
+  pega o singular "Cookie-Bot".
+- Falta teste do núcleo real quando o `rename` falha (só há o de unidade).
+- `~/.trama` como link simbólico quebrado faria o núcleo recusar partir (não confirmado).
+
 ## Fora desta etapa
 
 - Renomear os bots ou o tema de padaria.
