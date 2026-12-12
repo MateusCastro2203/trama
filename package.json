@@ -10,7 +10,8 @@
     "core": "node src/api/main.ts",
     "build:web": "vite build",
     "test": "vitest run",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "compare-team": "node scripts/compare-team.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
