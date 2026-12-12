@@ -1,5 +1,5 @@
 // A conversation with two bots on the real `claude` CLI, so it spends subscription quota.
-// Runs only when asked: COOKIES_LIVE=1 pnpm test tests/gateway/group.live.test.ts
+// Runs only when asked: TRAMA_LIVE=1 pnpm test tests/gateway/group.live.test.ts
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 type Event = { type: string; turnId: string | null; botId: string | null; data: Record<string, unknown> };
 
-describe.skipIf(process.env.COOKIES_LIVE !== '1')('a thread with two bots on the real claude CLI', () => {
+describe.skipIf(process.env.TRAMA_LIVE !== '1')('a thread with two bots on the real claude CLI', () => {
   const entry = join(import.meta.dirname, '../../src/api/main.ts');
   const headers = { Authorization: 'Bearer live-secret', 'content-type': 'application/json' };
   let home: string;
@@ -16,16 +16,16 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('a thread with two bots on the
   let base: string;
 
   beforeAll(async () => {
-    home = await mkdtemp(join(tmpdir(), 'cookies-group-live-'));
+    home = await mkdtemp(join(tmpdir(), 'trama-group-live-'));
     core = spawn(process.execPath, [entry], {
-      env: { ...process.env, COOKIES_HOME: home, COOKIES_TOKEN: 'live-secret', COOKIES_PORT: '0' },
+      env: { ...process.env, TRAMA_HOME: home, TRAMA_TOKEN: 'live-secret', TRAMA_PORT: '0' },
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     const port = await new Promise<number>((resolve, reject) => {
       let out = '';
       core.stdout!.on('data', (chunk) => {
         out += chunk;
-        const match = /^COOKIES_LISTENING (\{.*\})$/m.exec(out);
+        const match = /^TRAMA_LISTENING (\{.*\})$/m.exec(out);
         if (match) resolve(JSON.parse(match[1]!).port);
       });
       core.on('exit', (code) => reject(new Error(`core exited with ${code}`)));

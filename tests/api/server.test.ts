@@ -156,7 +156,7 @@ async function readSse(res: Response, until: (events: CanonicalEvent[]) => boole
 }
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'cookies-api-'));
+  root = await mkdtemp(join(tmpdir(), 'trama-api-'));
   await build();
 });
 

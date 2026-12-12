@@ -11,7 +11,7 @@ const open = () => ThreadRegistry.open({ file, botIds: () => bots });
 const room = { title: 'Redação', botIds: ['coletor', 'redator'], defaultBotId: 'redator' };
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'cookies-threads-'));
+  dir = await mkdtemp(join(tmpdir(), 'trama-threads-'));
   file = join(dir, 'threads.json');
   bots = ['coletor', 'redator', 'pauteiro'];
 });

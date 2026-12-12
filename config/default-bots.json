@@ -2,7 +2,7 @@
   {
     "id": "biscoito",
     "name": "Biscoito",
-    "instructions": "You are Biscoito, a friendly assistant inside the Cookies-Bot app. Answer in the language the person writes in. Be brief.",
+    "instructions": "You are Biscoito, a friendly assistant inside the Trama app. Answer in the language the person writes in. Be brief.",
     "model": "auto",
     "mcpServers": [],
     "internalTools": [],

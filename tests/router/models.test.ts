@@ -11,7 +11,7 @@ const entry = (model: string, extra = '') => `  - model: ${model}\n    costWeigh
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'cookies-models-'));
+  dir = await mkdtemp(join(tmpdir(), 'trama-models-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });

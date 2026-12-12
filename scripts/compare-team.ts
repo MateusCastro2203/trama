@@ -17,12 +17,12 @@ const keep = process.argv.includes('--keep');
 
 const team = await loadExampleTeam(join(REPO_ROOT, 'config/example-team.json'));
 const rubric = await loadRubric(join(REPO_ROOT, 'config/example-team-rubric.json'));
-const cliVersion = await promisify(execFile)(process.env.COOKIES_CLAUDE_BIN || 'claude', ['--version']).then(
+const cliVersion = await promisify(execFile)(process.env.TRAMA_CLAUDE_BIN || 'claude', ['--version']).then(
   (out) => out.stdout.trim().split(' ')[0] ?? 'unknown',
   () => 'unknown',
 );
 
-const home = await mkdtemp(join(tmpdir(), 'cookies-compare-'));
+const home = await mkdtemp(join(tmpdir(), 'trama-compare-'));
 try {
   const report = await withCore({ home }, async (api) => {
     const table = (await (await fetch(`${api.base}/models`, { headers: { Authorization: `Bearer ${api.token}` } })).json()) as ModelTable;

@@ -25,7 +25,7 @@ const open = (overrides: Partial<Parameters<typeof BotRegistry.open>[0]> = {}) =
   BotRegistry.open({ file: file(), defaults, engines, mcpServers: ['notes', 'other'], ...overrides });
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'cookies-registry-'));
+  dir = await mkdtemp(join(tmpdir(), 'trama-registry-'));
 });
 afterEach(async () => {
   vi.restoreAllMocks();

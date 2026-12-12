@@ -178,7 +178,7 @@ export class BotRegistry implements BotSource {
         // Never overwrite in silence something a person may have edited by hand.
         const aside = `${options.file}.broken`;
         await rename(options.file, aside);
-        console.error(`cookies-bot: ${options.file} could not be read and was moved to ${aside}:`, (error as Error).message);
+        console.error(`trama: ${options.file} could not be read and was moved to ${aside}:`, (error as Error).message);
       }
     }
 

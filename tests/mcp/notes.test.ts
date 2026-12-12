@@ -12,7 +12,7 @@ let notesDir: string;
 let child: ChildProcess | null = null;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'cookies-notes-'));
+  dir = await mkdtemp(join(tmpdir(), 'trama-notes-'));
   notesDir = join(dir, 'notes');
   await import('node:fs/promises').then((fs) => fs.mkdir(notesDir));
   await writeFile(join(notesDir, 'terca.md'), 'Tuesday note');

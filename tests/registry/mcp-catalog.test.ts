@@ -9,7 +9,7 @@ const file = () => join(dir, 'mcp-servers.json');
 const description = { pt: 'Notas', en: 'Notes' };
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'cookies-catalog-'));
+  dir = await mkdtemp(join(tmpdir(), 'trama-catalog-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });

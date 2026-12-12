@@ -116,7 +116,7 @@ const until = async (check: () => boolean) => {
 };
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'cookies-child-'));
+  root = await mkdtemp(join(tmpdir(), 'trama-child-'));
   bus = new EventBus();
   store = new ThreadStore(root);
   tokens = new TurnTokens();

@@ -1,7 +1,7 @@
 # Model table of the router. A bot in `auto` gets, for each message, the cheapest
 # model here whose score for the kind of task reaches the minimum for its difficulty.
 #
-# The copy the app reads is models.yaml in the data folder (~/.cookies-bot by
+# The copy the app reads is models.yaml in the data folder (~/.trama by
 # default). It is read again at every turn: an edit applies from the next message.
 #
 # costWeight is relative, not money: haiku = 1.

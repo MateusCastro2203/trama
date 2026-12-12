@@ -161,7 +161,7 @@ describe('buildClaudeArgs and the gateway', () => {
   test('with a gateway: the config file path is passed and only the gateway tools are allowed', () => {
     const args = buildClaudeArgs(base, 'id', '/home/engine/mcp-1.json');
     expect(valueAfter(args, '--mcp-config')).toBe('/home/engine/mcp-1.json');
-    expect(valueAfter(args, '--allowedTools')).toBe('mcp__cookies');
+    expect(valueAfter(args, '--allowedTools')).toBe('mcp__trama');
     expect(args).toContain('--strict-mcp-config');
     expect(valueAfter(args, '--tools')).toBe('');
   });
@@ -214,7 +214,7 @@ describe('ClaudeDriver process', () => {
   let controller: AbortController;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'cookies-claude-'));
+    dir = await mkdtemp(join(tmpdir(), 'trama-claude-'));
     controller = new AbortController();
   });
 
@@ -325,12 +325,12 @@ describe('ClaudeDriver process', () => {
       CLAUDE_CODE_USE_BEDROCK: '1',
       CLAUDE_CODE_USE_VERTEX: '1',
       CLAUDE_CODE_USE_FOUNDRY: '1',
-      COOKIES_TOKEN: 'core-secret',
-      COOKIES_HOME: '/somewhere',
+      TRAMA_TOKEN: 'core-secret',
+      TRAMA_HOME: '/somewhere',
     });
     await collect(driver, turn());
     const { envNames } = JSON.parse(await readFile(argsFile, 'utf8')) as { envNames: string[] };
-    expect(envNames.filter((name) => /^(ANTHROPIC_|CLAUDE_CODE_USE_|COOKIES_)/.test(name))).toEqual([]);
+    expect(envNames.filter((name) => /^(ANTHROPIC_|CLAUDE_CODE_USE_|TRAMA_)/.test(name))).toEqual([]);
     expect(envNames).toContain('PATH');
   });
 
@@ -360,11 +360,11 @@ describe('ClaudeDriver process', () => {
       expect(outputs.some((o) => (o.type as string).startsWith('tool.'))).toBe(false);
       const seen = JSON.parse(await readFile(argsFile, 'utf8')) as Seen;
       expect(seen.args.join(' ')).not.toContain('turn-token-abc');
-      expect(seen.args[seen.args.indexOf('--allowedTools') + 1]).toBe('mcp__cookies');
+      expect(seen.args[seen.args.indexOf('--allowedTools') + 1]).toBe('mcp__trama');
       expect(seen.mcpConfig!.path.startsWith(join(dir, 'engine-cwd'))).toBe(true);
       expect(seen.mcpConfig!.mode & 0o777).toBe(0o600);
       expect(seen.mcpConfig!.content).toEqual({
-        mcpServers: { cookies: { type: 'http', url: 'http://127.0.0.1:4321/mcp', headers: { Authorization: 'Bearer turn-token-abc' } } },
+        mcpServers: { trama: { type: 'http', url: 'http://127.0.0.1:4321/mcp', headers: { Authorization: 'Bearer turn-token-abc' } } },
       });
     });
 

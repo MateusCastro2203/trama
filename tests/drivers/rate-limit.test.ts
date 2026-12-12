@@ -81,7 +81,7 @@ describe('the fake driver out of quota', () => {
 describe('the claude driver out of quota', () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'cookies-limit-'));
+    dir = await mkdtemp(join(tmpdir(), 'trama-limit-'));
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });

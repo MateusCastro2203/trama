@@ -46,7 +46,7 @@ const alive = (pid: number) => {
 };
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'cookies-connectors-'));
+  dir = await mkdtemp(join(tmpdir(), 'trama-connectors-'));
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -86,14 +86,14 @@ describe('Connectors', () => {
   });
 
   test('the server process gets the catalog env but none of the core secrets', async () => {
-    process.env.COOKIES_TOKEN = 'window-secret';
+    process.env.TRAMA_TOKEN = 'window-secret';
     try {
       const env = JSON.parse((await open().callTool('tools', 'env', {}, never)).text) as Record<string, string>;
       expect(env.EXTRA).toBe('from-catalog');
       expect(env.PATH).toBeTruthy();
-      expect(Object.keys(env).filter((key) => key.startsWith('COOKIES_'))).toEqual([]);
+      expect(Object.keys(env).filter((key) => key.startsWith('TRAMA_'))).toEqual([]);
     } finally {
-      delete process.env.COOKIES_TOKEN;
+      delete process.env.TRAMA_TOKEN;
     }
   });
 

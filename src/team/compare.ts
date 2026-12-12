@@ -38,7 +38,7 @@ export async function withCore<T>(
   const token = crypto.randomUUID();
   const child = spawn(process.execPath, [MAIN], {
     // The core watches its stdin: if this process dies in any way, even killed outright, the pipe closes and the core leaves too.
-    env: { ...process.env, COOKIES_HOME: options.home, COOKIES_TOKEN: token, COOKIES_PORT: '0', COOKIES_EXIT_WITH_PARENT: '1', ...options.env },
+    env: { ...process.env, TRAMA_HOME: options.home, TRAMA_TOKEN: token, TRAMA_PORT: '0', TRAMA_EXIT_WITH_PARENT: '1', ...options.env },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
@@ -50,7 +50,7 @@ export async function withCore<T>(
       const giveUp = setTimeout(() => reject(new Error('core did not start: no address after 20 s')), START_TIMEOUT_MS);
       child.stdout.on('data', (chunk) => {
         out += String(chunk);
-        const match = /^COOKIES_LISTENING (\{.*\})$/m.exec(out);
+        const match = /^TRAMA_LISTENING (\{.*\})$/m.exec(out);
         if (!match) return;
         clearTimeout(giveUp);
         resolve((JSON.parse(match[1]!) as { port: number }).port);

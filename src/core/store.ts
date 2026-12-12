@@ -16,10 +16,10 @@ export class InvalidThreadIdError extends Error {
   }
 }
 
-/** Cookies-Bot data folder: `COOKIES_HOME` or `~/.cookies-bot`. */
+/** Trama data folder: `TRAMA_HOME` or `~/.trama`. */
 export function resolveHome(env: NodeJS.ProcessEnv = process.env): string {
-  const configured = env.COOKIES_HOME?.trim();
-  return configured ? configured : join(homedir(), '.cookies-bot');
+  const configured = env.TRAMA_HOME?.trim();
+  return configured ? configured : join(homedir(), '.trama');
 }
 
 function isMissing(error: unknown): boolean {

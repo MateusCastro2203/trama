@@ -74,7 +74,7 @@ let rateLimits: RateLimits;
 let tokens: TurnTokens;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'cookies-routing-'));
+  root = await mkdtemp(join(tmpdir(), 'trama-routing-'));
   bus = new EventBus();
   store = new ThreadStore(root);
   seen = [];

@@ -60,16 +60,16 @@ const SESSION_REF_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
  * Environment the CLI must not inherit:
  * - ANTHROPIC_* (API key, auth token, base URL) and CLAUDE_CODE_USE_* (Bedrock,
  *   Vertex, Foundry) would make it bill something other than the subscription;
- * - COOKIES_* holds the core's own secrets, such as the API token.
+ * - TRAMA_* holds the core's own secrets, such as the API token.
  */
-const BLOCKED_ENV_PREFIXES = ['ANTHROPIC_', 'CLAUDE_CODE_USE_', 'COOKIES_'];
+const BLOCKED_ENV_PREFIXES = ['ANTHROPIC_', 'CLAUDE_CODE_USE_', 'TRAMA_'];
 /**
  * Turning the built-in tools off is not enough: the CLI itself attaches any
  * file written as "@/path" in a prompt. Denying Read stops that too (measured
  * on 2.1.341), so the bot really cannot see files.
  */
-/** The name the gateway has inside the CLI; its tools show up to the model as `mcp__cookies__<tool>`. */
-const GATEWAY_SERVER_NAME = 'cookies';
+/** The name the gateway has inside the CLI; its tools show up to the model as `mcp__trama__<tool>`. */
+const GATEWAY_SERVER_NAME = 'trama';
 const SETTINGS = JSON.stringify({ permissions: { deny: ['Read'] } });
 
 /**

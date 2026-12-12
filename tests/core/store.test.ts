@@ -13,7 +13,7 @@ const delta = (threadId: string, text: string) =>
   makeEvent('text.delta', { threadId, turnId: 't1', botId: 'a' }, { text });
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'cookies-store-'));
+  root = await mkdtemp(join(tmpdir(), 'trama-store-'));
   home = join(root, 'home');
   store = new ThreadStore(home);
 });
@@ -135,15 +135,15 @@ describe('ThreadStore', () => {
 });
 
 describe('resolveHome', () => {
-  test('uses COOKIES_HOME when set', () => {
-    expect(resolveHome({ COOKIES_HOME: '/tmp/elsewhere' })).toBe('/tmp/elsewhere');
+  test('uses TRAMA_HOME when set', () => {
+    expect(resolveHome({ TRAMA_HOME: '/tmp/elsewhere' })).toBe('/tmp/elsewhere');
   });
 
-  test('falls back to ~/.cookies-bot without COOKIES_HOME', () => {
-    expect(resolveHome({})).toBe(join(homedir(), '.cookies-bot'));
+  test('falls back to ~/.trama without TRAMA_HOME', () => {
+    expect(resolveHome({})).toBe(join(homedir(), '.trama'));
   });
 
-  test('a blank COOKIES_HOME is treated as missing', () => {
-    expect(resolveHome({ COOKIES_HOME: '  ' })).toBe(join(homedir(), '.cookies-bot'));
+  test('a blank TRAMA_HOME is treated as missing', () => {
+    expect(resolveHome({ TRAMA_HOME: '  ' })).toBe(join(homedir(), '.trama'));
   });
 });

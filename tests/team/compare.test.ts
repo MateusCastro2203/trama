@@ -40,9 +40,9 @@ const script = {
 let dir: string;
 let env: Record<string, string>;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'cookies-compare-'));
+  dir = await mkdtemp(join(tmpdir(), 'trama-compare-'));
   await writeFile(join(dir, 'script.json'), JSON.stringify(script));
-  env = { COOKIES_FAKE_SCRIPT: join(dir, 'script.json') };
+  env = { TRAMA_FAKE_SCRIPT: join(dir, 'script.json') };
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -146,7 +146,7 @@ describe('the core started for a comparison', () => {
   }, 30_000);
 
   test('a core that does not start is reported with what it said', async () => {
-    await expect(withCore({ home: join(dir, 'home'), env: { COOKIES_FAKE_SCRIPT: join(dir, 'missing.json') } }, async () => {})).rejects.toThrow(/core did not start/);
+    await expect(withCore({ home: join(dir, 'home'), env: { TRAMA_FAKE_SCRIPT: join(dir, 'missing.json') } }, async () => {})).rejects.toThrow(/core did not start/);
   }, 30_000);
 });
 

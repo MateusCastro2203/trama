@@ -1,6 +1,6 @@
 // Entry point of the core process.
 // The desktop shell starts this as a child process, reads the port from the
-// COOKIES_LISTENING line and talks to it over HTTP and SSE like any client.
+// TRAMA_LISTENING line and talks to it over HTTP and SSE like any client.
 
 import type { Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -29,7 +29,7 @@ const SHUTDOWN_GRACE_MS = 5_000;
 const REPO_ROOT = join(import.meta.dirname, '../..');
 
 function fail(message: string): never {
-  console.error(`cookies-bot core: ${message}`);
+  console.error(`trama core: ${message}`);
   process.exit(1);
 }
 
@@ -37,21 +37,21 @@ function readPort(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === '') return 0;
   const port = Number(raw);
   if (!Number.isInteger(port) || port < 0 || port > 65_535) {
-    fail(`COOKIES_PORT must be an integer between 0 and 65535, got ${JSON.stringify(raw)}`);
+    fail(`TRAMA_PORT must be an integer between 0 and 65535, got ${JSON.stringify(raw)}`);
   }
   return port;
 }
 
-const token = process.env.COOKIES_TOKEN;
-if (!token) fail('COOKIES_TOKEN is required; the desktop shell generates one per launch');
+const token = process.env.TRAMA_TOKEN;
+if (!token) fail('TRAMA_TOKEN is required; the desktop shell generates one per launch');
 
-const port = readPort(process.env.COOKIES_PORT);
-const allowedOrigins = (process.env.COOKIES_ALLOWED_ORIGINS ?? '')
+const port = readPort(process.env.TRAMA_PORT);
+const allowedOrigins = (process.env.TRAMA_ALLOWED_ORIGINS ?? '')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
 const scriptPath =
-  process.env.COOKIES_FAKE_SCRIPT ?? join(REPO_ROOT, 'config/fake-script.json');
+  process.env.TRAMA_FAKE_SCRIPT ?? join(REPO_ROOT, 'config/fake-script.json');
 
 const bus = new EventBus();
 const home = resolveHome();
@@ -60,7 +60,7 @@ const drivers: Record<string, Driver> = {
   fake: new FakeDriver(await loadFakeScript(scriptPath)),
   // Its own empty folder: the CLI must not pick up files from wherever the app was started.
   claude: new ClaudeDriver({
-    command: process.env.COOKIES_CLAUDE_BIN || 'claude',
+    command: process.env.TRAMA_CLAUDE_BIN || 'claude',
     cwd: join(home, 'engines', 'claude'),
   }),
 };
@@ -158,7 +158,7 @@ const app = createApp({
 // Loopback only: the core must never be reachable from another machine.
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port }, (info) => {
   gatewayUrl = `http://127.0.0.1:${info.port}/mcp`;
-  console.log(`COOKIES_LISTENING ${JSON.stringify({ port: info.port })}`);
+  console.log(`TRAMA_LISTENING ${JSON.stringify({ port: info.port })}`);
 }) as Server;
 
 server.on('error', (error) => fail(`could not listen: ${error.message}`));
@@ -187,7 +187,7 @@ async function shutdown(): Promise<void> {
 // The shell keeps a pipe open to our stdin and never writes to it. If the
 // shell dies in any way, even killed outright, the pipe closes and we leave
 // too. Without this a crashed shell would leave the core running forever.
-if (process.env.COOKIES_EXIT_WITH_PARENT === '1') {
+if (process.env.TRAMA_EXIT_WITH_PARENT === '1') {
   process.stdin.on('end', () => void shutdown());
   process.stdin.on('error', () => void shutdown());
   process.stdin.resume();

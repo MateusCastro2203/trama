@@ -106,7 +106,7 @@ describe('the sequence the claude CLI sends', () => {
     expect(await initialize.json()).toEqual({
       jsonrpc: '2.0',
       id: 0,
-      result: { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'cookies', version: expect.any(String) } },
+      result: { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'trama', version: expect.any(String) } },
     });
 
     const initialized = await rpc({ jsonrpc: '2.0', method: 'notifications/initialized' });

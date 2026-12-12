@@ -38,7 +38,7 @@ let store: ThreadStore;
 let seen: CanonicalEvent[];
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'cookies-session-'));
+  root = await mkdtemp(join(tmpdir(), 'trama-session-'));
   bus = new EventBus();
   store = new ThreadStore(root);
   seen = [];

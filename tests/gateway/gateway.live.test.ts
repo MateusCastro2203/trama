@@ -1,5 +1,5 @@
 // The real `claude` CLI talking to the real gateway, so it spends subscription quota.
-// Runs only when asked: COOKIES_LIVE=1 pnpm test tests/gateway/gateway.live.test.ts
+// Runs only when asked: TRAMA_LIVE=1 pnpm test tests/gateway/gateway.live.test.ts
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
@@ -14,7 +14,7 @@ import { TurnTokens } from '../../src/gateway/tokens.ts';
 
 type Event = { type: string; turnId: string | null; botId: string | null; data: Record<string, unknown> };
 
-describe.skipIf(process.env.COOKIES_LIVE !== '1')('the gateway with the real claude CLI', () => {
+describe.skipIf(process.env.TRAMA_LIVE !== '1')('the gateway with the real claude CLI', () => {
   const entry = join(import.meta.dirname, '../../src/api/main.ts');
   const headers = { Authorization: 'Bearer live-secret', 'content-type': 'application/json' };
   let home: string;
@@ -22,16 +22,16 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('the gateway with the real cla
   let base: string;
 
   beforeAll(async () => {
-    home = await mkdtemp(join(tmpdir(), 'cookies-gateway-live-'));
+    home = await mkdtemp(join(tmpdir(), 'trama-gateway-live-'));
     core = spawn(process.execPath, [entry], {
-      env: { ...process.env, COOKIES_HOME: home, COOKIES_TOKEN: 'live-secret', COOKIES_PORT: '0' },
+      env: { ...process.env, TRAMA_HOME: home, TRAMA_TOKEN: 'live-secret', TRAMA_PORT: '0' },
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     const port = await new Promise<number>((resolve, reject) => {
       let out = '';
       core.stdout!.on('data', (chunk) => {
         out += chunk;
-        const match = /^COOKIES_LISTENING (\{.*\})$/m.exec(out);
+        const match = /^TRAMA_LISTENING (\{.*\})$/m.exec(out);
         if (match) resolve(JSON.parse(match[1]!).port);
       });
       core.on('exit', (code) => reject(new Error(`core exited with ${code}`)));
@@ -161,9 +161,9 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('the gateway with the real cla
   }, 180_000);
 });
 
-describe.skipIf(process.env.COOKIES_LIVE !== '1')('a tool call longer than the CLI waits by default', () => {
+describe.skipIf(process.env.TRAMA_LIVE !== '1')('a tool call longer than the CLI waits by default', () => {
   test('a call that takes 150 s still delivers its result (measured cut without keep-alive: 60 s)', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'cookies-slow-live-'));
+    const dir = await mkdtemp(join(tmpdir(), 'trama-slow-live-'));
     const tokens = new TurnTokens();
     const controller = new AbortController();
     const token = tokens.issue({ threadId: 't', turnId: 'x', botId: 'a', rootTurnId: 'x', depth: 0, signal: controller.signal });
@@ -208,7 +208,7 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('a tool call longer than the C
   }, 300_000);
 });
 
-describe.skipIf(process.env.COOKIES_LIVE !== '1')('a sensitive tool with the real claude CLI', () => {
+describe.skipIf(process.env.TRAMA_LIVE !== '1')('a sensitive tool with the real claude CLI', () => {
   const entry = join(import.meta.dirname, '../../src/api/main.ts');
   const headers = { Authorization: 'Bearer live-secret', 'content-type': 'application/json' };
   let home: string;
@@ -216,16 +216,16 @@ describe.skipIf(process.env.COOKIES_LIVE !== '1')('a sensitive tool with the rea
   let base: string;
 
   beforeAll(async () => {
-    home = await mkdtemp(join(tmpdir(), 'cookies-approval-live-'));
+    home = await mkdtemp(join(tmpdir(), 'trama-approval-live-'));
     core = spawn(process.execPath, [entry], {
-      env: { ...process.env, COOKIES_HOME: home, COOKIES_TOKEN: 'live-secret', COOKIES_PORT: '0' },
+      env: { ...process.env, TRAMA_HOME: home, TRAMA_TOKEN: 'live-secret', TRAMA_PORT: '0' },
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     const port = await new Promise<number>((resolve, reject) => {
       let out = '';
       core.stdout!.on('data', (chunk) => {
         out += chunk;
-        const match = /^COOKIES_LISTENING (\{.*\})$/m.exec(out);
+        const match = /^TRAMA_LISTENING (\{.*\})$/m.exec(out);
         if (match) resolve(JSON.parse(match[1]!).port);
       });
       core.on('exit', (code) => reject(new Error(`core exited with ${code}`)));

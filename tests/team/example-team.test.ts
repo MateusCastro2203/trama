@@ -12,7 +12,7 @@ const plain = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').to
 let dir: string;
 let registry: BotRegistry;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'cookies-team-'));
+  dir = await mkdtemp(join(tmpdir(), 'trama-team-'));
   registry = await BotRegistry.open({
     file: join(dir, 'bots.json'),
     defaults: [],

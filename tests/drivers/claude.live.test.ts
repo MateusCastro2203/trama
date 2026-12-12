@@ -1,5 +1,5 @@
 // Talks to the real `claude` CLI, so it spends subscription quota.
-// Runs only when asked: COOKIES_LIVE=1 pnpm test tests/drivers/claude.live.test.ts
+// Runs only when asked: TRAMA_LIVE=1 pnpm test tests/drivers/claude.live.test.ts
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,12 +8,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { ClaudeDriver } from '../../src/drivers/claude.ts';
 import type { DriverOutput, TurnInput } from '../../src/drivers/driver.ts';
 
-describe.skipIf(process.env.COOKIES_LIVE !== '1')('ClaudeDriver against the real CLI', () => {
+describe.skipIf(process.env.TRAMA_LIVE !== '1')('ClaudeDriver against the real CLI', () => {
   let dir: string;
   let driver: ClaudeDriver;
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'cookies-claude-live-'));
+    dir = await mkdtemp(join(tmpdir(), 'trama-claude-live-'));
     driver = new ClaudeDriver({ cwd: join(dir, 'cwd') });
   });
 

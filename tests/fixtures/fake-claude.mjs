@@ -37,7 +37,7 @@ function readMcpConfig() {
 
 /** One JSON-RPC request to the gateway named in the config file, like the real CLI makes. */
 async function gatewayRequest(method, params) {
-  const { url, headers } = readMcpConfig().content.mcpServers.cookies;
+  const { url, headers } = readMcpConfig().content.mcpServers.trama;
   const res = await fetch(url, {
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },

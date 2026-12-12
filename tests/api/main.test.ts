@@ -12,7 +12,7 @@ let child: ChildProcess | null = null;
 
 function start(env: Record<string, string>, stdin: 'ignore' | 'pipe' = 'ignore') {
   const proc = spawn(process.execPath, [entry], {
-    env: { PATH: process.env.PATH ?? '', COOKIES_HOME: home, ...env },
+    env: { PATH: process.env.PATH ?? '', TRAMA_HOME: home, ...env },
     stdio: [stdin, 'pipe', 'pipe'],
   });
   child = proc;
@@ -23,7 +23,7 @@ function start(env: Record<string, string>, stdin: 'ignore' | 'pipe' = 'ignore')
   const exited = new Promise<number | null>((resolve) => proc.on('exit', (code) => resolve(code)));
   const port = new Promise<number>((resolve, reject) => {
     proc.stdout!.on('data', () => {
-      const match = /^COOKIES_LISTENING (\{.*\})$/m.exec(stdout);
+      const match = /^TRAMA_LISTENING (\{.*\})$/m.exec(stdout);
       if (match) resolve(JSON.parse(match[1]!).port);
     });
     void exited.then((code) => reject(new Error(`core exited with ${code} before listening: ${stderr}`)));
@@ -33,7 +33,7 @@ function start(env: Record<string, string>, stdin: 'ignore' | 'pipe' = 'ignore')
 }
 
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), 'cookies-main-'));
+  home = await mkdtemp(join(tmpdir(), 'trama-main-'));
 });
 
 afterEach(async () => {
@@ -43,14 +43,14 @@ afterEach(async () => {
 });
 
 describe('core process', () => {
-  test('without COOKIES_TOKEN it exits with code 1 and says why', async () => {
+  test('without TRAMA_TOKEN it exits with code 1 and says why', async () => {
     const core = start({});
     expect(await core.exited).toBe(1);
-    expect(core.output().stderr).toContain('COOKIES_TOKEN');
+    expect(core.output().stderr).toContain('TRAMA_TOKEN');
   });
 
   test('listens on 127.0.0.1, runs a turn, persists it and exits 0 on SIGTERM', async () => {
-    const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' });
+    const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0' });
     const port = await core.port;
     const base = `http://127.0.0.1:${port}`;
     const headers = { Authorization: 'Bearer secret', 'content-type': 'application/json' };
@@ -86,7 +86,7 @@ describe('core process', () => {
   }, 20_000);
 
   test('SIGTERM during a turn and with an SSE client connected still exits 0', async () => {
-    const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' });
+    const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0' });
     const base = `http://127.0.0.1:${await core.port}`;
     const headers = { Authorization: 'Bearer secret', 'content-type': 'application/json' };
 
@@ -109,8 +109,8 @@ describe('core process', () => {
     expect(last).toMatchObject({ type: 'turn.failed', data: { code: 'cancelled' } });
   }, 20_000);
 
-  test('with COOKIES_EXIT_WITH_PARENT it exits when its stdin closes, as when the shell dies', async () => {
-    const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0', COOKIES_EXIT_WITH_PARENT: '1' }, 'pipe');
+  test('with TRAMA_EXIT_WITH_PARENT it exits when its stdin closes, as when the shell dies', async () => {
+    const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0', TRAMA_EXIT_WITH_PARENT: '1' }, 'pipe');
     await core.port;
 
     core.proc.stdin!.end();
@@ -118,8 +118,8 @@ describe('core process', () => {
     expect(await core.exited).toBe(0);
   }, 20_000);
 
-  test('without COOKIES_EXIT_WITH_PARENT a closed stdin does not stop it', async () => {
-    const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' }, 'pipe');
+  test('without TRAMA_EXIT_WITH_PARENT a closed stdin does not stop it', async () => {
+    const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0' }, 'pipe');
     const port = await core.port;
 
     core.proc.stdin!.end();
@@ -129,7 +129,7 @@ describe('core process', () => {
   }, 20_000);
 
   async function runBiscoitoTurn(env: Record<string, string>, botId = 'biscoito') {
-    const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0', ...env });
+    const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0', ...env });
     const base = `http://127.0.0.1:${await core.port}`;
     const headers = { Authorization: 'Bearer secret', 'content-type': 'application/json' };
     const sent = await fetch(`${base}/threads/dm-${botId}/messages`, {
@@ -149,7 +149,7 @@ describe('core process', () => {
   }
 
   test('Biscoito, in auto, is routed to the cheapest claude model, answers through the CLI and its session is recorded', async () => {
-    const { events } = await runBiscoitoTurn({ COOKIES_CLAUDE_BIN: fakeClaude, FAKE_CLAUDE_MODE: 'ok' });
+    const { events } = await runBiscoitoTurn({ TRAMA_CLAUDE_BIN: fakeClaude, FAKE_CLAUDE_MODE: 'ok' });
 
     expect(events.at(-1)!.type).toBe('turn.completed');
     expect(events.find((e) => e.type === 'turn.started')!.data).toEqual({ engine: 'auto', model: 'auto' });
@@ -163,7 +163,7 @@ describe('core process', () => {
   }, 20_000);
 
   test('without the claude CLI the turn fails clearly and the core keeps running', async () => {
-    const { base, events } = await runBiscoitoTurn({ COOKIES_CLAUDE_BIN: '/no/such/claude' }, 'arquivista');
+    const { base, events } = await runBiscoitoTurn({ TRAMA_CLAUDE_BIN: '/no/such/claude' }, 'arquivista');
 
     expect(events.at(-1)).toMatchObject({
       type: 'turn.failed',
@@ -173,7 +173,7 @@ describe('core process', () => {
   }, 20_000);
 
   test('without the claude CLI a bot in auto has no model to run on, and says so', async () => {
-    const { base, events } = await runBiscoitoTurn({ COOKIES_CLAUDE_BIN: '/no/such/claude' });
+    const { base, events } = await runBiscoitoTurn({ TRAMA_CLAUDE_BIN: '/no/such/claude' });
 
     expect(events.at(-1)).toMatchObject({
       type: 'turn.failed',
@@ -186,9 +186,9 @@ describe('core process', () => {
   test('quitting mid-turn leaves no claude process behind, even one that ignores SIGTERM', async () => {
     const pidFile = join(home, 'claude.pid');
     const core = start({
-      COOKIES_TOKEN: 'secret',
-      COOKIES_PORT: '0',
-      COOKIES_CLAUDE_BIN: fakeClaude,
+      TRAMA_TOKEN: 'secret',
+      TRAMA_PORT: '0',
+      TRAMA_CLAUDE_BIN: fakeClaude,
       FAKE_CLAUDE_MODE: 'stubborn',
       FAKE_CLAUDE_PIDFILE: pidFile,
     });
@@ -220,7 +220,7 @@ describe('core process', () => {
   }, 20_000);
 
   test('the first run writes bots.json with the five default bots', async () => {
-    const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' });
+    const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0' });
     await core.port;
     const saved = JSON.parse(await readFile(join(home, 'bots.json'), 'utf8')) as {
       version: number;
@@ -238,7 +238,7 @@ describe('core process', () => {
 
   test('a bot created over HTTP is still there after the core restarts', async () => {
     const headers = { Authorization: 'Bearer secret', 'content-type': 'application/json' };
-    const first = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' });
+    const first = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0' });
     const created = await fetch(`http://127.0.0.1:${await first.port}/bots`, {
       method: 'POST',
       headers,
@@ -248,7 +248,7 @@ describe('core process', () => {
     first.proc.kill('SIGTERM');
     expect(await first.exited).toBe(0);
 
-    const second = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' });
+    const second = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0' });
     const listed = (await (await fetch(`http://127.0.0.1:${await second.port}/bots`, { headers })).json()) as {
       bots: { id: string; instructions: string }[];
     };
@@ -257,7 +257,7 @@ describe('core process', () => {
   }, 20_000);
 
   test('the engines and the MCP catalog are served, without any command or path', async () => {
-    const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0', COOKIES_CLAUDE_BIN: fakeClaude });
+    const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0', TRAMA_CLAUDE_BIN: fakeClaude });
     const base = `http://127.0.0.1:${await core.port}`;
     const headers = { Authorization: 'Bearer secret' };
     const engines = (await (await fetch(`${base}/engines`, { headers })).json()) as { engines: { id: string; installed: boolean }[] };
@@ -303,7 +303,7 @@ describe('core process', () => {
     };
 
     test('a bot given a connector by an edit has its tools on the next message; the fake engine calls them through the gateway', async () => {
-      const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' });
+      const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0' });
       const base = `http://127.0.0.1:${await core.port}`;
 
       const before = await ask(base, 'farelo', 'notas');
@@ -333,7 +333,7 @@ describe('core process', () => {
     }, 30_000);
 
     test('a thread with two bots: each message goes to one bot, a note is posted, and the other bot reads it all', async () => {
-      const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' });
+      const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0' });
       const base = `http://127.0.0.1:${await core.port}`;
       const send = async (text: string) => {
         const sent = await fetch(`${base}/threads/g-padaria/messages`, { method: 'POST', headers, body: JSON.stringify({ text }) });
@@ -378,7 +378,7 @@ describe('core process', () => {
       // The threads survive a restart.
       core.proc.kill('SIGTERM');
       await core.exited;
-      const again = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' });
+      const again = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0' });
       const list = (await (await fetch(`http://127.0.0.1:${await again.port}/threads`, { headers })).json()) as { threads: { id: string }[] };
       expect(list.threads.map((t) => t.id)).toEqual(['g-padaria']);
     }, 30_000);
@@ -386,9 +386,9 @@ describe('core process', () => {
     test('the claude CLI is pointed at the gateway with a token that works only during its turn', async () => {
       const argsFile = join(home, 'args.json');
       const core = start({
-        COOKIES_TOKEN: 'secret',
-        COOKIES_PORT: '0',
-        COOKIES_CLAUDE_BIN: fakeClaude,
+        TRAMA_TOKEN: 'secret',
+        TRAMA_PORT: '0',
+        TRAMA_CLAUDE_BIN: fakeClaude,
         FAKE_CLAUDE_MODE: 'gateway',
         FAKE_CLAUDE_ARGSFILE: argsFile,
         FAKE_CLAUDE_CALLS: JSON.stringify([
@@ -411,9 +411,9 @@ describe('core process', () => {
 
       const seen = JSON.parse(await readFile(argsFile, 'utf8')) as {
         args: string[];
-        mcpConfig: { path: string; mode: number; content: { mcpServers: { cookies: { url: string; headers: { Authorization: string } } } } };
+        mcpConfig: { path: string; mode: number; content: { mcpServers: { trama: { url: string; headers: { Authorization: string } } } } };
       };
-      const { url, headers: turnHeaders } = seen.mcpConfig.content.mcpServers.cookies;
+      const { url, headers: turnHeaders } = seen.mcpConfig.content.mcpServers.trama;
       expect(url).toBe(`http://127.0.0.1:${port}/mcp`);
       expect(seen.mcpConfig.mode & 0o777).toBe(0o600);
       expect(seen.args.join(' ')).not.toContain(turnHeaders.Authorization.slice('Bearer '.length));
@@ -427,7 +427,7 @@ describe('core process', () => {
     }, 30_000);
 
     test('Maestro delegates to another bot: the child turn is recorded in the thread and its answer comes back', async () => {
-      const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0', COOKIES_CLAUDE_BIN: fakeClaude, FAKE_CLAUDE_MODE: 'gateway' });
+      const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0', TRAMA_CLAUDE_BIN: fakeClaude, FAKE_CLAUDE_MODE: 'gateway' });
       const base = `http://127.0.0.1:${await core.port}`;
 
       const events = await ask(base, 'maestro', `call ${JSON.stringify([{ name: 'delegate', arguments: { bot: 'farelo', task: 'oi' } }])}`);
@@ -442,13 +442,13 @@ describe('core process', () => {
     }, 30_000);
 
     test('the internal tools are listed for the editor', async () => {
-      const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' });
+      const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0' });
       const res = await fetch(`http://127.0.0.1:${await core.port}/internal-tools`, { headers });
       expect(await res.json()).toEqual({ tools: ['delegate', 'read_thread', 'post_to_thread'] });
     }, 20_000);
 
     test('a sensitive tool waits for the window: approved it runs, denied it does not; the tools of a connector can be listed', async () => {
-      const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0' });
+      const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0' });
       const base = `http://127.0.0.1:${await core.port}`;
       const history = async () =>
         ((await (await fetch(`${base}/threads/dm-farelo/events`, { headers })).json()) as { events: Event[] }).events;
@@ -501,7 +501,7 @@ describe('core process', () => {
   });
 
   test('the model table is copied to the data folder on first run and served', async () => {
-    const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: '0', COOKIES_CLAUDE_BIN: fakeClaude });
+    const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0', TRAMA_CLAUDE_BIN: fakeClaude });
     const base = `http://127.0.0.1:${await core.port}`;
     const table = (await (await fetch(`${base}/models`, { headers: { Authorization: 'Bearer secret' } })).json()) as {
       models: { model: string }[];
@@ -517,8 +517,8 @@ describe('core process', () => {
   }, 20_000);
 
   test('a port that is not a number is rejected with code 1', async () => {
-    const core = start({ COOKIES_TOKEN: 'secret', COOKIES_PORT: 'abc' });
+    const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: 'abc' });
     expect(await core.exited).toBe(1);
-    expect(core.output().stderr).toContain('COOKIES_PORT');
+    expect(core.output().stderr).toContain('TRAMA_PORT');
   });
 });

@@ -44,7 +44,7 @@ function makeHarness(delayMs = 0, drivers?: Record<string, Driver>) {
 const types = (events: CanonicalEvent[]) => events.map((e) => e.type);
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'cookies-harness-'));
+  root = await mkdtemp(join(tmpdir(), 'trama-harness-'));
   bus = new EventBus();
   store = new ThreadStore(root);
   seen = [];

@@ -118,7 +118,7 @@ export class Connectors implements ConnectorPool {
     transport.stderr?.on('data', (chunk: Buffer) => {
       console.error(`mcp ${server}: ${chunk.toString('utf8').trimEnd().slice(0, STDERR_LINE_MAX_CHARS)}`);
     });
-    const client = new Client({ name: 'cookies-bot', version: '0.1.0' });
+    const client = new Client({ name: 'trama', version: '0.1.0' });
     const live = { client, transport };
     try {
       await client.connect(transport, { timeout: this.startTimeoutMs });

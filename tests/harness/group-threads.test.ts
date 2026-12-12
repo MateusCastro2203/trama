@@ -89,7 +89,7 @@ const driver: Driver = {
 };
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'cookies-group-'));
+  root = await mkdtemp(join(tmpdir(), 'trama-group-'));
   const bus = new EventBus();
   store = new ThreadStore(root);
   tokens = new TurnTokens();

@@ -17,7 +17,7 @@ import type { TurnTokens } from './tokens.ts';
 const MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_KEEP_ALIVE_MS = 15_000;
 const FALLBACK_PROTOCOL_VERSION = '2025-06-18';
-const SERVER_INFO = { name: 'cookies', version: '0.1.0' };
+const SERVER_INFO = { name: 'trama', version: '0.1.0' };
 
 type RpcId = string | number | null;
 type GatewayDeps = {
