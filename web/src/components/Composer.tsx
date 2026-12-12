@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { resolveAddressee } from '../../../src/harness/address.ts';
 import { ApiError } from '../api.ts';
 import { errorText, useT } from '../i18n/index.ts';
 
@@ -9,6 +10,10 @@ export function Composer(props: {
   activeTurnId: string | null;
   onSend: (text: string) => Promise<void>;
   onCancel: (turnId: string) => Promise<void>;
+  /** In a conversation with several bots: who can be named. Each gets a button that puts the mention in. */
+  mentions?: { id: string; name: string }[];
+  /** Nobody is left to answer: the conversation can only be read. */
+  readOnly?: boolean;
 }) {
   const { t } = useT();
   const [sending, setSending] = useState(false);
@@ -37,6 +42,17 @@ export function Composer(props: {
     }
   }
 
+  /** Puts `@name` at the start of the draft, in place of a mention that is already there. */
+  function mention(name: string) {
+    const members = props.mentions ?? [];
+    const now = resolveAddressee(props.draft, members, '');
+    // The same rule the core uses, so what the button replaces is what the core would read as a mention.
+    const rest = 'error' in now ? (now.error === 'empty_message' ? '' : props.draft) : now.text;
+    props.onDraftChange(`@${name} ${rest}`);
+    if (errorCode) setErrorCode(null);
+    field.current?.focus();
+  }
+
   async function stop() {
     if (!props.activeTurnId) return;
     try {
@@ -45,6 +61,10 @@ export function Composer(props: {
       setErrorCode(error instanceof ApiError ? error.code : 'generic');
     }
   }
+
+  if (props.readOnly) return <p className="notice composer-closed">{t.threadNoBots}</p>;
+
+  const placeholder = props.mentions ? t.groupPlaceholder(props.botName) : t.messagePlaceholder(props.botName);
 
   return (
     <form
@@ -59,14 +79,23 @@ export function Composer(props: {
           {errorText(t, errorCode)}
         </p>
       )}
+      {props.mentions && props.mentions.length > 0 && (
+        <div className="mentions" role="group" aria-label={t.mentions}>
+          {props.mentions.map((member) => (
+            <button key={member.id} type="button" className="mention" aria-label={t.mention(member.name)} onClick={() => mention(member.name)}>
+              @{member.name}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="composer-row">
         <textarea
           id="message"
           ref={field}
           rows={1}
           value={props.draft}
-          placeholder={t.messagePlaceholder(props.botName)}
-          aria-label={t.messagePlaceholder(props.botName)}
+          placeholder={placeholder}
+          aria-label={placeholder}
           onChange={(e) => {
             props.onDraftChange(e.target.value);
             if (errorCode) setErrorCode(null);

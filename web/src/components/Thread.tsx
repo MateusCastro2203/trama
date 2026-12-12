@@ -96,8 +96,12 @@ function ApprovalCard(props: {
 }
 
 export function Thread(props: {
-  /** The bot this conversation is with. */
-  bot: BotConfig;
+  /** The bot this conversation is with; null in a conversation with several bots that has none left. */
+  bot: BotConfig | null;
+  /** A conversation with several bots: each message of the person says who it went to. */
+  group?: boolean;
+  /** The title of such a conversation. */
+  title?: string;
   /** Every bot, to sign the messages of bots that were asked to help. */
   bots: BotConfig[];
   thread: ThreadState;
@@ -114,7 +118,7 @@ export function Thread(props: {
   const { messages } = props.thread;
   const last = messages.at(-1);
   // A bot that was deleted is still named in old messages, by its id.
-  const nameOf = (botId: string | null) => props.bots.find((bot) => bot.id === botId)?.name ?? botId ?? props.bot.name;
+  const nameOf = (botId: string | null) => props.bots.find((bot) => bot.id === botId)?.name ?? botId ?? props.bot?.name ?? '';
   /** Who delegated this message's turn, when it is a child turn whose parent is still in the thread. */
   const askerOf = (parentTurnId: string | null) => {
     const parent = parentTurnId === null ? undefined : messages.find((m) => m.id === parentTurnId);
@@ -163,7 +167,7 @@ export function Thread(props: {
   useEffect(() => {
     const el = scroller.current;
     if (el && following.current) el.scrollTop = el.scrollHeight;
-  }, [messages.length, last?.text, last?.status, last?.tools.length, last?.tools.at(-1)?.status]);
+  }, [messages.length, last?.text, last?.status, last?.tools.length, last?.tools.at(-1)?.status, last?.posts.length]);
 
   return (
     <div
@@ -175,7 +179,7 @@ export function Thread(props: {
       }}
     >
       {messages.length === 0 ? (
-        <p className="notice">{t.emptyThread(props.bot.name)}</p>
+        <p className="notice">{props.group ? t.emptyGroup(props.title ?? '') : t.emptyThread(props.bot?.name ?? '')}</p>
       ) : (
         <ol>
           {messages.map((message) => (
@@ -187,6 +191,7 @@ export function Thread(props: {
               data-child={message.parentTurnId !== null ? 'true' : undefined}
             >
               <span className="author">{message.role === 'user' ? t.you : nameOf(message.botId)}</span>
+              {props.group && message.role === 'user' && message.to !== null && <span className="sent-to">{t.sentTo(nameOf(message.to))}</span>}
               {message.task !== null && (
                 <p className="task">
                   {(() => {
@@ -195,6 +200,15 @@ export function Thread(props: {
                   })()}{' '}
                   {message.task}
                 </p>
+              )}
+              {message.posts.length > 0 && (
+                <ul className="posts" aria-label={t.posts}>
+                  {message.posts.map((post) => (
+                    <li key={post.id} className="post">
+                      {post.text}
+                    </li>
+                  ))}
+                </ul>
               )}
               <div className="bubble">
                 {message.text}

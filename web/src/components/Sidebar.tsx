@@ -1,6 +1,6 @@
 import type { BotConfig } from '../../../src/harness/harness.ts';
 import { useState } from 'react';
-import { ApiError, type ConnectionStatus, type TeamInstall } from '../api.ts';
+import { ApiError, type ConnectionStatus, type TeamInstall, type ThreadConfig } from '../api.ts';
 import { errorText, useT, type Lang } from '../i18n/index.ts';
 
 const LANGS: Lang[] = ['pt', 'en'];
@@ -16,6 +16,12 @@ export function Sidebar(props: {
   onNew: () => void;
   /** Creates the example team and reloads the list. */
   onAddTeam: () => Promise<Pick<TeamInstall, 'created' | 'existing' | 'notCreated'> & { stale?: string[] }>;
+  /** The conversations with several bots. */
+  groups?: ThreadConfig[];
+  selectedThreadId?: string | null;
+  activeThreadIds?: ReadonlySet<string>;
+  onSelectThread?: (threadId: string) => void;
+  onNewThread?: () => void;
 }) {
   const { t, lang, setLang } = useT();
   const [adding, setAdding] = useState(false);
@@ -90,6 +96,40 @@ export function Sidebar(props: {
           </p>
         )}
       </nav>
+
+      {props.loaded && (
+        <nav aria-label={t.threads}>
+          <h2>{t.threads}</h2>
+          {(props.groups ?? []).length > 0 && (
+            <ul>
+              {(props.groups ?? []).map((group) => (
+                <li key={group.id}>
+                  <button
+                    type="button"
+                    className="bot"
+                    aria-current={group.id === props.selectedThreadId ? 'true' : undefined}
+                    onClick={() => props.onSelectThread?.(group.id)}
+                  >
+                    <span className="avatar group" aria-hidden="true">
+                      #
+                    </span>
+                    <span className="bot-name">{group.title}</span>
+                    {props.activeThreadIds?.has(group.id) && (
+                      <span className="pulse" role="status" aria-label={t.working} title={t.working} />
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {/* A conversation needs at least one bot in it. */}
+          {props.bots.length > 0 && (
+            <button type="button" className="new-bot" onClick={() => props.onNewThread?.()}>
+              + {t.newThread}
+            </button>
+          )}
+        </nav>
+      )}
 
       <footer>
         <div className="connection" data-status={props.status} role="status">

@@ -68,3 +68,53 @@ describe('Sidebar: the example team button', () => {
     expect(show(async () => ({ created: [], existing: [], notCreated: [] }), false)).toBeNull();
   });
 });
+
+describe('Sidebar: conversations with several bots', () => {
+  const bot = { id: 'a', name: 'Bot A', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [], allowedEngines: [] };
+  const groups = [
+    { id: 'g-sala', title: 'Sala', botIds: ['a'], defaultBotId: 'a' },
+    { id: 'g-cozinha', title: 'Cozinha', botIds: ['a'], defaultBotId: 'a' },
+  ];
+  function showGroups(change: { bots?: (typeof bot)[]; selectedThreadId?: string | null; active?: string[] } = {}) {
+    const onSelectThread = vi.fn();
+    const onNewThread = vi.fn();
+    render(
+      <Sidebar
+        bots={change.bots ?? [bot]}
+        selectedId={null}
+        activeBotIds={new Set()}
+        status="connected"
+        loaded
+        onSelect={() => {}}
+        onNew={() => {}}
+        onAddTeam={(async () => ({ created: [], existing: [], notCreated: [] })) as never}
+        groups={groups}
+        selectedThreadId={change.selectedThreadId ?? null}
+        activeThreadIds={new Set(change.active ?? [])}
+        onSelectThread={onSelectThread}
+        onNewThread={onNewThread}
+      />,
+    );
+    return { onSelectThread, onNewThread, nav: screen.getByRole('navigation', { name: en.threads }) };
+  }
+
+  test('lists them under their own heading and selects one by click', () => {
+    const { onSelectThread, nav } = showGroups({ selectedThreadId: 'g-cozinha', active: ['g-sala'] });
+    const buttons = Array.from(nav.querySelectorAll('button.bot'));
+    expect(buttons.map((b) => b.querySelector('.bot-name')!.textContent)).toEqual(['Sala', 'Cozinha']);
+    expect(buttons.map((b) => b.getAttribute('aria-current'))).toEqual([null, 'true']);
+    expect(buttons[0]!.querySelector('[role="status"]')).not.toBeNull();
+    expect(buttons[1]!.querySelector('[role="status"]')).toBeNull();
+    fireEvent.click(buttons[0]!);
+    expect(onSelectThread).toHaveBeenCalledWith('g-sala');
+  });
+
+  test('a new conversation can be started when there is a bot to put in it', () => {
+    const { onNewThread } = showGroups();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(en.newThread) }));
+    expect(onNewThread).toHaveBeenCalled();
+    cleanup();
+    showGroups({ bots: [] });
+    expect(screen.queryByRole('button', { name: new RegExp(en.newThread) })).toBeNull();
+  });
+});

@@ -377,3 +377,41 @@ describe('Thread: what a whole request cost', () => {
     expect(document.querySelector('.request-total')!.textContent).toBe('2 turns');
   });
 });
+
+describe('Thread: a conversation with several bots', () => {
+  const other: BotConfig = { ...bot, id: 'farelo', name: 'Farelo' };
+  const base = { error: null, usage: null, tools: [], parentTurnId: null, task: null, route: null, model: null };
+  const thread: ThreadState = {
+    threadId: 'g-sala',
+    activeTurnId: null,
+    seenIds: new Set(),
+    messages: [
+      { ...base, id: 'u1', role: 'user', botId: null, text: '@Farelo how far?', status: 'done', to: 'farelo', posts: [] },
+      { ...base, id: 't1', role: 'bot', botId: 'farelo', text: 'Done.', status: 'done', to: null, posts: [{ id: 'p1', text: 'halfway there' }, { id: 'p2', text: 'almost' }] },
+    ],
+  };
+
+  test('a message of the person says which bot it went to', () => {
+    render(<Thread onDecide={noDecision} bot={bot} bots={[bot, other]} thread={thread} group />);
+    expect(screen.getByText(en.sentTo('Farelo'))).toBeTruthy();
+  });
+
+  test('with one bot there is nobody else to name', () => {
+    render(<Thread onDecide={noDecision} bot={bot} bots={[bot, other]} thread={thread} />);
+    expect(screen.queryByText(en.sentTo('Farelo'))).toBeNull();
+  });
+
+  test('the notes a bot posted during its turn are shown inside that turn, in order, before the answer', () => {
+    render(<Thread onDecide={noDecision} bot={bot} bots={[bot, other]} thread={thread} group />);
+    const notes = screen.getByRole('list', { name: en.posts });
+    expect(Array.from(notes.querySelectorAll('li')).map((li) => li.textContent)).toEqual(['halfway there', 'almost']);
+    const message = notes.closest('li.message')!;
+    expect(message.querySelector('.author')!.textContent).toBe('Farelo');
+    expect(notes.compareDocumentPosition(message.querySelector('.bubble')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('an empty conversation invites by its title', () => {
+    render(<Thread onDecide={noDecision} bot={null} bots={[bot]} thread={{ ...thread, messages: [] }} group title="Sala" />);
+    expect(screen.getByText(en.emptyGroup('Sala'))).toBeTruthy();
+  });
+});

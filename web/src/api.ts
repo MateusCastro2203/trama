@@ -6,12 +6,13 @@ import type { CanonicalEvent } from '../../src/core/events.ts';
 import type { ModelTable } from '../../src/router/models.ts';
 import type { BotConfig } from '../../src/harness/harness.ts';
 import type { BotInput } from '../../src/registry/registry.ts';
+import type { ThreadConfig, ThreadInput } from '../../src/registry/threads.ts';
 import type { TeamInstall } from '../../src/team/example-team.ts';
 
 export type EngineInfo = { id: string; installed: boolean; loggedIn: boolean; models: string[] };
 export type McpServerInfo = { name: string; description: { pt: string; en: string } };
 export type ConnectorTool = { name: string; description: string };
-export type { ModelTable, TeamInstall };
+export type { ModelTable, TeamInstall, ThreadConfig, ThreadInput };
 export type Decision = 'approve' | 'deny';
 
 export type ApiConfig = { apiBase: string; token: string };
@@ -53,10 +54,17 @@ export type Api = {
   /** Answers a tool call that is waiting for a person. */
   decideApproval(threadId: string, toolId: string, decision: Decision): Promise<void>;
   history(threadId: string): Promise<CanonicalEvent[]>;
-  send(threadId: string, botId: string, text: string): Promise<{ turnId: string }>;
+  /** The conversations with several bots. */
+  listThreads(): Promise<ThreadConfig[]>;
+  createThread(input: ThreadInput): Promise<ThreadConfig>;
+  updateThread(id: string, input: ThreadInput): Promise<ThreadConfig>;
+  deleteThread(id: string): Promise<void>;
+  /** `botId` null: a conversation with several bots, where the core works out who the message is for. */
+  send(threadId: string, botId: string | null, text: string): Promise<{ turnId: string; botId?: string }>;
   cancel(turnId: string): Promise<boolean>;
   /** Opens the event stream and keeps it open, reconnecting as needed. Returns the stop function. */
-  subscribe(onEvent: (e: CanonicalEvent) => void, onStatus: (s: ConnectionStatus) => void): () => void;
+  /** `onNotice` gets the name of a frame that is not an event of a conversation, such as `threads.changed`. */
+  subscribe(onEvent: (e: CanonicalEvent) => void, onStatus: (s: ConnectionStatus) => void, onNotice?: (name: string) => void): () => void;
 };
 
 /** Splits what arrived so far into complete SSE events, returning the unfinished tail. */
@@ -65,6 +73,11 @@ export function parseSseChunk(buffer: string): { events: unknown[]; rest: string
   const rest = frames.pop() ?? '';
   const events: unknown[] = [];
   for (const frame of frames) {
+    // A named frame carries no event: it tells the window something changed.
+    if (frame.startsWith('event: ')) {
+      events.push({ notice: frame.slice('event: '.length).split('\n')[0]!.trim() });
+      continue;
+    }
     if (!frame.startsWith('data: ')) continue;
     try {
       events.push(JSON.parse(frame.slice('data: '.length)));
@@ -82,6 +95,11 @@ function looksLikeEvent(value: unknown): value is CanonicalEvent {
     typeof (value as { id?: unknown }).id === 'string' &&
     typeof (value as { type?: unknown }).type === 'string'
   );
+}
+
+function noticeOf(value: unknown): string | null {
+  const notice = typeof value === 'object' && value !== null ? (value as { notice?: unknown }).notice : null;
+  return typeof notice === 'string' ? notice : null;
 }
 
 export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api {
@@ -158,15 +176,32 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
       await request<void>(path, { method: 'POST', body: JSON.stringify({ decision }) });
     },
 
+    async listThreads() {
+      return (await request<{ threads: ThreadConfig[] }>('/threads')).threads;
+    },
+
+    async createThread(input) {
+      return (await request<{ thread: ThreadConfig }>('/threads', { method: 'POST', body: JSON.stringify(input) })).thread;
+    },
+
+    async updateThread(id, input) {
+      const path = `/threads/${encodeURIComponent(id)}`;
+      return (await request<{ thread: ThreadConfig }>(path, { method: 'PUT', body: JSON.stringify(input) })).thread;
+    },
+
+    async deleteThread(id) {
+      await request<{ deleted: boolean }>(`/threads/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    },
+
     async history(threadId) {
       const path = `/threads/${encodeURIComponent(threadId)}/events`;
       return (await request<{ events: CanonicalEvent[] }>(path)).events;
     },
 
     send(threadId, botId, text) {
-      return request<{ turnId: string }>(`/threads/${encodeURIComponent(threadId)}/messages`, {
+      return request<{ turnId: string; botId?: string }>(`/threads/${encodeURIComponent(threadId)}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ botId, text }),
+        body: JSON.stringify(botId === null ? { text } : { botId, text }),
       });
     },
 
@@ -175,7 +210,7 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
       return (await request<{ cancelled: boolean }>(path, { method: 'POST', body: '{}' })).cancelled;
     },
 
-    subscribe(onEvent, onStatus) {
+    subscribe(onEvent, onStatus, onNotice) {
       // fetch + stream reader instead of EventSource: EventSource cannot send
       // the Authorization header.
       const controller = new AbortController();
@@ -206,7 +241,11 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
             }
             const parsed = parseSseChunk(buffer + decoder.decode(value, { stream: true }));
             buffer = parsed.rest;
-            for (const event of parsed.events) if (looksLikeEvent(event)) onEvent(event);
+            for (const event of parsed.events) {
+              const notice = noticeOf(event);
+              if (notice !== null) onNotice?.(notice);
+              else if (looksLikeEvent(event)) onEvent(event);
+            }
           }
         } catch {
           // Falls through to the retry below.

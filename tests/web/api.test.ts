@@ -237,3 +237,65 @@ describe('createApi: bots, engines and MCP servers', () => {
     expect(await api.deleteBot('a').catch((e) => e)).toMatchObject({ code: 'bot_busy', field: null });
   });
 });
+
+describe('createApi: conversations with several bots', () => {
+  const room = { title: 'Sala', botIds: ['a', 'b'], defaultBotId: 'a' };
+  const calls = (mock: ReturnType<typeof vi.fn>) =>
+    (mock.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [init.method ?? 'GET', url.replace(cfg.apiBase, ''), init.body ? JSON.parse(init.body as string) : null]);
+
+  test('list, create, edit and delete', async () => {
+    const thread = { id: 'g-sala', ...room };
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit = {}) =>
+      init.method === 'DELETE' ? jsonResponse(200, { deleted: true }) : init.method ? jsonResponse(200, { thread }) : jsonResponse(200, { threads: [thread] }),
+    );
+    const api = createApi(cfg, fetchMock as unknown as typeof fetch);
+    expect(await api.listThreads()).toEqual([thread]);
+    expect(await api.createThread(room)).toEqual(thread);
+    expect(await api.updateThread('g-sala', room)).toEqual(thread);
+    await api.deleteThread('g-sala');
+    expect(calls(fetchMock)).toEqual([
+      ['GET', '/threads', null],
+      ['POST', '/threads', room],
+      ['PUT', '/threads/g-sala', room],
+      ['DELETE', '/threads/g-sala', null],
+    ]);
+  });
+
+  test('a refused field comes back with its name', async () => {
+    const api = createApi(cfg, (async () => jsonResponse(400, { error: 'invalid_thread', field: 'botIds' })) as typeof fetch);
+    expect(await api.createThread(room).catch((e) => e)).toMatchObject({ code: 'invalid_thread', field: 'botIds' });
+  });
+
+  test('a message with no bot leaves the bot out of the body; the answer says who got it', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(202, { turnId: 't1', botId: 'b' }));
+    const api = createApi(cfg, fetchMock as unknown as typeof fetch);
+    expect(await api.send('g-sala', null, '@Bot B hi')).toEqual({ turnId: 't1', botId: 'b' });
+    expect(calls(fetchMock)).toEqual([['POST', '/threads/g-sala/messages', { text: '@Bot B hi' }]]);
+  });
+
+  test('a named frame of the stream is a notice, not an event', async () => {
+    expect(parseSseChunk('event: threads.changed\ndata: {}\n\ndata: {"a":1}\n\n')).toEqual({ events: [{ notice: 'threads.changed' }, { a: 1 }], rest: '' });
+
+    const encoder = new TextEncoder();
+    let opened = 0;
+    const fetchMock = (async (_url: string, init: RequestInit) => {
+      opened += 1;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode(': connected\n\nevent: threads.changed\ndata: {}\n\ndata: {"id":"e1","type":"turn.completed"}\n\n'));
+            init.signal!.addEventListener('abort', () => controller.close());
+          },
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+    const events: unknown[] = [];
+    const notices: string[] = [];
+    const stop = createApi(cfg, fetchMock).subscribe((e) => events.push(e), () => {}, (name) => notices.push(name));
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(notices).toEqual(['threads.changed']);
+    expect(opened).toBe(1);
+    stop();
+  });
+});

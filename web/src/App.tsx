@@ -5,6 +5,7 @@ import { BotEditor } from './components/BotEditor.tsx';
 import { Composer } from './components/Composer.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { Thread } from './components/Thread.tsx';
+import { ThreadEditor } from './components/ThreadEditor.tsx';
 import { readConfig } from './config.ts';
 import { useT } from './i18n/index.ts';
 import { threadIdFor, useThreads } from './useThreads.ts';
@@ -18,9 +19,11 @@ export function App() {
 
 function Chat(props: { apiBase: string; token: string }) {
   const api = useMemo(() => createApi(props), [props.apiBase, props.token]);
-  const { bots, threads, status, loaded, reload, send, cancel } = useThreads(api);
-  /** The editor takes the place of the conversation while open. */
-  const [editing, setEditing] = useState<{ botId: string | null } | null>(null);
+  const { bots, groups, threads, status, loaded, reload, send, sendToThread, cancel } = useThreads(api);
+  /** The editor takes the place of the conversation while open: of a bot, or of a conversation with several bots. */
+  const [editing, setEditing] = useState<{ botId: string | null } | { threadId: string | null } | null>(null);
+  /** A conversation with several bots, when one is open instead of a bot. */
+  const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const { t } = useT();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** One draft per bot, so switching conversations never loses typed text. */
@@ -39,8 +42,16 @@ function Chat(props: { apiBase: string; token: string }) {
     };
   }, [api]);
 
-  const selected = bots.find((bot) => bot.id === selectedId) ?? bots[0] ?? null;
+  // A conversation that was deleted elsewhere is no longer in the list: the window falls back to a bot.
+  const group = groups.find((item) => item.id === selectedThreadId) ?? null;
+  const members = group ? bots.filter((bot) => group.botIds.includes(bot.id)) : [];
+  const groupDefault = group ? (members.find((bot) => bot.id === group.defaultBotId) ?? members[0] ?? null) : null;
+  const groupThread = group ? (threads[group.id] ?? emptyThread(group.id)) : null;
+  const groupKey = group ? `thread:${group.id}` : '';
+
+  const selected = group ? null : (bots.find((bot) => bot.id === selectedId) ?? bots[0] ?? null);
   const thread = selected ? (threads[threadIdFor(selected.id)] ?? emptyThread(threadIdFor(selected.id))) : null;
+  const activeThreadIds = new Set(groups.filter((item) => threads[item.id]?.activeTurnId != null).map((item) => item.id));
   const activeBotIds = new Set(
     bots.filter((bot) => threads[threadIdFor(bot.id)]?.activeTurnId != null).map((bot) => bot.id),
   );
@@ -55,9 +66,18 @@ function Chat(props: { apiBase: string; token: string }) {
         loaded={loaded}
         onSelect={(botId) => {
           setSelectedId(botId);
+          setSelectedThreadId(null);
           setEditing(null);
         }}
         onNew={() => setEditing({ botId: null })}
+        groups={groups}
+        selectedThreadId={group?.id ?? null}
+        activeThreadIds={activeThreadIds}
+        onSelectThread={(threadId) => {
+          setSelectedThreadId(threadId);
+          setEditing(null);
+        }}
+        onNewThread={() => setEditing({ threadId: null })}
         onAddTeam={async () => {
           const result = await api.installExampleTeam();
           await reload();
@@ -65,7 +85,25 @@ function Chat(props: { apiBase: string; token: string }) {
         }}
       />
       <main className="conversation">
-        {editing ? (
+        {editing && 'threadId' in editing ? (
+          <ThreadEditor
+            key={editing.threadId ?? 'new-thread'}
+            api={api}
+            thread={groups.find((item) => item.id === editing.threadId) ?? null}
+            bots={bots}
+            onCancel={() => setEditing(null)}
+            onSaved={(saved) => {
+              setSelectedThreadId(saved.id);
+              setEditing(null);
+              void reload();
+            }}
+            onDeleted={() => {
+              setSelectedThreadId(null);
+              setEditing(null);
+              void reload();
+            }}
+          />
+        ) : editing ? (
           <BotEditor
             key={editing.botId ?? 'new'}
             api={api}
@@ -73,6 +111,7 @@ function Chat(props: { apiBase: string; token: string }) {
             onCancel={() => setEditing(null)}
             onSaved={(bot) => {
               setSelectedId(bot.id);
+              setSelectedThreadId(null);
               setEditing(null);
               void reload();
             }}
@@ -82,6 +121,37 @@ function Chat(props: { apiBase: string; token: string }) {
               void reload();
             }}
           />
+        ) : group && groupThread ? (
+          <>
+            <header className="conversation-header">
+              <h1>{group.title}</h1>
+              <span className="members">{members.map((bot) => bot.name).join(', ')}</span>
+              <button type="button" className="edit-bot" onClick={() => setEditing({ threadId: group.id })}>
+                {t.editBot}
+              </button>
+            </header>
+            <Thread
+              key={groupKey}
+              bot={groupDefault}
+              bots={bots}
+              thread={groupThread}
+              table={table}
+              group
+              title={group.title}
+              onDecide={(toolId, decision) => api.decideApproval(group.id, toolId, decision)}
+            />
+            <Composer
+              key={`composer-${groupKey}`}
+              botName={groupDefault?.name ?? ''}
+              draft={drafts[groupKey] ?? ''}
+              onDraftChange={(text) => setDrafts((all) => ({ ...all, [groupKey]: text }))}
+              activeTurnId={groupThread.activeTurnId}
+              onSend={(text) => sendToThread(group.id, text)}
+              onCancel={cancel}
+              mentions={members.map((bot) => ({ id: bot.id, name: bot.name }))}
+              readOnly={members.length === 0}
+            />
+          </>
         ) : selected && thread ? (
           <>
             <header className="conversation-header">

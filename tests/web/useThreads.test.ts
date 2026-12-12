@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 import { makeEvent, type CanonicalEvent } from '../../src/core/events.ts';
 import type { BotConfig } from '../../src/harness/harness.ts';
-import { ApiError, type Api, type ConnectionStatus } from '../../web/src/api.ts';
+import { ApiError, type Api, type ConnectionStatus, type ThreadConfig } from '../../web/src/api.ts';
 import { threadIdFor, useThreads } from '../../web/src/useThreads.ts';
 
 const bots: BotConfig[] = [
@@ -23,6 +23,8 @@ function fakeApi(histories: Record<string, CanonicalEvent[]> = {}) {
   let onStatus: (s: ConnectionStatus) => void = () => {};
   let sendError: ApiError | null = null;
   let listed = bots;
+  let groups: ThreadConfig[] = [];
+  let onNotice: (name: string) => void = () => {};
   const unused = async (): Promise<never> => {
     throw new Error('not used by useThreads');
   };
@@ -37,6 +39,13 @@ function fakeApi(histories: Record<string, CanonicalEvent[]> = {}) {
     listModels: unused,
     installExampleTeam: unused,
     decideApproval: unused,
+    createThread: unused,
+    updateThread: unused,
+    deleteThread: unused,
+    async listThreads() {
+      calls.push('listThreads');
+      return groups;
+    },
     async listBots() {
       calls.push('listBots');
       return listed;
@@ -54,10 +63,11 @@ function fakeApi(histories: Record<string, CanonicalEvent[]> = {}) {
       calls.push(`cancel:${turnId}`);
       return true;
     },
-    subscribe(eventHandler, statusHandler) {
+    subscribe(eventHandler, statusHandler, noticeHandler) {
       calls.push('subscribe');
       onEvent = eventHandler;
       onStatus = statusHandler;
+      onNotice = noticeHandler ?? (() => {});
       return () => calls.push('unsubscribe');
     },
   };
@@ -69,6 +79,10 @@ function fakeApi(histories: Record<string, CanonicalEvent[]> = {}) {
     setBots: (next: typeof bots) => {
       listed = next;
     },
+    setGroups: (next: ThreadConfig[]) => {
+      groups = next;
+    },
+    notice: (name: string) => act(() => onNotice(name)),
     failSendWith: (error: ApiError) => {
       sendError = error;
     },
@@ -189,5 +203,40 @@ describe('useThreads', () => {
     const { unmount } = renderHook(() => useThreads(fake.api));
     unmount();
     expect(fake.calls).toContain('unsubscribe');
+  });
+});
+
+describe('useThreads: conversations with several bots', () => {
+  const room: ThreadConfig = { id: 'g-sala', title: 'Sala', botIds: ['a', 'b'], defaultBotId: 'a' };
+  const said = makeEvent('user.message', { threadId: 'g-sala', turnId: null, botId: null }, { text: '@Bot B hi', to: 'b' });
+
+  test('they are listed and their history is loaded with the rest', async () => {
+    const fake = fakeApi({ 'g-sala': [said] });
+    fake.setGroups([room]);
+    const { result } = renderHook(() => useThreads(fake.api));
+    fake.status('connected');
+    await waitFor(() => expect(result.current.groups).toEqual([room]));
+    await waitFor(() => expect(result.current.threads['g-sala']?.messages[0]).toMatchObject({ text: '@Bot B hi', to: 'b' }));
+  });
+
+  test('the list is fetched again when the core says it changed, and for nothing else', async () => {
+    const fake = fakeApi();
+    const { result } = renderHook(() => useThreads(fake.api));
+    fake.status('connected');
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    fake.setGroups([room]);
+    fake.notice('something.else');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(result.current.groups).toEqual([]);
+    fake.notice('threads.changed');
+    await waitFor(() => expect(result.current.groups).toEqual([room]));
+    expect(fake.calls).toContain('history:g-sala');
+  });
+
+  test('a message to such a conversation names no bot: the core works it out', async () => {
+    const fake = fakeApi();
+    const { result } = renderHook(() => useThreads(fake.api));
+    await act(() => result.current.sendToThread('g-sala', '@Bot B hi'));
+    expect(fake.calls).toContain('send:g-sala:null:@Bot B hi');
   });
 });

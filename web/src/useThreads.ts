@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CanonicalEvent } from '../../src/core/events.ts';
 import { emptyThread, foldEvent, type ThreadState } from '../../src/core/fold.ts';
 import type { BotConfig } from '../../src/harness/harness.ts';
-import type { Api, ConnectionStatus } from './api.ts';
+import type { Api, ConnectionStatus, ThreadConfig } from './api.ts';
 
 export type Threads = Record<string, ThreadState>;
 
@@ -29,6 +29,8 @@ function applyEvents(threads: Threads, events: CanonicalEvent[]): Threads {
 
 export function useThreads(api: Api): {
   bots: BotConfig[];
+  /** The conversations with several bots. */
+  groups: ThreadConfig[];
   threads: Threads;
   status: ConnectionStatus;
   /** False until the bot list arrived once: tells "still loading" from "there are no bots". */
@@ -36,9 +38,12 @@ export function useThreads(api: Api): {
   /** Fetches the bot list and histories again, e.g. after a bot was created or deleted. */
   reload: () => Promise<void>;
   send: (botId: string, text: string) => Promise<void>;
+  /** To a conversation with several bots: the core works out who the message is for. */
+  sendToThread: (threadId: string, text: string) => Promise<void>;
   cancel: (turnId: string) => Promise<void>;
 } {
   const [bots, setBots] = useState<BotConfig[]>([]);
+  const [groups, setGroups] = useState<ThreadConfig[]>([]);
   const [threads, setThreads] = useState<Threads>({});
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [loaded, setLoaded] = useState(false);
@@ -46,11 +51,13 @@ export function useThreads(api: Api): {
 
   const reload = useCallback(async () => {
     try {
-      const loadedBots = await api.listBots();
+      const [loadedBots, loadedGroups] = await Promise.all([api.listBots(), api.listThreads()]);
       if (!alive.current) return;
       setBots(loadedBots);
+      setGroups(loadedGroups);
       setLoaded(true);
-      const histories = await Promise.all(loadedBots.map((bot) => api.history(threadIdFor(bot.id))));
+      const ids = [...loadedBots.map((bot) => threadIdFor(bot.id)), ...loadedGroups.map((group) => group.id)];
+      const histories = await Promise.all(ids.map((id) => api.history(id)));
       if (!alive.current) return;
       setThreads((current) => applyEvents(current, histories.flat()));
     } catch {
@@ -69,6 +76,10 @@ export function useThreads(api: Api): {
         // was down is recovered from the history.
         if (next === 'connected') void reload();
       },
+      // Another window, or the core itself after a bot was deleted, changed the list.
+      (notice) => {
+        if (notice === 'threads.changed') void reload();
+      },
     );
 
     return () => {
@@ -84,6 +95,13 @@ export function useThreads(api: Api): {
     [api],
   );
 
+  const sendToThread = useCallback(
+    async (threadId: string, text: string) => {
+      await api.send(threadId, null, text);
+    },
+    [api],
+  );
+
   const cancel = useCallback(
     async (turnId: string) => {
       await api.cancel(turnId);
@@ -91,5 +109,5 @@ export function useThreads(api: Api): {
     [api],
   );
 
-  return { bots, threads, status, loaded, reload, send, cancel };
+  return { bots, groups, threads, status, loaded, reload, send, sendToThread, cancel };
 }

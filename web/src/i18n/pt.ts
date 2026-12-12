@@ -22,6 +22,33 @@ export const pt = {
   failed: 'Falhou',
   sendHint: 'Enter envia · Shift+Enter quebra linha',
   missingConfig: 'Abra o Cookies-Bot pelo aplicativo. Esta página sozinha não sabe onde está o núcleo.',
+  /** Conversations with several bots. */
+  threads: 'Conversas',
+  newThread: 'Nova conversa',
+  emptyGroup: (title: string) => `Nenhuma mensagem ainda em ${title}. Comece com @nome para falar com um bot.`,
+  groupPlaceholder: (name: string) => `Mensagem para ${name}, ou comece com @nome`,
+  /** Button that puts a mention at the start of the message. */
+  mention: (name: string) => `Falar com ${name}`,
+  mentions: 'Para quem',
+  /** Next to a message of the person: the bot it went to. */
+  sentTo: (name: string) => `→ ${name}`,
+  /** Notes a bot left in the conversation in the middle of its turn. */
+  posts: 'Recados',
+  threadNoBots: 'Os bots desta conversa foram apagados. Abra Editar para escolher outros.',
+  threadEditor: {
+    titleNew: 'Nova conversa',
+    titleEdit: (title: string) => `Editar ${title}`,
+    title: 'Título',
+    members: 'Bots da conversa',
+    defaultBot: 'Quem responde quando a mensagem não cita ninguém',
+    hint: 'Cada mensagem vai para um bot só: o citado com @nome no começo, ou este. Os outros leem a conversa quando forem chamados.',
+    confirmDelete: (title: string) => `Apagar ${title}? As mensagens continuam guardadas no disco.`,
+    fieldErrors: {
+      title: 'Use de 1 a 60 caracteres e um título que nenhuma outra conversa tenha.',
+      botIds: 'Escolha de 1 a 10 bots que existam.',
+      defaultBotId: 'Quem responde por padrão precisa ser um dos bots da conversa.',
+    },
+  },
   newBot: 'Novo bot',
   addTeam: 'Adicionar time de exemplo',
   team: {
@@ -93,6 +120,7 @@ export const pt = {
     internalToolHints: {
       delegate: 'Pedir uma tarefa a outro bot e receber a resposta.',
       read_thread: 'Ler as mensagens já concluídas desta conversa.',
+      post_to_thread: 'Deixar recados na conversa enquanto trabalha.',
     } as Record<string, string>,
     askFirst: (tool: string) => `Pedir aprovação antes de rodar ${tool}`,
     askFirstAll: (server: string) => `Pedir aprovação antes de rodar qualquer ferramenta de ${server}`,
@@ -135,6 +163,13 @@ export const pt = {
     connector_unavailable: 'Este conector não está respondendo.',
     no_model: 'Nenhum modelo disponível para este bot. Confira se o engine está instalado e logado, e a tabela de modelos.',
     rate_limited: 'O modelo bateu no limite de uso e não há outro disponível. Tente mais tarde.',
+    unknown_addressee: 'O bot citado no começo da mensagem não está nesta conversa.',
+    bot_not_in_thread: 'Este bot não está nesta conversa.',
+    empty_message: 'Escreva a mensagem depois do nome do bot.',
+    thread_has_no_bots: 'Esta conversa não tem mais bots. Abra Editar para escolher outros.',
+    invalid_thread: 'Um dos campos não foi aceito. Confira e tente de novo.',
+    thread_limit: 'Já existem 50 conversas. Apague uma para criar outra.',
+    unknown_thread: 'Esta conversa não existe mais.',
     network: 'Não foi possível falar com o núcleo. Tentando reconectar.',
     generic: 'Algo deu errado. Tente de novo.',
   },
