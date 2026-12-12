@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { LEGACY_HOME_NAME, migrateLegacyHome } from '../../src/core/migrate-home.ts';
+import { LEGACY_HOME_NAME, migrateLegacyHome, staleEnvNames } from '../../src/core/migrate-home.ts';
 
 let root: string;
 let legacy: string;
@@ -74,5 +74,15 @@ describe('moving the data folder of the old name', () => {
     const unreachable = join(root, 'no-such-parent', '.trama');
     await expect(migrateLegacyHome({ explicit: false, home: unreachable, legacy })).rejects.toThrow();
     expect(await names(legacy)).toEqual(['bots.json', 'threads']);
+  });
+});
+
+describe('variables under the old prefix', () => {
+  test('each is listed with the name that replaced it; others are not', () => {
+    expect(staleEnvNames({ COOKIES_HOME: '/x', COOKIES_LIVE: '1', TRAMA_HOME: '/y', PATH: '/bin', MY_COOKIES_JAR: '1' })).toEqual([
+      { old: 'COOKIES_HOME', now: 'TRAMA_HOME' },
+      { old: 'COOKIES_LIVE', now: 'TRAMA_LIVE' },
+    ]);
+    expect(staleEnvNames({ TRAMA_TOKEN: 'x' })).toEqual([]);
   });
 });

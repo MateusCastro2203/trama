@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { EventBus } from '../core/bus.ts';
-import { LEGACY_HOME_NAME, migrateLegacyHome } from '../core/migrate-home.ts';
+import { LEGACY_HOME_NAME, migrateLegacyHome, staleEnvNames } from '../core/migrate-home.ts';
 import { resolveHome, ThreadStore } from '../core/store.ts';
 import { ClaudeDriver } from '../drivers/claude.ts';
 import type { Driver } from '../drivers/driver.ts';
@@ -44,6 +44,12 @@ function readPort(raw: string | undefined): number {
   return port;
 }
 
+// First of all: a variable under the project's old prefix is a mistake to fix, not something to ignore.
+const stale = staleEnvNames(process.env);
+if (stale.length > 0) {
+  fail(`these variables are no longer read: ${stale.map(({ old, now }) => `${old} (now ${now})`).join(', ')}`);
+}
+
 const token = process.env.TRAMA_TOKEN;
 if (!token) fail('TRAMA_TOKEN is required; the desktop shell generates one per launch');
 
@@ -62,7 +68,10 @@ const home = resolveHome();
   const legacy = join(homedir(), LEGACY_HOME_NAME);
   const explicit = (process.env.TRAMA_HOME ?? '').trim() !== '';
   const migration = await migrateLegacyHome({ explicit, home, legacy }).catch((error: unknown) =>
-    fail(`could not move the old data folder ${legacy} to ${home}: ${error instanceof Error ? error.message : String(error)}`),
+    fail(
+      `could not move the old data folder ${legacy} to ${home}: ${error instanceof Error ? error.message : String(error)}. ` +
+        'Move it by hand, or set TRAMA_HOME to the folder to use.',
+    ),
   );
   if (migration === 'moved') console.error(`trama core: moved the old data folder ${legacy} to ${home}`);
   if (migration === 'both_exist') console.error(`trama core: using ${home}; the old data folder ${legacy} was not moved because both exist`);

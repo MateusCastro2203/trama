@@ -80,3 +80,16 @@ test('the token under its old variable name is not read: the core refuses to sta
   expect(core.output().stderr).toContain('TRAMA_TOKEN');
   expect(await readdir(fakeHome)).toEqual([]);
 }, 20_000);
+
+test('any other variable under the old prefix stops the start too: it would be ignored in silence, and the real data folder used', async () => {
+  const legacy = await oldFolder();
+  const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0', COOKIES_HOME: join(fakeHome, 'isolated'), COOKIES_DEV: '1' });
+  expect(await core.exited).toBe(1);
+  const { stderr } = core.output();
+  expect(stderr).toContain('COOKIES_HOME');
+  expect(stderr).toContain('TRAMA_HOME');
+  expect(stderr).toContain('TRAMA_DEV');
+  // Refused before the old folder was looked at.
+  expect(await readdir(join(legacy, 'threads'))).toEqual(['dm-biscoito.ndjson']);
+  expect((await readdir(fakeHome)).sort()).toEqual(['.cookies-bot']);
+}, 20_000);

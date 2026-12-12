@@ -6,6 +6,20 @@ import { rename, stat } from 'node:fs/promises';
 
 export const LEGACY_HOME_NAME = '.cookies-bot';
 
+const LEGACY_ENV_PREFIX = 'COOKIES_';
+
+/**
+ * Environment variables still set under the old prefix, each with the name
+ * that replaced it. The core refuses to start when there is one: ignored in
+ * silence, an old `COOKIES_HOME=<test folder>` would run on the real data.
+ */
+export function staleEnvNames(env: NodeJS.ProcessEnv): { old: string; now: string }[] {
+  return Object.keys(env)
+    .filter((name) => name.startsWith(LEGACY_ENV_PREFIX))
+    .sort()
+    .map((name) => ({ old: name, now: `TRAMA_${name.slice(LEGACY_ENV_PREFIX.length)}` }));
+}
+
 export type HomeMigration = 'moved' | 'none' | 'both_exist';
 
 async function isDirectory(path: string): Promise<boolean> {

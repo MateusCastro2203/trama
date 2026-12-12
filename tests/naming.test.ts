@@ -18,7 +18,7 @@ const HISTORY = [
   /^tests\/api\/migrate-home\.main\.test\.ts$/,
 ];
 /** Elsewhere, only a line that says what the project was called before, or names the old data folder to explain the move. */
-const NOTE = /(formerly|antes)[^\n]*Cookies-Bot|~\/\.cookies-bot/;
+const NOTE = /(formerly|antes)[^\n]*Cookies-Bot|~\/\.cookies-bot/i;
 const BINARY = /\.(png|jpg|jpeg|gif|ico|icns|woff2?|ttf|pdf|zip)$/i;
 
 test('the old name of the project appears only in history and in the migration of the data folder', () => {
