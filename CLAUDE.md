@@ -25,6 +25,8 @@ Obsidian project note: `Projetos/Cookies-Bot/Cookies-Bot.md`.
 | `src/registry` | bots (`bots.json`) and the MCP catalog |
 | `src/drivers` | one driver per engine (`claude`, `fake`) |
 | `src/router` | model table (`models.yaml`), task classifier, model choice |
+| `src/team` | the example team: install, cost of a request, rubric, comparison |
+| `scripts/` | `compare-team.ts`: team in auto against fixed on the largest model |
 | `src/core` | events, bus, NDJSON store, fold |
 | `web/` | React window |
 | `docs/specs`, `docs/plans` | design spec; one plan per stage |
@@ -36,6 +38,7 @@ pnpm test            # all automatic tests
 pnpm typecheck
 pnpm build:web
 COOKIES_LIVE=1 pnpm test tests/gateway/gateway.live.test.ts   # real claude CLI, spends quota
+pnpm compare-team    # real claude CLI, 7 turns on fable: spends quota
 ```
 
 ## Known traps
@@ -45,4 +48,5 @@ COOKIES_LIVE=1 pnpm test tests/gateway/gateway.live.test.ts   # real claude CLI,
 - `claude --resume` ignores a new `--system-prompt`: a session belongs to one set of instructions.
 - The CLI cuts an MCP tool call whose plain JSON answer takes over 60 s; the gateway answers as an event stream with keep-alive.
 - Electron and the real `claude` do not run inside the sandbox.
+- A bot's id comes from its name. A team is installed in dependency order so each bot is told the ids the others really got.
 - Isolated app run: `COOKIES_HOME=<dir> ./node_modules/.bin/electron --user-data-dir=<dir> <script>`.

@@ -149,6 +149,9 @@ carimbar eventos. Expõe:
 - ferramentas internas: `delegate(bot, task)`, `post_to_thread`, `read_thread`.
   (2026-12-11: a etapa 6 entregou `delegate` e `read_thread`; `post_to_thread` fica para a etapa 9,
   junto com threads de vários bots, onde ele passa a fazer sentido.)
+  (2026-12-12: a etapa 9 entregou o time de exemplo só com `delegate`. `post_to_thread` e endereçar
+  com `@bot` continuam fora: o time não precisou deles. Ficam para uma etapa própria de threads
+  com vários bots.)
 
 Memória de longo prazo dos bots fica fora da v1 *(minha escolha)*: é uma peça inteira à parte.
 

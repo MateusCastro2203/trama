@@ -108,6 +108,8 @@ export async function installTeam(
   }
 
   // Reported in the order of the file, which is the order a person reads the team in.
+  const place = (bot: BotConfig) => team.bots.findIndex((member) => result.ids[member.id] === bot.id);
+  result.created.sort((a, b) => place(a) - place(b));
   for (const bot of team.bots) {
     if (result.created.some((created) => created.id === result.ids[bot.id])) continue;
     (Object.hasOwn(result.ids, bot.id) ? result.existing : result.notCreated).push(nameOf(bot));

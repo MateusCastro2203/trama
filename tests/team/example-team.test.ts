@@ -54,7 +54,7 @@ describe('the example team file', () => {
 describe('installing the team', () => {
   test('creates the three bots, and the coordinator is told the ids the others really got', async () => {
     const result = await install(await loadExampleTeam(TEAM));
-    expect(result.created.map((b) => b.id).sort()).toEqual(['coletor', 'pauteiro', 'redator']);
+    expect(result.created.map((b) => b.id)).toEqual(['pauteiro', 'coletor', 'redator']);
     expect(result).toMatchObject({ existing: [], notCreated: [] });
     const coordinator = registry.get('pauteiro')!;
     expect(coordinator.instructions).toContain('bot `coletor`');

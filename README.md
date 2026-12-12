@@ -207,6 +207,48 @@ turn.started (auto) → route.decided → text… → turn.completed
   gets the last messages as text in front of the prompt.
 - A delegated task for a bot in automatic is routed by the text of the task.
 
+## Example team
+
+Three bots that write a diary of the week from the sample notes. They are
+configuration only (`config/example-team.json`): they talk through `delegate`,
+like any bots.
+
+| Bot | Role | Tools |
+|---|---|---|
+| Pauteiro | coordinates: lists the notes, hands one note at a time to Coletor, then every fact to Redator | `notes`, `delegate` |
+| Coletor | reads one note and lists its facts | `notes` |
+| Redator | writes the diary from the facts it is given, and nothing else | none |
+
+"Adicionar time de exemplo" in the sidebar creates the bots that are not there
+yet (`POST /example-team`). A bot is recognized by its name. Ask Pauteiro for
+the diary; the collections and the writing appear nested under its answer, and
+a line gives the total of the request:
+
+```
+7 turnos · custo 26 · claude/haiku ×6, claude/sonnet ×1
+```
+
+`custo` is the sum of the cost weight (`models.yaml`) of the model of each turn.
+
+### Comparing auto with the largest model
+
+```
+pnpm compare-team          # real claude CLI, spends quota; --keep keeps the conversations
+```
+
+The script starts a core on a temporary folder, creates the team twice (in
+`auto`, and a copy fixed on `claude/fable`), sends both the same request and
+writes `docs/reports/<date>-time-auto-vs-fixo.md`: turns, models, two cost
+measures, time, and a rubric.
+
+What the report does not prove:
+
+- It is one run per variant: a sample, not statistics.
+- The rubric (`config/example-team-rubric.json`) checks, by words, that the
+  facts of the notes are in the text and that no name was made up. It says
+  nothing about how well the text reads.
+- Cost weights are ratios of list prices, not what a subscription charges.
+
 ## How it fits together
 
 ```

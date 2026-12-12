@@ -57,6 +57,12 @@ linha: o que cada turno já grava).
   e o coordenador recebe os ids que os outros realmente ganharam; um bot é reconhecido pelo nome.
 - A resposta da instalação separa `existing` (nome já em uso) de `notCreated` (limite de bots),
   em vez de um `skipped` só.
+- `requestCost` recebe registros de turno (`turnRecords(events)`), não eventos: a janela só tem
+  as mensagens dobradas e usa a mesma função.
+- As funções da comparação ficam em `src/team/compare.ts`; `scripts/compare-team.ts` só as chama.
+- A tabela de modelos é pedida uma vez pela janela, não uma vez por conversa.
+- O teste "fluxo inteiro com o fake" ficou em `tests/team/compare.test.ts` (núcleo real, driver
+  fake com roteiro que delega), não em `tests/api`.
 - Um fato da rubrica é uma lista de grupos: todo grupo precisa casar, e cada grupo aceita
   variações. `anyOf` sozinho não distinguia "Marina" de "Marina cuida dos convidados".
 
