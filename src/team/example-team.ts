@@ -4,6 +4,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
+import type { Rubric } from './measure.ts';
 import { BotLimitError, INTERNAL_TOOLS, type BotConfig, type BotInput } from '../registry/registry.ts';
 
 const botSchema = z.strictObject({
@@ -43,6 +44,17 @@ export async function loadExampleTeam(file: string): Promise<TeamFile> {
   if (new Set(team.bots.map((bot) => bot.id)).size !== team.bots.length) throw new Error('two team bots have the same id');
   inOrder(team.bots);
   return team;
+}
+
+const rubricSchema = z.strictObject({
+  request: z.string().min(1),
+  facts: z.array(z.strictObject({ id: z.string().min(1), groups: z.array(z.array(z.string().min(1)).min(1)).min(1) })).min(1),
+  days: z.array(z.string().min(1)),
+  allowedNames: z.array(z.string().min(1)),
+});
+
+export async function loadRubric(file: string): Promise<Rubric> {
+  return rubricSchema.parse(JSON.parse(await readFile(file, 'utf8')));
 }
 
 export type TeamInstall = {

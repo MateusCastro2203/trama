@@ -35,6 +35,8 @@ export type Message = {
   /** For a child turn: the turn that delegated to it, and the task it was given. */
   parentTurnId: string | null;
   task: string | null;
+  /** `engine/model` that answers this turn, fixed or chosen. Null for the person and while a route is not decided. */
+  model: string | null;
   /** For a bot in `auto`: the model picked for this turn and why. */
   route: { chosen: string; taskType: TaskType; difficulty: Difficulty; reason: RouteReason } | null;
 };
@@ -122,7 +124,7 @@ export function foldEvent(state: ThreadState, e: CanonicalEvent): ThreadState {
     case 'user.message':
       messages = [
         ...state.messages,
-        { id: e.id, role: 'user', botId: null, text: e.data.text, status: 'done', error: null, usage: null, tools: [], parentTurnId: null, task: null, route: null },
+        { id: e.id, role: 'user', botId: null, text: e.data.text, status: 'done', error: null, usage: null, tools: [], parentTurnId: null, task: null, route: null, model: null },
       ];
       break;
 
@@ -142,6 +144,8 @@ export function foldEvent(state: ThreadState, e: CanonicalEvent): ThreadState {
           parentTurnId: e.data.parentTurnId ?? null,
           task: e.data.task ?? null,
           route: null,
+          // A bot in `auto` has no model until its route is decided.
+          model: e.data.engine === 'auto' ? null : `${e.data.engine}/${e.data.model}`,
         },
       ];
       // The thread's active turn is the root one: a child runs inside it.
@@ -214,6 +218,7 @@ export function foldEvent(state: ThreadState, e: CanonicalEvent): ThreadState {
       messages = updateStreaming(state, e.turnId, (m) => ({
         ...m,
         route: { chosen, taskType, difficulty, reason },
+        model: chosen,
         text: m.route === null ? m.text : '',
       }));
       break;
