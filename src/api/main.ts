@@ -217,6 +217,13 @@ const app = createApp({
   models: loadModels,
   modelsFile: join(home, 'models.yaml'),
   profile,
+  version: await readFile(join(REPO_ROOT, 'package.json'), 'utf8').then(
+    (text) => {
+      const version: unknown = (JSON.parse(text) as { version?: unknown }).version;
+      return typeof version === 'string' && version.length <= 40 ? version : null;
+    },
+    () => null,
+  ),
   transfer: {
     export: () => exportOf({ bots: registry.list(), servers: userMcp.list(), now: new Date() }),
     preview: (file) => previewTransfer(file, { bots: registry.list(), servers: userMcp.list() }),

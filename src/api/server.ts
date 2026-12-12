@@ -98,6 +98,8 @@ export type AppDeps = {
   modelsFile?: string;
   /** About the person, rules for every bot, limits. */
   profile?: Pick<Profile, 'get' | 'update'>;
+  /** The app's version, from its package.json. Absent when it could not be read. */
+  version?: string | null;
   /** Bots and the person's connectors as one file, and bots created from such a file. Never adds a connector. */
   transfer?: { export(): TransferFile; preview(file: TransferFile): TransferPreview; importBots(file: TransferFile): Promise<TransferImport> };
   /** What each bot used since a moment, or in all the history when null. */
@@ -213,6 +215,8 @@ export function createApp(deps: AppDeps): Hono {
     if (deps.threads && (await deps.threads.forgetBot(id)).length > 0) announceThreads();
     return c.json({ deleted: true });
   });
+
+  app.get('/about', (c) => c.json({ version: deps.version ?? null }));
 
   app.get('/export', (c) => (deps.transfer ? c.json(deps.transfer.export()) : c.json({ error: 'not_found' }, 404)));
 

@@ -213,10 +213,13 @@ export const pt = {
     },
     about: {
       lead: 'O que sai deste computador e o que fica.',
+      version: (version: string) => `Trama ${version}`,
       rows: [
-        { title: 'O que sai', text: 'Só o que cada engine envia ao próprio serviço, pela sua assinatura: suas mensagens e o que as ferramentas leram.' },
-        { title: 'O que fica', text: 'Bots, conversas, conectores e variáveis ficam em arquivos neste computador. O Trama não tem servidor nem telemetria.' },
+        { title: 'O que sai', text: 'Suas mensagens, as instruções de cada bot (com o que você escreveu em "Você e seus bots") e o que as ferramentas leram vão para o serviço de cada engine, pela sua assinatura. O Trama não envia nada para outro lugar.' },
+        { title: 'Conectores', text: 'Um conector é um programa que roda neste computador. O que ele acessa, inclusive na internet, depende dele: o Trama só o inicia, com o comando que você confirmou na caixa do sistema.' },
+        { title: 'O que fica', text: 'Bots, conversas, conectores, variáveis e configurações ficam em arquivos neste computador; a seção Dados mostra onde. O Trama não tem servidor nem telemetria, e não procura atualizações sozinho.' },
         { title: 'Login', text: 'Os engines usam o login da sua assinatura. O Trama não pede nem guarda chave de API.' },
+        { title: 'Avisos e exportação', text: 'Um aviso do sistema diz o nome do bot e o que aconteceu, nunca um texto da conversa. O arquivo de exportação leva bots e conectores, sem conversas e sem os valores das variáveis.' },
       ],
     },
     connectors: {

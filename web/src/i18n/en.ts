@@ -208,10 +208,13 @@ export const en: Dict = {
     },
     about: {
       lead: 'What leaves this computer and what stays.',
+      version: (version: string) => `Trama ${version}`,
       rows: [
-        { title: 'What leaves', text: 'Only what each engine sends to its own service, through your subscription: your messages and what the tools read.' },
-        { title: 'What stays', text: 'Bots, conversations, connectors and variables stay in files on this computer. Trama has no server and no telemetry.' },
+        { title: 'What leaves', text: 'Your messages, each bot\'s instructions (with what you wrote in "You and your bots") and what the tools read go to each engine\'s own service, through your subscription. Trama sends nothing anywhere else.' },
+        { title: 'Connectors', text: 'A connector is a program that runs on this computer. What it reaches, the internet included, is up to it: Trama only starts it, with the command you confirmed in the system box.' },
+        { title: 'What stays', text: 'Bots, conversations, connectors, variables and settings stay in files on this computer; the Data section shows where. Trama has no server and no telemetry, and does not look for updates by itself.' },
         { title: 'Login', text: 'Engines use your subscription login. Trama never asks for or stores an API key.' },
+        { title: 'Notices and export', text: 'A system notice names the bot and what happened, never a text from the conversation. The export file holds bots and connectors, with no conversations and no values of variables.' },
       ],
     },
     connectors: {

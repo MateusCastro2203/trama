@@ -44,6 +44,7 @@ function fakeApi(histories: Record<string, CanonicalEvent[]> = {}) {
     getData: unused,
     getSpending: unused,
     getExport: unused,
+    getAbout: unused,
     previewImport: unused,
     importBots: unused,
     removeOrphans: unused,

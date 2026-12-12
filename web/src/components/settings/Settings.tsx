@@ -22,7 +22,7 @@ export type SettingsSection = (typeof SECTIONS)[number];
  * section is one more name in SECTIONS and one more branch here.
  */
 export function Settings(props: {
-  api: Pick<Api, 'listMcpCatalog' | 'listConnectorTools' | 'deleteMcpServer' | 'updateBot' | 'listEngines' | 'listModels' | 'modelsFile' | 'getProfile' | 'saveProfile' | 'getData' | 'removeOrphans' | 'getSpending' | 'getExport' | 'previewImport' | 'importBots'>;
+  api: Pick<Api, 'listMcpCatalog' | 'listConnectorTools' | 'deleteMcpServer' | 'updateBot' | 'listEngines' | 'listModels' | 'modelsFile' | 'getProfile' | 'saveProfile' | 'getData' | 'removeOrphans' | 'getSpending' | 'getExport' | 'previewImport' | 'importBots' | 'getAbout'>;
   /** Null outside the desktop app: only the shell can ask the person and add. */
   addMcpServer: AddMcpServer | null;
   /** Null outside the desktop app: notices and opening at login are the shell's to do. */
@@ -70,7 +70,7 @@ export function Settings(props: {
         ) : section === 'general' ? (
           <General shell={props.shell ?? null} />
         ) : (
-          <About />
+          <About api={props.api} />
         )}
       </div>
     </div>

@@ -84,4 +84,6 @@ TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens
 - Spending is never shown as money: tokens, and tokens times the table's cost weight. It is summed from the conversations on disk at each request; a deleted conversation leaves the sum.
 - An export file never holds a conversation or the value of a connector's variable. Importing creates bots only: a connector of the file is added by the person through the same native box, one at a time.
 - A text function in `web/src/i18n` takes plain values (text, number), never a list: `tests/web/i18n.test.ts` calls every one with a string.
+- The text of the "Privacy and about" section is a set of promises: when a change makes the app send, keep or show something new, that text changes in the same commit.
+- The version shown comes from the core (`GET /about`, read from `package.json`), not from Electron's `app.getVersion()`, which is Electron's own version when unpackaged.
 - The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).

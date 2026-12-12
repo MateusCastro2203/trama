@@ -651,6 +651,18 @@ describe('the profile: about the person, rules for every bot, limits', () => {
   });
 });
 
+describe('about', () => {
+  test('GET /about says the version, to the window only', async () => {
+    const api = createApp({ harness, bus, registry, drivers: {}, mcpCatalog: {}, token: TOKEN, allowedOrigins: [], version: '1.2.3' });
+    expect(await (await api.request('/about', { headers: auth })).json()).toEqual({ version: '1.2.3' });
+    expect((await api.request('/about')).status).toBe(401);
+  });
+
+  test('a core that was not told its version says null, not a made-up one', async () => {
+    expect(await (await app.request('/about', { headers: auth })).json()).toEqual({ version: null });
+  });
+});
+
 describe('export and import', () => {
   const file = { format: 'trama-export', version: 1, exportedAt: '2026-12-12T15:00:00.000Z', bots: [], connectors: [] };
   const make = () => {

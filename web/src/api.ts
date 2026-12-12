@@ -70,6 +70,8 @@ export type Api = {
   listModels(): Promise<ModelTable>;
   /** Where the model table is on disk. */
   modelsFile(): Promise<string>;
+  /** The app's version, or null when the core could not read it. */
+  getAbout(): Promise<{ version: string | null }>;
   /** Bots and the person's connectors as one file: no conversation, no variable value. */
   getExport(): Promise<TransferFile>;
   /** What importing this file's text would meet here. Changes nothing. */
@@ -217,6 +219,10 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
 
     async modelsFile() {
       return (await request<{ file: string }>('/models/file')).file;
+    },
+
+    async getAbout() {
+      return request<{ version: string | null }>('/about');
     },
 
     async getExport() {
