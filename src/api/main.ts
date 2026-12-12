@@ -4,9 +4,11 @@
 
 import type { Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { EventBus } from '../core/bus.ts';
+import { LEGACY_HOME_NAME, migrateLegacyHome } from '../core/migrate-home.ts';
 import { resolveHome, ThreadStore } from '../core/store.ts';
 import { ClaudeDriver } from '../drivers/claude.ts';
 import type { Driver } from '../drivers/driver.ts';
@@ -55,6 +57,16 @@ const scriptPath =
 
 const bus = new EventBus();
 const home = resolveHome();
+// Before anything opens a file in it: the data folder of the project's old name, if it is still there.
+{
+  const legacy = join(homedir(), LEGACY_HOME_NAME);
+  const explicit = (process.env.TRAMA_HOME ?? '').trim() !== '';
+  const migration = await migrateLegacyHome({ explicit, home, legacy }).catch((error: unknown) =>
+    fail(`could not move the old data folder ${legacy} to ${home}: ${error instanceof Error ? error.message : String(error)}`),
+  );
+  if (migration === 'moved') console.error(`trama core: moved the old data folder ${legacy} to ${home}`);
+  if (migration === 'both_exist') console.error(`trama core: using ${home}; the old data folder ${legacy} was not moved because both exist`);
+}
 const store = new ThreadStore(home);
 const drivers: Record<string, Driver> = {
   fake: new FakeDriver(await loadFakeScript(scriptPath)),
