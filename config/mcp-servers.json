@@ -5,7 +5,121 @@
       "en": "Reads the sample notes (read-only)."
     },
     "command": "node",
-    "args": ["mcp-servers/notes.mjs"],
-    "env": { "NOTES_DIR": "config/notes-sample" }
+    "args": [
+      "mcp-servers/notes.mjs"
+    ],
+    "env": {
+      "NOTES_DIR": "config/notes-sample"
+    }
+  },
+  "notebook": {
+    "description": {
+      "pt": "Suas notas em Markdown, na pasta de dados: lista, lê, escreve e apaga (apagar sempre pede aprovação).",
+      "en": "Your Markdown notes, in the data folder: lists, reads, writes and deletes (deleting always asks first)."
+    },
+    "command": "node",
+    "args": [
+      "mcp-servers/notebook.mjs"
+    ],
+    "env": {
+      "NOTEBOOK_DIR": "home:notebook"
+    },
+    "alwaysAsk": [
+      "delete_note"
+    ]
+  },
+  "tasks": {
+    "description": {
+      "pt": "Uma lista de tarefas: cria, conclui, lista e remove (remover sempre pede aprovação).",
+      "en": "A to-do list: adds, completes, lists and removes (removing always asks first)."
+    },
+    "command": "node",
+    "args": [
+      "mcp-servers/tasks.mjs"
+    ],
+    "env": {
+      "TASKS_FILE": "home:tasks.json"
+    },
+    "alwaysAsk": [
+      "remove_task"
+    ]
+  },
+  "clock": {
+    "description": {
+      "pt": "Data, hora e fuso deste computador; soma dias e conta dias úteis (sem feriados).",
+      "en": "Date, time and time zone of this computer; adds days and counts working days (no holidays)."
+    },
+    "command": "node",
+    "args": [
+      "mcp-servers/clock.mjs"
+    ]
+  },
+  "clipboard": {
+    "description": {
+      "pt": "Lê e escreve a área de transferência do Mac. As duas ações sempre pedem aprovação.",
+      "en": "Reads and writes the Mac clipboard. Both always ask first."
+    },
+    "command": "node",
+    "args": [
+      "mcp-servers/clipboard.mjs"
+    ],
+    "alwaysAsk": [
+      "read_clipboard",
+      "write_clipboard"
+    ]
+  },
+  "notify": {
+    "description": {
+      "pt": "Mostra um aviso do sistema com um texto curto escrito pelo bot.",
+      "en": "Shows a system notification with a short text the bot wrote."
+    },
+    "command": "node",
+    "args": [
+      "mcp-servers/notify.mjs"
+    ]
+  },
+  "open": {
+    "description": {
+      "pt": "Abre um link, arquivo ou pasta no programa padrão do Mac. Sempre pede aprovação.",
+      "en": "Opens a link, file or folder in the Mac's usual program. Always asks first."
+    },
+    "command": "node",
+    "args": [
+      "mcp-servers/open.mjs"
+    ],
+    "alwaysAsk": [
+      "open_in_system"
+    ]
+  },
+  "tables": {
+    "description": {
+      "pt": "Planilhas CSV da pasta de dados (tables): lê, filtra, soma colunas e grava uma nova (gravar sempre pede aprovação).",
+      "en": "CSV files of the data folder (tables): reads, filters, sums columns and writes a new one (writing always asks first)."
+    },
+    "command": "node",
+    "args": [
+      "mcp-servers/tables.mjs"
+    ],
+    "env": {
+      "TABLES_DIR": "home:tables"
+    },
+    "alwaysAsk": [
+      "write_table"
+    ]
+  },
+  "git": {
+    "description": {
+      "pt": "Lê um repositório git deste computador: status, histórico e diferenças. Não altera nada. Sempre pede aprovação, mostrando a pasta.",
+      "en": "Reads a git repository on this computer: status, history and differences. Changes nothing. Always asks first, showing the folder."
+    },
+    "command": "node",
+    "args": [
+      "mcp-servers/git.mjs"
+    ],
+    "alwaysAsk": [
+      "git_status",
+      "git_log",
+      "git_diff"
+    ]
   }
 }

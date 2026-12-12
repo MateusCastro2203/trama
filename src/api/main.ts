@@ -114,7 +114,7 @@ const ENGINE_MODELS: Record<string, string[]> = {
 // MCP servers: the built-in ones from a file of the app, plus the ones the
 // person added, each confirmed in a box of the shell before it got here.
 const MCP_RUNTIME = { execPath: process.execPath, electron: RUNS_ON_ELECTRON };
-const builtInMcp = await loadMcpCatalog(join(REPO_ROOT, 'config/mcp-servers.json'), REPO_ROOT, MCP_RUNTIME);
+const builtInMcp = await loadMcpCatalog(join(REPO_ROOT, 'config/mcp-servers.json'), REPO_ROOT, MCP_RUNTIME, home);
 const userMcp = await UserMcpServers.open({ file: join(home, 'mcp-servers.json'), builtIn: builtInMcp, runtime: MCP_RUNTIME });
 /** One object, changed in place when a server is added or removed. */
 const mcpCatalog = userMcp.entries;
@@ -197,6 +197,7 @@ const gateway: Gateway = new Gateway({
   internal: internalTools({ harness, bots: registry, threads }),
   threads,
   catalog: userMcp,
+  alwaysAsk: (server, tool) => (Object.hasOwn(userMcp.entries, server) ? (userMcp.entries[server]!.alwaysAsk ?? []).includes(tool) : false),
   connectorTimeoutMs: () => profile.get().toolMinutes * 60_000,
   emit: (event) => harness.emit(event),
 });

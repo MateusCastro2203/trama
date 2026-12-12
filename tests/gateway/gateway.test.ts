@@ -19,7 +19,7 @@ let listCalls: string[];
 let recycled: string[];
 let approvals: Approvals;
 
-function build(options: { connectorTimeoutMs?: number; warmTimeoutMs?: number; emit?: (e: CanonicalEvent) => Promise<void> } = {}) {
+function build(options: { connectorTimeoutMs?: number; warmTimeoutMs?: number; emit?: (e: CanonicalEvent) => Promise<void>; alwaysAsk?: (server: string, tool: string) => boolean } = {}) {
   const connectors: ConnectorPool = {
     async listTools(server) {
       listCalls.push(server);
@@ -51,6 +51,7 @@ function build(options: { connectorTimeoutMs?: number; warmTimeoutMs?: number; e
     approvals,
     connectorTimeoutMs: options.connectorTimeoutMs,
     warmTimeoutMs: options.warmTimeoutMs,
+    alwaysAsk: options.alwaysAsk,
   });
 }
 
@@ -430,6 +431,23 @@ describe('a sensitive tool waits for a person', () => {
   test('a tool that is not marked runs at once, with no approval events', async () => {
     sensitive(['notes__read_note']);
     await build().callTool(grant(), 'notes__list_notes', {}, never);
+    expect(types()).toEqual(['tool.requested', 'tool.result']);
+  });
+
+  test('a tool the catalog says always asks waits for approval even when the bot marked nothing', async () => {
+    sensitive([]);
+    const gateway = build({ alwaysAsk: (server, tool) => server === 'notes' && tool === 'read_note' });
+    const pending = gateway.callTool(grant(), 'notes__read_note', {}, never);
+    const toolId = await waiting();
+    expect(calls).toEqual([]);
+    approvals.decide('dm-a', toolId, 'approve');
+    expect((await pending).isError).toBe(false);
+    expect(types()).toEqual(['tool.requested', 'tool.approval_needed', 'tool.approved', 'tool.result']);
+  });
+
+  test('another tool of that connector still runs at once', async () => {
+    sensitive([]);
+    await build({ alwaysAsk: (_server, tool) => tool === 'read_note' }).callTool(grant(), 'notes__list_notes', {}, never);
     expect(types()).toEqual(['tool.requested', 'tool.result']);
   });
 

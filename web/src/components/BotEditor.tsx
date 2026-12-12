@@ -217,7 +217,7 @@ export function BotEditor(props: {
       .filter((entry) => entry.startsWith(server + SEPARATOR))
       .map((entry) => entry.slice(server.length + SEPARATOR.length))
       .filter((name) => !known.some((tool) => tool.name === name))
-      .map((name) => ({ name, description: t.editor.unavailable }));
+      .map((name): ConnectorTool => ({ name, description: t.editor.unavailable }));
     return (
       <div className="sensitive">
         <label className="check">
@@ -231,12 +231,12 @@ export function BotEditor(props: {
             <input
               type="checkbox"
               aria-label={t.editor.askFirst(tool.name)}
-              checked={whole || sensitive.includes(server + SEPARATOR + tool.name)}
-              disabled={whole}
+              checked={whole || tool.alwaysAsks === true || sensitive.includes(server + SEPARATOR + tool.name)}
+              disabled={whole || tool.alwaysAsks === true}
               onChange={() => toggleSensitive(server + SEPARATOR + tool.name)}
             />
             <span>
-              <code>{tool.name}</code> <span className="tag-inline">{t.editor.askFirstShort}</span>
+              <code>{tool.name}</code> <span className="tag-inline">{tool.alwaysAsks === true ? t.editor.alwaysAsks : t.editor.askFirstShort}</span>
               <span className="field-hint">{tool.description}</span>
             </span>
           </label>

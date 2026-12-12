@@ -23,7 +23,8 @@ export type EngineInfo = { id: string; installed: boolean; loggedIn: boolean; mo
 export type McpServerInfo =
   | { name: string; description: { pt: string; en: string }; builtIn: true }
   | { name: string; description: { pt: string; en: string }; builtIn: false; command: string; args: string[]; envNames: string[] };
-export type ConnectorTool = { name: string; description: string };
+/** `alwaysAsks`: the connector itself makes this tool wait for approval; no bot can switch that off. */
+export type ConnectorTool = { name: string; description: string; alwaysAsks?: boolean };
 export type { ModelTable, TeamInstall, ThreadConfig, ThreadInput };
 export type Decision = 'approve' | 'deny';
 

@@ -1,0 +1,57 @@
+# Etapa 24: conectores próprios para automação no Mac
+
+## O que entrou
+
+Oito conectores escritos aqui, em `mcp-servers/`, sem pacote de fora, já no catálogo (`config/mcp-servers.json`):
+
+| Conector | Ferramentas | Sempre pede aprovação | Onde guarda |
+|---|---|---|---|
+| `notebook` | `list_notes`, `read_note`, `write_note`, `append_note`, `delete_note` | `delete_note` | `<dados>/notebook/` |
+| `tasks` | `list_tasks`, `add_task`, `complete_task`, `remove_task` | `remove_task` | `<dados>/tasks.json` |
+| `clock` | `now`, `add_days`, `days_between` | nada | nada |
+| `clipboard` | `read_clipboard`, `write_clipboard` | as duas | nada |
+| `notify` | `show_notice` | nada | nada |
+| `open` | `open_in_system` | sim | nada |
+| `tables` | `list_tables`, `describe_table`, `read_rows`, `sum_column`, `write_table` | `write_table` | `<dados>/tables/` |
+| `git` | `git_status`, `git_log`, `git_diff` | as três | nada |
+
+E duas peças no núcleo:
+
+- **`alwaysAsk` no catálogo**: ferramentas que esperam aprovação seja qual for a marca do bot. O gateway soma isso às marcas do bot; a rota de ferramentas devolve `alwaysAsks`; o editor mostra a caixa marcada e travada.
+- **`home:` no catálogo**: um valor `home:nome` vira um caminho dentro da pasta de dados. Só nomes simples; `..` e caminho absoluto são recusados.
+
+## Decisões
+
+| Decisão | Por quê |
+|---|---|
+| O que apaga, sai do app ou expõe o que foi copiado pede aprovação pelo catálogo, não pelo bot | Um bot novo começa sem marca nenhuma; a proteção não pode depender de alguém lembrar de marcar. |
+| `git` recebe a pasta como argumento e as três ferramentas sempre pedem aprovação | Ainda não existe "pasta escolhida pela pessoa". Com a aprovação, a pessoa vê o caminho antes de qualquer leitura. Quando houver escolha de pasta (conector de arquivos), dá para afrouxar. |
+| `git` desliga o que o repositório configura para rodar (diff externo, textconv, fsmonitor, hooks) | Ler um repositório não pode executar o que está dentro dele. Teste conferido tirando as proteções: falha. |
+| `notify` passa mensagem e título como argumentos do script, nunca dentro dele | Nada do que o modelo escreve é lido como AppleScript. |
+| `open` aceita só http(s) e arquivo ou pasta que não roda ao abrir | Outro esquema de endereço pode comandar um app. A lista de extensões recusadas não tem como ser completa: a aprovação é a guarda de verdade. |
+| `tables`: arquivo com `;` lê número à brasileira (1.234,50); os outros, ao contrário | É como as planilhas daqui exportam. |
+| `clock`: dia útil é segunda a sexta | Sem tabela de feriados. Está dito na descrição. |
+| Os servidores novos partilham `mcp-servers/lib/`; `notes.mjs` continua sozinho | Ele é o exemplo para ler o protocolo sem nada escondido. |
+| Programas do sistema por caminho fixo (`/usr/bin`), trocável por `SYSTEM_BIN_DIR` | Os testes usam programas de mentira: nenhum teste toca a área de transferência, mostra aviso ou abre algo de verdade. |
+
+## Verificação
+
+- `pnpm test`: 1709 passam, 22 pulados. `pnpm typecheck` limpo.
+- Ponta a ponta com o núcleo real e o engine de mentira: `tasks__add_task` roda direto, `tasks__remove_task` fica esperando sem o bot ter marcado nada, e roda depois de aprovado; o arquivo fica em `<dados>/tasks.json`.
+- Cada entrada do catálogo é iniciada de verdade num teste, e os nomes em `alwaysAsk` existem.
+- No app real, isolado: o editor do bot lista os nove conectores, com as ferramentas travadas em "sempre pede aprovação".
+
+## Ressalvas
+
+- **Nenhum programa do macOS foi chamado de verdade**: `pbcopy`, `pbpaste`, `osascript` e `open` só rodaram como programas de mentira. O `git` rodou de verdade, num repositório temporário.
+- O aviso do `notify` aparece em nome do "Script Editor" do macOS, não do Trama, e pode pedir permissão de notificação na primeira vez. Não vi.
+- Nenhum turno com o `claude` real usando esses conectores.
+- Testes do `git` e os de catálogo foram escritos junto com o código; os dos outros sete, antes (vistos falhar).
+- `/usr/bin/git` sem as ferramentas de linha de comando da Apple abre o pedido de instalação delas.
+- As descrições das ferramentas estão só em inglês (são lidas pelo modelo; a janela as mostra como vêm).
+- `write_table` não neutraliza células que começam com `=`: abrir o CSV numa planilha pode avaliá-las como fórmula.
+- Sem revisão por outro agente.
+
+## Fica para depois
+
+Arquivos numa pasta escolhida, Web (ler página e buscar), agendamento.

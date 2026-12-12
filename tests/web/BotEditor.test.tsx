@@ -250,6 +250,19 @@ describe('BotEditor', () => {
     const whole = (server: string) => screen.getByRole('checkbox', { name: en.editor.askFirstAll(server) }) as HTMLInputElement;
     const saved = (api: ReturnType<typeof fakeApi>) => ((api.updateBot as unknown as { mock: { calls: [string, { sensitiveTools: string[] }][] } }).mock.calls[0]!)[1].sensitiveTools;
 
+    test('a tool that always asks shows checked and locked, and is not saved as a mark of the bot', async () => {
+      const api = fakeApi({ listConnectorTools: vi.fn(async () => [{ name: 'read_note', description: 'Reads one note' }, { name: 'delete_note', description: 'Deletes one note', alwaysAsks: true }]) });
+      const handlers = await open(api, existing);
+      await screen.findByText('Deletes one note');
+      expect(ask('delete_note').checked).toBe(true);
+      expect(ask('delete_note').disabled).toBe(true);
+      expect(screen.getByText(en.editor.alwaysAsks)).toBeTruthy();
+      expect(ask('read_note').disabled).toBe(false);
+      click(en.editor.save);
+      await waitFor(() => expect(handlers.onSaved).toHaveBeenCalled());
+      expect(saved(api)).toEqual([]);
+    });
+
     test('the tools of a checked connector are listed, each with its own box, and what is checked is saved', async () => {
       const api = fakeApi();
       const handlers = await open(api, existing);

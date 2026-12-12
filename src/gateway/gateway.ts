@@ -64,6 +64,8 @@ type GatewayDeps = {
   catalog: string[] | { has(name: string): boolean };
   /** Persists and publishes an event (the harness's emit). */
   emit(event: CanonicalEvent): Promise<void>;
+  /** Whether the catalog says this tool of this server waits for approval whatever the bot's marks say. */
+  alwaysAsk?: (server: string, tool: string) => boolean;
   /** Where a sensitive call waits for a person. */
   approvals: Approvals;
   /** As a function it is read at each call: the person can change the limit. */
@@ -126,6 +128,7 @@ export class Gateway {
   private readonly internal: Record<InternalTool, InternalToolHandler>;
   private readonly threads: { get(id: string): { botIds: string[] } | null } | null;
   private readonly catalog: { has(name: string): boolean };
+  private readonly alwaysAsk: (server: string, tool: string) => boolean;
   private readonly emit: (event: CanonicalEvent) => Promise<void>;
   private readonly approvals: Approvals;
   private readonly connectorTimeoutMs: () => number;
@@ -136,6 +139,7 @@ export class Gateway {
     this.connectors = deps.connectors;
     this.internal = deps.internal;
     this.threads = deps.threads ?? null;
+    this.alwaysAsk = deps.alwaysAsk ?? (() => false);
     this.catalog = Array.isArray(deps.catalog) ? new Set(deps.catalog) : deps.catalog;
     this.emit = deps.emit;
     this.approvals = deps.approvals;
@@ -333,7 +337,7 @@ export class Gateway {
     if (tool === '' || !bot.mcpServers.includes(server) || !this.catalog.has(server)) return null;
     return {
       display: `${server} · ${tool}`,
-      sensitive: isSensitive(bot, name),
+      sensitive: isSensitive(bot, name) || this.alwaysAsk(server, tool),
       run: (args, signal) =>
         limited(
           signal,

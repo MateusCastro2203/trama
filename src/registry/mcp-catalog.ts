@@ -15,11 +15,19 @@ export type McpServerSpec = {
   env: Record<string, string>;
 };
 
-export type McpServerEntry = McpServerSpec & { description: { pt: string; en: string } };
+export type McpServerEntry = McpServerSpec & {
+  description: { pt: string; en: string };
+  /** Tools of this server that wait for a person's approval whatever a bot's own marks say. Absent when there are none. */
+  alwaysAsk?: string[];
+};
 
 export const MCP_SERVER_NAME_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Values starting like this are paths inside the repository. */
 const REPO_PATH_PREFIXES = ['./', 'mcp-servers/', 'config/'];
+/** A value starting like this is a path inside the person's data folder: where a built-in server keeps what it writes. */
+const HOME_PREFIX = 'home:';
+const HOME_PATH_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
+const TOOL_NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 const fileSchema = z.record(
   z.string().regex(MCP_SERVER_NAME_RE),
@@ -28,6 +36,11 @@ const fileSchema = z.record(
     command: z.string().min(1),
     args: z.array(z.string()).default([]),
     env: z.record(z.string(), z.string()).default({}),
+    alwaysAsk: z
+      .array(z.string().regex(TOOL_NAME_RE))
+      .max(50)
+      .refine((names) => new Set(names).size === names.length, 'repeated tool')
+      .optional(),
   }),
 );
 
@@ -50,6 +63,8 @@ export async function loadMcpCatalog(
   file: string,
   repoRoot: string,
   runtime: Runtime = { execPath: process.execPath, electron: false },
+  /** The person's data folder. Needed only by a catalog that uses `home:`. */
+  home: string | null = null,
 ): Promise<Record<string, McpServerEntry>> {
   let raw: string;
   try {
@@ -66,8 +81,15 @@ export async function loadMcpCatalog(
     throw new Error(`${basename(file)} is not a valid MCP server catalog: ${(error as Error).message}`);
   }
 
-  const resolve = (value: string) =>
-    REPO_PATH_PREFIXES.some((prefix) => value.startsWith(prefix)) ? join(repoRoot, value) : value;
+  const resolve = (value: string) => {
+    if (value.startsWith(HOME_PREFIX)) {
+      const inside = value.slice(HOME_PREFIX.length);
+      // Names only, no `..`: the catalog cannot point a server at a place outside the data folder.
+      if (home === null || !HOME_PATH_RE.test(inside)) throw new Error(`${basename(file)} is not a valid MCP server catalog: bad ${HOME_PREFIX} path ${JSON.stringify(value)}`);
+      return join(home, inside);
+    }
+    return REPO_PATH_PREFIXES.some((prefix) => value.startsWith(prefix)) ? join(repoRoot, value) : value;
+  };
 
   const catalog: Record<string, McpServerEntry> = {};
   for (const [name, entry] of Object.entries(parsed)) {
@@ -78,6 +100,7 @@ export async function loadMcpCatalog(
       args: entry.args.map(resolve),
       // The runtime's own variable goes last: the file cannot switch it off.
       env: { ...Object.fromEntries(Object.entries(entry.env).map(([key, value]) => [key, resolve(value)])), ...resolveRuntime(entry.command, runtime).env },
+      ...(entry.alwaysAsk && entry.alwaysAsk.length > 0 ? { alwaysAsk: [...entry.alwaysAsk] } : {}),
     };
   }
   return catalog;

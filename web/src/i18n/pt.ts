@@ -216,10 +216,10 @@ export const pt = {
       version: (version: string) => `Trama ${version}`,
       rows: [
         { title: 'O que sai', text: 'Suas mensagens, as instruções de cada bot (com o que você escreveu em "Você e seus bots") e o que as ferramentas leram vão para o serviço de cada engine, pela sua assinatura. O Trama não envia nada para outro lugar.' },
-        { title: 'Conectores', text: 'Um conector é um programa que roda neste computador. O que ele acessa, inclusive na internet, depende dele: o Trama só o inicia, com o comando que você confirmou na caixa do sistema.' },
-        { title: 'O que fica', text: 'Bots, conversas, conectores, variáveis e configurações ficam em arquivos neste computador; a seção Dados mostra onde. O Trama não tem servidor nem telemetria, e não procura atualizações sozinho.' },
+        { title: 'Conectores', text: 'Um conector é um programa que roda neste computador. Os que vêm com o Trama (notas, tarefas, planilhas, relógio, área de transferência, avisos, abrir, git) não se conectam à internet; o de abrir só entrega um endereço ao seu navegador, com a sua aprovação. O que um bot lê com um conector vai para o engine, como qualquer resposta de ferramenta. Um conector que você adiciona acessa o que ele quiser, inclusive a internet: o Trama só o inicia, com o comando que você confirmou na caixa do sistema.' },
+        { title: 'O que fica', text: 'Bots, conversas, conectores, variáveis e configurações ficam em arquivos neste computador, assim como as notas, tarefas e planilhas dos conectores do Trama; a seção Dados mostra onde. O Trama não tem servidor nem telemetria, e não procura atualizações sozinho.' },
         { title: 'Login', text: 'Os engines usam o login da sua assinatura. O Trama não pede nem guarda chave de API.' },
-        { title: 'Avisos e exportação', text: 'Um aviso do sistema diz o nome do bot e o que aconteceu, nunca um texto da conversa. O arquivo de exportação leva bots e conectores, sem conversas e sem os valores das variáveis.' },
+        { title: 'Avisos e exportação', text: 'Um aviso do próprio Trama diz o nome do bot e o que aconteceu, nunca um texto da conversa. O conector de avisos é outra coisa: se você o der a um bot, ele mostra o texto que o bot escrever. O arquivo de exportação leva bots e conectores, sem conversas e sem os valores das variáveis.' },
       ],
     },
     connectors: {
@@ -403,6 +403,7 @@ export const pt = {
     askFirst: (tool: string) => `Pedir aprovação antes de rodar ${tool}`,
     askFirstAll: (server: string) => `Pedir aprovação antes de rodar qualquer ferramenta de ${server}`,
     askFirstShort: 'pede aprovação',
+    alwaysAsks: 'sempre pede aprovação',
     askFirstAllShort: 'Pedir aprovação para qualquer ferramenta deste conector',
     loadingTools: 'Carregando ferramentas…',
     toolsUnavailable: 'Não foi possível listar as ferramentas deste conector.',

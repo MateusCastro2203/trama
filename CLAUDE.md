@@ -23,6 +23,7 @@ Obsidian project note: `Projetos/Trama/Trama.md`.
 | `src/api` | HTTP API + SSE; `main.ts` wires everything |
 | `src/harness` | owns every turn, root and child; decides which bot a message is for (`address.ts`) |
 | `src/gateway` | the MCP server engines see: turn tokens, connectors, internal tools, approval of sensitive calls |
+| `mcp-servers/` | the connectors that come with the app: `notes` (the sample, self-contained), `notebook`, `tasks`, `clock`, `clipboard`, `notify`, `open`, `tables`, `git`; `lib/`: the shared loop and the one-folder guard |
 | `src/registry` | bots (`bots.json`), group threads (`threads.json`), the MCP catalog and the servers the person added (`user-mcp.ts`, kept in `<home>/mcp-servers.json`); `profile.ts`: about the person, rules for every bot and limits (`<home>/settings.json`) |
 | `src/drivers` | one driver per engine (`claude`, `fake`) |
 | `src/router` | model table (`models.yaml`), task classifier, model choice |
@@ -86,4 +87,8 @@ TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens
 - A text function in `web/src/i18n` takes plain values (text, number), never a list: `tests/web/i18n.test.ts` calls every one with a string.
 - The text of the "Privacy and about" section is a set of promises: when a change makes the app send, keep or show something new, that text changes in the same commit.
 - The version shown comes from the core (`GET /about`, read from `package.json`), not from Electron's `app.getVersion()`, which is Electron's own version when unpackaged.
+- A built-in connector's tool that deletes, leaves the app or exposes what was copied is listed in `alwaysAsk` of `config/mcp-servers.json`: it waits for approval whatever the bot's marks say. Do not leave that to `sensitiveTools`.
+- `home:<name>` in the built-in catalog is a path inside the data folder; only the built-in catalog has it.
+- The app's own servers (`mcp-servers/*.mjs`, loop in `mcp-servers/lib/serve.mjs`) call system programs by fixed path with arguments, never through a shell, and never put a model's text inside a script. Tests point `SYSTEM_BIN_DIR` at stand-ins: no test touches the real clipboard, shows a notice or opens anything.
+- A `ToolError` message is written for the model; any other error of an own server is answered as "the tool failed", because it could name a path.
 - The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).

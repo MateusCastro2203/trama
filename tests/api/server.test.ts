@@ -34,7 +34,7 @@ const bots: BotConfig[] = [
   { id: 'a', name: 'Bot A', instructions: '', model: 'fake/fast', mcpServers: [], internalTools: [], sensitiveTools: [], allowedEngines: [] },
   { id: 'b', name: 'Bot B', instructions: '', model: 'fake/careful', mcpServers: [], internalTools: [], sensitiveTools: [], allowedEngines: [] },
 ];
-const notesEntry = {
+const notesEntry: import('../../src/registry/mcp-catalog.ts').McpServerEntry = {
   name: 'notes',
   description: { pt: 'Notas', en: 'Notes' },
   command: '/secret/bin/node',
@@ -881,6 +881,17 @@ describe('tools of a connector', () => {
     const body = await res.text();
     expect(JSON.parse(body)).toEqual({ tools: [{ name: 'read_note', description: 'Reads a note' }] });
     expect(body).not.toContain('secret');
+  });
+
+  test('a tool the catalog says always asks is marked, so the window can show it', async () => {
+    connectorTools = async () => [{ name: 'read_note', description: 'Reads a note', inputSchema: {} }, { name: 'delete_note', description: 'Deletes', inputSchema: {} }] as never;
+    notesEntry.alwaysAsk = ['delete_note'];
+    try {
+      const res = await app.request('/mcp-servers/notes/tools', { headers: auth });
+      expect(await res.json()).toEqual({ tools: [{ name: 'read_note', description: 'Reads a note' }, { name: 'delete_note', description: 'Deletes', alwaysAsks: true }] });
+    } finally {
+      delete notesEntry.alwaysAsk;
+    }
   });
 
   test.each(['vanished', 'constructor', '__proto__'])('a server that is not in the catalog (%s) → 404 and nothing is started', async (name) => {

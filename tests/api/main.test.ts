@@ -263,7 +263,7 @@ describe('core process', () => {
     const engines = (await (await fetch(`${base}/engines`, { headers })).json()) as { engines: { id: string; installed: boolean }[] };
     expect(engines.engines.map((e) => [e.id, e.installed])).toEqual(expect.arrayContaining([['claude', true], ['fake', true]]));
     const servers = await (await fetch(`${base}/mcp-servers`, { headers })).text();
-    expect(JSON.parse(servers).servers.map((s: { name: string }) => s.name)).toEqual(['notes']);
+    expect(JSON.parse(servers).servers.map((s: { name: string }) => s.name)).toEqual(['notes', 'notebook', 'tasks', 'clock', 'clipboard', 'notify', 'open', 'tables', 'git']);
     expect(servers).not.toContain('notes.mjs');
     expect(servers).not.toContain('NOTES_DIR');
   }, 20_000);
@@ -440,6 +440,47 @@ describe('core process', () => {
       expect(events.find((e) => e.type === 'tool.requested')).toMatchObject({ botId: 'maestro', turnId: rootStarted!.turnId, data: { name: 'delegate' } });
       expect(events.find((e) => e.type === 'tool.result')).toMatchObject({ data: { ok: true } });
     }, 30_000);
+
+    test('a built-in connector keeps its file in the data folder, and its tool that always asks waits although the bot marked nothing', async () => {
+      const { mkdir, readFile, writeFile } = await import('node:fs/promises');
+      await mkdir(home, { recursive: true });
+      const script = join(home, 'fake-script.json');
+      await writeFile(script, JSON.stringify({ delayMs: 1, replies: [{ match: 'tarefa', chunks: ['ok'], calls: [{ tool: 'tasks__add_task', arguments: { title: 'Comprar pão' } }, { tool: 'tasks__remove_task', arguments: { id: 1 } }] }] }));
+      const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0', TRAMA_FAKE_SCRIPT: script });
+      const base = `http://127.0.0.1:${await core.port}`;
+      const history = async () => ((await (await fetch(`${base}/threads/dm-farelo/events`, { headers })).json()) as { events: Event[] }).events;
+      const until = async (done: (events: Event[]) => boolean) => {
+        let events = await history();
+        for (let attempt = 0; attempt < 200 && !done(events); attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          events = await history();
+        }
+        expect(done(events)).toBe(true);
+        return events;
+      };
+
+      const { tools } = (await (await fetch(`${base}/mcp-servers/tasks/tools`, { headers })).json()) as { tools: { name: string; alwaysAsks?: boolean }[] };
+      expect(tools.filter((tool) => tool.alwaysAsks).map((tool) => tool.name)).toEqual(['remove_task']);
+
+      const edited = await fetch(`${base}/bots/farelo`, { method: 'PUT', headers, body: JSON.stringify({ name: 'Farelo', instructions: '', model: 'fake/fast', mcpServers: ['tasks'], sensitiveTools: [], allowedEngines: [] }) });
+      expect(edited.status).toBe(200);
+      expect((await fetch(`${base}/threads/dm-farelo/messages`, { method: 'POST', headers, body: JSON.stringify({ botId: 'farelo', text: 'tarefa' }) })).status).toBe(202);
+
+      const waiting = await until((events) => events.some((e) => e.type === 'tool.approval_needed'));
+      // The add ran with no question; the remove is held, and the task is still in the file.
+      expect(waiting.filter((e) => e.type.startsWith('tool.')).map((e) => e.type)).toEqual(['tool.requested', 'tool.result', 'tool.requested', 'tool.approval_needed']);
+      const file = join(home, 'tasks.json');
+      expect(JSON.parse(await readFile(file, 'utf8')).tasks).toEqual([{ id: 1, title: 'Comprar pão', due: null, done: false }]);
+
+      const toolId = String(waiting.find((e) => e.type === 'tool.approval_needed')!.data.toolId);
+      expect((await fetch(`${base}/threads/dm-farelo/approvals/${toolId}`, { method: 'POST', headers, body: JSON.stringify({ decision: 'approve' }) })).status).toBe(204);
+      const done = await until((events) => events.some((e) => e.type === 'turn.completed'));
+      expect(done.filter((e) => e.type === 'tool.result').map((e) => e.data.ok)).toEqual([true, true]);
+      expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ nextId: 2, tasks: [] });
+
+      core.proc.kill('SIGTERM');
+      expect(await core.exited).toBe(0);
+    }, 40_000);
 
     test('the internal tools are listed for the editor', async () => {
       const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0' });

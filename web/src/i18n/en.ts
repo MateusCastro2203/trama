@@ -211,10 +211,10 @@ export const en: Dict = {
       version: (version: string) => `Trama ${version}`,
       rows: [
         { title: 'What leaves', text: 'Your messages, each bot\'s instructions (with what you wrote in "You and your bots") and what the tools read go to each engine\'s own service, through your subscription. Trama sends nothing anywhere else.' },
-        { title: 'Connectors', text: 'A connector is a program that runs on this computer. What it reaches, the internet included, is up to it: Trama only starts it, with the command you confirmed in the system box.' },
-        { title: 'What stays', text: 'Bots, conversations, connectors, variables and settings stay in files on this computer; the Data section shows where. Trama has no server and no telemetry, and does not look for updates by itself.' },
+        { title: 'Connectors', text: 'A connector is a program that runs on this computer. The ones that come with Trama (notes, tasks, tables, clock, clipboard, notices, open, git) do not connect to the internet; the one that opens things only hands an address to your browser, with your approval. What a bot reads with a connector goes to the engine, like any tool answer. A connector you add reaches whatever it wants, the internet included: Trama only starts it, with the command you confirmed in the system box.' },
+        { title: 'What stays', text: 'Bots, conversations, connectors, variables and settings stay in files on this computer, and so do the notes, tasks and tables of Trama\'s own connectors; the Data section shows where. Trama has no server and no telemetry, and it does not look for updates on its own.' },
         { title: 'Login', text: 'Engines use your subscription login. Trama never asks for or stores an API key.' },
-        { title: 'Notices and export', text: 'A system notice names the bot and what happened, never a text from the conversation. The export file holds bots and connectors, with no conversations and no values of variables.' },
+        { title: 'Notices and export', text: 'A notice from Trama itself names the bot and what happened, never a text from the conversation. The notices connector is something else: if you give it to a bot, it shows the text the bot writes. The export file holds bots and connectors, with no conversations and no values of variables.' },
       ],
     },
     connectors: {
@@ -396,6 +396,7 @@ export const en: Dict = {
     askFirst: (tool: string) => `Ask before running ${tool}`,
     askFirstAll: (server: string) => `Ask before running any tool of ${server}`,
     askFirstShort: 'ask before running',
+    alwaysAsks: 'always asks first',
     askFirstAllShort: 'Ask before running any tool of this connector',
     loadingTools: 'Loading tools…',
     toolsUnavailable: 'Could not list the tools of this connector.',

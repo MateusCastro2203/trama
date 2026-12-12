@@ -335,7 +335,8 @@ export function createApp(deps: AppDeps): Hono {
     if (!Object.hasOwn(mcpCatalog, name) || !deps.listConnectorTools) return c.json({ error: 'not_found' }, 404);
     try {
       const tools = await deps.listConnectorTools(name);
-      return c.json({ tools: tools.map((tool) => ({ name: tool.name, description: tool.description })) });
+      const asks = mcpCatalog[name]?.alwaysAsk ?? [];
+      return c.json({ tools: tools.map((tool) => ({ name: tool.name, description: tool.description, ...(asks.includes(tool.name) ? { alwaysAsks: true } : {}) })) });
     } catch (error) {
       console.error(`api: connector ${name} could not list its tools`, error);
       return c.json({ error: 'connector_unavailable' }, 502);

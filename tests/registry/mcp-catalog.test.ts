@@ -16,6 +16,34 @@ afterEach(async () => {
 });
 
 describe('loadMcpCatalog', () => {
+  test('a value that starts with home: is a path inside the data folder', async () => {
+    await writeFile(file(), JSON.stringify({ tasks: { description, command: 'node', args: ['mcp-servers/tasks.mjs'], env: { TASKS_FILE: 'home:tasks.json', DIR: 'home:tables' } } }));
+    const catalog = await loadMcpCatalog(file(), '/repo', undefined, '/data/home');
+    expect(catalog.tasks!.env).toEqual({ TASKS_FILE: '/data/home/tasks.json', DIR: '/data/home/tables' });
+  });
+
+  test.each([['home:../outside'], ['home:/etc'], ['home:']])('a home: value that would leave the data folder (%s) is refused', async (value) => {
+    await writeFile(file(), JSON.stringify({ tasks: { description, command: 'node', env: { DIR: value } } }));
+    await expect(loadMcpCatalog(file(), '/repo', undefined, '/data/home')).rejects.toThrow(/not a valid MCP server catalog/);
+  });
+
+  test('a home: value with no data folder given is refused, not passed on as text', async () => {
+    await writeFile(file(), JSON.stringify({ tasks: { description, command: 'node', env: { DIR: 'home:tables' } } }));
+    await expect(loadMcpCatalog(file(), '/repo')).rejects.toThrow(/not a valid MCP server catalog/);
+  });
+
+  test('alwaysAsk names the tools that wait for approval whatever the bot says; absent when there are none', async () => {
+    await writeFile(file(), JSON.stringify({ clip: { description, command: 'node', alwaysAsk: ['read_clipboard', 'write_clipboard'] }, plain: { description, command: 'node' } }));
+    const catalog = await loadMcpCatalog(file(), '/repo');
+    expect(catalog.clip!.alwaysAsk).toEqual(['read_clipboard', 'write_clipboard']);
+    expect('alwaysAsk' in catalog.plain!).toBe(false);
+  });
+
+  test.each([[['bad name']], [['a', 'a']], ['read']])('an alwaysAsk that is not a list of distinct tool names (%j) is refused', async (alwaysAsk) => {
+    await writeFile(file(), JSON.stringify({ clip: { description, command: 'node', alwaysAsk } }));
+    await expect(loadMcpCatalog(file(), '/repo')).rejects.toThrow(/not a valid MCP server catalog/);
+  });
+
   test('a missing file is an empty catalog', async () => {
     expect(await loadMcpCatalog(file(), '/repo')).toEqual({});
   });
