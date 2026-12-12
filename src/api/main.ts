@@ -20,6 +20,7 @@ import { internalTools } from '../gateway/internal-tools.ts';
 import { TurnTokens } from '../gateway/tokens.ts';
 import { Harness } from '../harness/harness.ts';
 import { loadMcpCatalog } from '../registry/mcp-catalog.ts';
+import { UserMcpServers } from '../registry/user-mcp.ts';
 import { loadModelTable } from '../router/models.ts';
 import { RateLimits, type Available } from '../router/router.ts';
 import { installTeam, loadExampleTeam } from '../team/example-team.ts';
@@ -59,6 +60,11 @@ if (stale.length > 0) {
 
 const token = process.env.TRAMA_TOKEN;
 if (!token) fail('TRAMA_TOKEN is required; the desktop shell generates one per launch');
+// The shell's own secret: what lets it, and never the page, add an MCP server.
+// Read once and removed, so no process the core starts can inherit it.
+const shellToken = (process.env.TRAMA_SHELL_TOKEN ?? '') === '' ? null : process.env.TRAMA_SHELL_TOKEN!;
+delete process.env.TRAMA_SHELL_TOKEN;
+if (shellToken === token) fail('TRAMA_SHELL_TOKEN must differ from TRAMA_TOKEN');
 
 const port = readPort(process.env.TRAMA_PORT);
 const allowedOrigins = (process.env.TRAMA_ALLOWED_ORIGINS ?? '')
@@ -100,11 +106,13 @@ const ENGINE_MODELS: Record<string, string[]> = {
   fake: ['fast', 'careful'],
 };
 
-// MCP servers come from a file in the repository, never from the window or the API.
-const mcpCatalog = await loadMcpCatalog(join(REPO_ROOT, 'config/mcp-servers.json'), REPO_ROOT, {
-  execPath: process.execPath,
-  electron: RUNS_ON_ELECTRON,
-});
+// MCP servers: the built-in ones from a file of the app, plus the ones the
+// person added, each confirmed in a box of the shell before it got here.
+const MCP_RUNTIME = { execPath: process.execPath, electron: RUNS_ON_ELECTRON };
+const builtInMcp = await loadMcpCatalog(join(REPO_ROOT, 'config/mcp-servers.json'), REPO_ROOT, MCP_RUNTIME);
+const userMcp = await UserMcpServers.open({ file: join(home, 'mcp-servers.json'), builtIn: builtInMcp, runtime: MCP_RUNTIME });
+/** One object, changed in place when a server is added or removed. */
+const mcpCatalog = userMcp.entries;
 /**
  * The bots a new data folder starts with. TRAMA_DEFAULT_BOTS names another
  * file: the tests use it to start with bots on the fake engine.
@@ -122,7 +130,7 @@ const registry = await BotRegistry.open({
   file: join(home, 'bots.json'),
   defaults: await loadDefaultBots(),
   engines: () => ENGINE_MODELS,
-  mcpServers: Object.keys(mcpCatalog),
+  mcpServers: () => userMcp.names(),
 });
 
 // Threads with several bots. A conversation with one bot needs no entry here.
@@ -176,7 +184,7 @@ const gateway: Gateway = new Gateway({
   connectors,
   internal: internalTools({ harness, bots: registry, threads }),
   threads,
-  catalog: Object.keys(mcpCatalog),
+  catalog: userMcp,
   emit: (event) => harness.emit(event),
 });
 await harness.recoverInterrupted();
@@ -192,6 +200,7 @@ const app = createApp({
   allowedOrigins,
   approvals,
   listConnectorTools: (name) => connectors.listTools(name),
+  userMcp: { servers: userMcp, shellToken, forget: (name) => connectors.recycle(name) },
   models: loadModels,
   exampleTeam: async () =>
     installTeam(await loadExampleTeam(join(REPO_ROOT, 'config/example-team.json')), { suffix: '', model: null }, {

@@ -32,6 +32,7 @@ import type { McpServerEntry } from '../registry/mcp-catalog.ts';
 import type { ModelTable } from '../router/models.ts';
 import type { TeamInstall } from '../team/example-team.ts';
 import { GROUP_PREFIX, InvalidThreadError, ThreadLimitError, UnknownThreadError, type ThreadInput, type ThreadRegistry } from '../registry/threads.ts';
+import { InvalidMcpServerError, McpServerLimitError, UnknownMcpServerError, type McpServerInput, type UserMcpServers } from '../registry/user-mcp.ts';
 import { BotLimitError, INTERNAL_TOOLS, InvalidBotError, type BotInput, type BotRegistry } from '../registry/registry.ts';
 
 const MAX_TEXT_LENGTH = 200_000;
@@ -93,6 +94,16 @@ export type AppDeps = {
   approvals?: Pick<Approvals, 'decide'>;
   /** Starts a connector if needed and lists its tools, for the bot editor. */
   listConnectorTools?: (name: string) => Promise<ToolSpec[]>;
+  /**
+   * MCP servers the person added. Adding one makes a command runnable, so it
+   * takes a secret only the shell has (`shellToken`); without one, nothing is added.
+   */
+  userMcp?: {
+    servers: Pick<UserMcpServers, 'list' | 'check' | 'add' | 'remove'>;
+    shellToken: string | null;
+    /** Ends the process of a server that was removed. */
+    forget(name: string): Promise<void>;
+  };
   /** The MCP endpoint for engines. Optional so the API can be tested without it. */
   gateway?: { gateway: Pick<Gateway, 'listTools' | 'callTool'>; tokens: TurnTokens };
 };
@@ -184,10 +195,43 @@ export function createApp(deps: AppDeps): Hono {
 
   app.get('/engines', async (c) => c.json({ engines: await probeEngines() }));
 
-  // Name and description only: how a server is started never leaves the core.
-  app.get('/mcp-servers', (c) =>
-    c.json({ servers: Object.values(mcpCatalog).map(({ name, description }) => ({ name, description })) }),
-  );
+  // A built-in server shows name and description only. One the person added
+  // also shows its command, but never the value of a variable.
+  app.get('/mcp-servers', (c) => {
+    if (deps.userMcp) return c.json({ servers: deps.userMcp.servers.list(), canAdd: deps.userMcp.shellToken !== null });
+    return c.json({ servers: Object.values(mcpCatalog).map(({ name, description }) => ({ name, description, builtIn: true })), canAdd: false });
+  });
+
+  // Would this server be accepted? The window asks before the shell shows its box.
+  app.post('/mcp-servers/check', async (c) => {
+    if (!deps.userMcp) return c.json({ error: 'not_found' }, 404);
+    deps.userMcp.servers.check((await c.req.json().catch(() => undefined)) as McpServerInput);
+    return c.json({ ok: true });
+  });
+
+  // Adding a server makes a command runnable on this machine. The window token
+  // is not enough: the shell sends its own secret after a person confirmed the
+  // exact command in a box the page cannot reach.
+  app.post('/mcp-servers', async (c) => {
+    const user = deps.userMcp;
+    if (!user) return c.json({ error: 'not_found' }, 404);
+    const given = c.req.header('X-Trama-Shell');
+    if (user.shellToken === null || user.shellToken === '' || !tokenMatches(`Bearer ${given ?? ''}`, user.shellToken)) {
+      return c.json({ error: 'shell_only' }, 403);
+    }
+    const server = await user.servers.add((await c.req.json().catch(() => undefined)) as McpServerInput);
+    return c.json({ server }, 201);
+  });
+
+  // Removing runs nothing, so the window may do it. A bot that still names the
+  // server shows it as not loaded.
+  app.delete('/mcp-servers/:name', async (c) => {
+    if (!deps.userMcp) return c.json({ error: 'not_found' }, 404);
+    const name = c.req.param('name');
+    await deps.userMcp.servers.remove(name);
+    await deps.userMcp.forget(name).catch((error: unknown) => console.error(`api: could not stop connector ${name}`, error));
+    return c.json({ deleted: true });
+  });
 
   // What a connector offers, so a person can mark which of its tools need
   // approval. The raw error of a connector that does not start stays in the log.
@@ -357,6 +401,9 @@ export function createApp(deps: AppDeps): Hono {
     if (error instanceof InvalidThreadIdError) return c.json({ error: 'invalid_thread_id' }, 400);
     if (error instanceof UnknownBotError) return c.json({ error: 'unknown_bot' }, 404);
     if (error instanceof TurnActiveError) return c.json({ error: 'turn_active' }, 409);
+    if (error instanceof InvalidMcpServerError) return c.json({ error: 'invalid_mcp_server', field: error.field }, 400);
+    if (error instanceof McpServerLimitError) return c.json({ error: 'mcp_server_limit' }, 409);
+    if (error instanceof UnknownMcpServerError) return c.json({ error: 'not_found' }, 404);
     if (error instanceof InvalidBotError) return c.json({ error: 'invalid_bot', field: error.field }, 400);
     if (error instanceof EngineUnavailableError) return c.json({ error: 'engine_unavailable' }, 409);
     if (error instanceof BotBusyError) return c.json({ error: 'bot_busy' }, 409);

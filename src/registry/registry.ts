@@ -148,7 +148,7 @@ type OpenOptions = {
   /** Engines available right now and the models each offers. */
   engines: () => Record<string, string[]>;
   /** Names in the MCP server catalog. */
-  mcpServers: string[];
+  mcpServers: string[] | (() => string[]);
 };
 
 export class BotRegistry implements BotSource {
@@ -160,7 +160,7 @@ export class BotRegistry implements BotSource {
   private retiredIds: string[];
   private readonly file: string;
   private readonly engines: () => Record<string, string[]>;
-  private readonly mcpServers: ReadonlySet<string>;
+  private readonly mcpServers: () => ReadonlySet<string>;
   /** Changes run one at a time, each one validated against the result of the previous. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -169,7 +169,10 @@ export class BotRegistry implements BotSource {
     this.retiredIds = retiredIds;
     this.file = options.file;
     this.engines = options.engines;
-    this.mcpServers = new Set(options.mcpServers);
+    const servers = options.mcpServers;
+    // A list that can grow while the core runs is asked for each time.
+    const fixed = Array.isArray(servers) ? new Set(servers) : null;
+    this.mcpServers = fixed ? () => fixed : () => new Set((servers as () => string[])());
   }
 
   static async open(options: OpenOptions): Promise<BotRegistry> {
@@ -263,7 +266,7 @@ export class BotRegistry implements BotSource {
     if (
       servers === null ||
       new Set(servers).size !== servers.length ||
-      servers.some((server) => !this.mcpServers.has(server))
+      servers.some((server) => !this.mcpServers().has(server))
     ) {
       throw new InvalidBotError('mcpServers', 'unknown or repeated MCP server');
     }

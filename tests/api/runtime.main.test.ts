@@ -85,3 +85,39 @@ test('an engine that is installed and logged out says so', async () => {
   await until(() => /engine claude: /.test(core.stderr()));
   expect(core.stderr()).toMatch(/^trama core: engine claude: installed, not logged in$/m);
 }, 30_000);
+
+test('an MCP server is added only with the shell secret, is kept in the data folder, and really runs', async () => {
+  const SHELL = 'shell-secret-that-must-not-be-logged';
+  const core = start({ TRAMA_SHELL_TOKEN: SHELL });
+  const base = await core.base;
+  const mine = { name: 'my-notes', command: 'node', args: [join(import.meta.dirname, '../../mcp-servers/notes.mjs')], env: { NOTES_DIR: join(import.meta.dirname, '../../config/notes-sample') } };
+  const refused = await fetch(`${base}/mcp-servers`, { method: 'POST', headers, body: JSON.stringify(mine) });
+  expect(refused.status).toBe(403);
+  const added = await fetch(`${base}/mcp-servers`, { method: 'POST', headers: { ...headers, 'X-Trama-Shell': SHELL }, body: JSON.stringify(mine) });
+  expect(added.status).toBe(201);
+  expect(JSON.parse(await readFile(join(home, 'mcp-servers.json'), 'utf8')).servers['my-notes'].command).toBe('node');
+  const tools = (await (await fetch(`${base}/mcp-servers/my-notes/tools`, { headers })).json()) as { tools: { name: string }[] };
+  expect(tools.tools.map((tool) => tool.name).sort()).toEqual(['list_notes', 'read_note']);
+  // A bot can be given the new server at once.
+  const bot = await fetch(`${base}/bots`, { method: 'POST', headers, body: JSON.stringify({ name: 'Leitor', instructions: '', model: 'fake/fast', mcpServers: ['my-notes'] }) });
+  expect(bot.status).toBe(201);
+  const removed = await fetch(`${base}/mcp-servers/my-notes`, { method: 'DELETE', headers });
+  expect(removed.status).toBe(200);
+  expect((await fetch(`${base}/mcp-servers/my-notes/tools`, { headers })).status).toBe(404);
+  expect(core.stderr()).not.toContain(SHELL);
+}, 30_000);
+
+test('the engine does not inherit the shell secret', async () => {
+  const argsFile = join(home, 'args.json');
+  const core = start({ TRAMA_SHELL_TOKEN: 'shell-secret', TRAMA_CLAUDE_BIN: fakeClaude, FAKE_CLAUDE_MODE: 'ok', FAKE_CLAUDE_ARGSFILE: argsFile });
+  const base = await core.base;
+  await fetch(`${base}/threads/dm-biscoito/messages`, { method: 'POST', headers, body: JSON.stringify({ botId: 'biscoito', text: 'oi' }) });
+  let seen: { envNames: string[] } | null = null;
+  await until(async () => (seen = await readFile(argsFile, 'utf8').then((text) => JSON.parse(text), () => null)) !== null);
+  expect(seen!.envNames).not.toContain('TRAMA_SHELL_TOKEN');
+}, 30_000);
+
+test('a shell secret equal to the window token stops the core', async () => {
+  const core = start({ TRAMA_SHELL_TOKEN: TOKEN });
+  await expect(core.base).rejects.toThrow(/TRAMA_SHELL_TOKEN/);
+});

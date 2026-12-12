@@ -578,10 +578,10 @@ describe('engines and MCP servers', () => {
     expect(probes).toBe(1);
   });
 
-  test('GET /mcp-servers lists name and description and never the command, arguments or paths', async () => {
+  test('GET /mcp-servers lists a built-in server by name and description and never its command, arguments or paths', async () => {
     const res = await app.request('/mcp-servers', { headers: auth });
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ servers: [{ name: 'notes', description: { pt: 'Notas', en: 'Notes' } }] });
+    expect(JSON.parse(text)).toEqual({ servers: [{ name: 'notes', description: { pt: 'Notas', en: 'Notes' }, builtIn: true }], canAdd: false });
     expect(text).not.toContain('secret');
   });
 });

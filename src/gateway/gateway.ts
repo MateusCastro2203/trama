@@ -61,7 +61,7 @@ type GatewayDeps = {
   /** The threads with several bots. */
   threads?: { get(id: string): { botIds: string[] } | null };
   /** Names of the servers in the catalog. */
-  catalog: string[];
+  catalog: string[] | { has(name: string): boolean };
   /** Persists and publishes an event (the harness's emit). */
   emit(event: CanonicalEvent): Promise<void>;
   /** Where a sensitive call waits for a person. */
@@ -124,7 +124,7 @@ export class Gateway {
   private readonly connectors: ConnectorPool;
   private readonly internal: Record<InternalTool, InternalToolHandler>;
   private readonly threads: { get(id: string): { botIds: string[] } | null } | null;
-  private readonly catalog: ReadonlySet<string>;
+  private readonly catalog: { has(name: string): boolean };
   private readonly emit: (event: CanonicalEvent) => Promise<void>;
   private readonly approvals: Approvals;
   private readonly connectorTimeoutMs: number;
@@ -135,7 +135,7 @@ export class Gateway {
     this.connectors = deps.connectors;
     this.internal = deps.internal;
     this.threads = deps.threads ?? null;
-    this.catalog = new Set(deps.catalog);
+    this.catalog = Array.isArray(deps.catalog) ? new Set(deps.catalog) : deps.catalog;
     this.emit = deps.emit;
     this.approvals = deps.approvals;
     this.connectorTimeoutMs = deps.connectorTimeoutMs ?? DEFAULT_CONNECTOR_TIMEOUT_MS;
