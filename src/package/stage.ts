@@ -1,7 +1,7 @@
 // What goes into the packaged app, and nothing else. The list is closed on
 // purpose: a new folder in the repository never ends up inside the app by accident.
 
-import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 /** Single files. Each one must exist: an app without one of them opens broken. */
@@ -15,6 +15,8 @@ async function walk(root: string, folder: string): Promise<string[]> {
     // Hidden files (.DS_Store, .env) never go in.
     if (entry.name.startsWith('.')) continue;
     const path = `${folder}/${entry.name}`;
+    // A link would be skipped in silence, or copied as a link to somewhere outside the app.
+    if (entry.isSymbolicLink()) throw new Error(`${path} is a link: the app takes real files only`);
     if (entry.isDirectory()) found.push(...(await walk(root, path)));
     else if (entry.isFile()) found.push(path);
   }
@@ -25,12 +27,16 @@ async function walk(root: string, folder: string): Promise<string[]> {
 export async function stageFiles(root: string): Promise<string[]> {
   const files: string[] = [];
   for (const file of FILES) {
-    const info = await stat(join(root, file)).catch(() => null);
+    const info = await lstat(join(root, file)).catch(() => null);
+    if (info?.isSymbolicLink()) throw new Error(`${file} is a link: the app takes real files only`);
     if (!info?.isFile()) throw new Error(`${file} is missing: build it before packaging`);
     files.push(file);
   }
   for (const folder of FOLDERS) {
-    const inside = await walk(root, folder).catch(() => []);
+    const inside = await walk(root, folder).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw error;
+    });
     if (inside.length === 0) throw new Error(`${folder}/ is missing or empty: build it before packaging`);
     files.push(...inside);
   }

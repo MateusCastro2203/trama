@@ -74,6 +74,8 @@ function startCore(token) {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     core = child;
+    // Text, not bytes: a character split between two reads must not be broken.
+    child.stderr.setEncoding('utf8');
 
     let stdout = '';
     let settled = false;
@@ -106,8 +108,10 @@ function startCore(token) {
     child.on('error', (error) => settle(reject, error));
     child.on('exit', (code, signal) => {
       core = null;
+      // Before it ever listened: the start failed, and that has its own error box.
+      const duringStart = !settled;
       settle(reject, new Error(`exited with ${code ?? signal}\n${coreStderr}`));
-      if (!quitting) {
+      if (!quitting && !duringStart) {
         // The core died under an open window: nothing on screen can work anymore.
         console.error('trama: core exited unexpectedly:', code ?? signal, coreStderr);
         appendLog(logFile(), `--- core exited unexpectedly: ${code ?? signal} ---\n`);

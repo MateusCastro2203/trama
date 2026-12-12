@@ -1,7 +1,7 @@
 // Builds Trama.app for this Mac: `pnpm package` (or `node scripts/package-app.ts --out <folder>`).
 // No Apple signature, no notarization, no installer: an app for the machine that built it.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { packager } from '@electron/packager';
 import { copyStage } from '../src/package/stage.ts';
@@ -15,6 +15,9 @@ if (process.platform !== 'darwin') {
   console.error('package-app: only macOS is supported');
   process.exit(1);
 }
+
+// 0. The app of an earlier run goes first: if a step below fails, nothing old is left looking current.
+rmSync(join(out, `Trama-darwin-${process.arch}`), { recursive: true, force: true });
 
 // 1. The two things that are built: the window and the core in one file.
 run('pnpm', ['build:web']);
@@ -45,7 +48,12 @@ const appPath = join(folder!, 'Trama.app');
 
 // 4. A local signature (no Apple account): what the packager leaves is the
 //    linker's own, which does not cover the files that were added.
-run('codesign', ['--force', '--deep', '--sign', '-', appPath]);
+try {
+  run('codesign', ['--force', '--deep', '--sign', '-', appPath]);
+} catch (error) {
+  rmSync(folder!, { recursive: true, force: true });
+  throw error;
+}
 
 console.log(`${files.length} files staged`);
 console.log(appPath);

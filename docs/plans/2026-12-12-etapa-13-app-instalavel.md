@@ -229,3 +229,19 @@ e `pnpm package` → `out/Trama-darwin-<arch>/Trama.app`.
 - Assinatura, notarização, `.dmg`, atualização automática, outras plataformas.
 - Tela para escolher onde está o `claude`.
 - Segundo engine (etapa 5) e os menores das revisões anteriores, salvo o do aviso invisível.
+
+## Revisão independente
+
+Sem críticos nem importantes. Quatro menores corrigidos mesmo assim, por serem baratos e visíveis:
+- núcleo que morria antes de escutar abria duas caixas de erro, a primeira com a mensagem errada ("o Trama parou"); agora só a de "não conseguiu iniciar";
+- letra acentuada partida entre duas leituras do stderr saía quebrada no log e na caixa de erro;
+- link simbólico dentro de uma pasta do app era deixado de fora em silêncio; agora `stageFiles` recusa e diz qual (teste antes);
+- build que falhava deixava o `.app` da vez anterior com cara de atual; o script apaga o antigo antes de começar.
+
+Menores que ficaram:
+- o log, depois de cortado, pode começar no meio de uma linha;
+- `reportEngines` consulta os engines fora do cache: `claude --version` e `auth status` rodam duas vezes na partida, e sair durante a consulta pode deixar o processo vivo até o prazo dele (5 s);
+- apagar `ELECTRON_RUN_AS_NODE` só é seguro pela ordem: um módulo que copiasse o ambiente ao ser importado vazaria a variável;
+- sem teste automático para: segunda abertura do app, caixa de erro quando o núcleo morre, token de turno no log, servidor MCP que não é `node` de ponta a ponta;
+- o teste do pacote não sobe o servidor de notas, então o processo neto não entra na conferência de "nada sobrou";
+- `desktop/icon.icns` e `config/example-team-rubric.json` vão no app sem uso em tempo de execução.

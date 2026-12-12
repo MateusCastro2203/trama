@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -68,4 +68,16 @@ test('copyStage writes those files, and the reduced package.json, into an empty 
   expect(Object.keys(JSON.parse(await readFile(join(to, 'package.json'), 'utf8')))).toEqual(['name', 'productName', 'version', 'type', 'main']);
   await expect(readFile(join(to, 'stale.txt'), 'utf8')).rejects.toThrow();
   expect(await readFile(join(to, 'mcp-servers/notes.mjs'), 'utf8')).toBe('x');
+});
+
+test('a link inside a folder of the app is refused and named: it would be left out, or point outside the app', async () => {
+  await put('elsewhere/notes/a.md');
+  await symlink(join(root, 'elsewhere/notes'), join(root, 'config/linked-notes'));
+  await expect(stageFiles(root)).rejects.toThrow(/config\/linked-notes/);
+});
+
+test('a single file that is a link is refused too', async () => {
+  await rm(join(root, 'desktop/preload.cjs'));
+  await symlink(join(root, 'desktop/main.mjs'), join(root, 'desktop/preload.cjs'));
+  await expect(stageFiles(root)).rejects.toThrow(/desktop\/preload\.cjs/);
 });
