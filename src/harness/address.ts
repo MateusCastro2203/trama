@@ -21,7 +21,8 @@ export function resolveAddressee(text: string, members: { id: string; name: stri
 
   const rest = typed.slice(1);
   const flat = plain(rest);
-  let best: { botId: string; length: number } | null = null;
+  /** How well a key matches: longer first, then a name over an id, then typed exactly over accents ignored. */
+  let best: { botId: string; length: number; rank: number; tied: boolean } | null = null;
   for (const member of members) {
     for (const key of [member.id, member.name]) {
       const wanted = plain(key.trim());
@@ -29,10 +30,19 @@ export function resolveAddressee(text: string, members: { id: string; name: stri
       // "@coletores" does not name "Coletor": the name must end where the mention ends.
       const next = Array.from(rest)[Array.from(wanted).length];
       if (next !== undefined && /[\p{L}\p{N}_-]/u.test(next)) continue;
-      if (best === null || wanted.length > best.length) best = { botId: member.id, length: Array.from(wanted).length };
+      const length = Array.from(wanted).length;
+      const exact = Array.from(rest).slice(0, length).join('').toLowerCase() === key.trim().normalize('NFC').toLowerCase();
+      // An id never changes and a name does: a bot may carry a name that is another bot's old id.
+      const rank = (key === member.name ? 2 : 0) + (exact ? 1 : 0);
+      if (best === null || length > best.length || (length === best.length && rank > best.rank)) {
+        best = { botId: member.id, length, rank, tied: false };
+      } else if (length === best.length && rank === best.rank && member.id !== best.botId) {
+        best.tied = true;
+      }
     }
   }
-  if (best === null) return { error: 'unknown_addressee' };
+  // Two bots the mention could equally mean: refused, never sent to whichever comes first.
+  if (best === null || best.tied) return { error: 'unknown_addressee' };
   const said = Array.from(rest).slice(best.length).join('').replace(/^[\s,:]+/, '').trim();
   return said === '' ? { error: 'empty_message' } : { botId: best.botId, text: said };
 }

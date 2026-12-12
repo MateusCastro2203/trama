@@ -124,6 +124,8 @@ const DEFAULT_LIMITS: DelegationLimits = { maxDepth: 2, maxChildren: 8, childTim
 /** An engine and one of its models, with the driver that runs it. */
 type Target = { engine: string; model: string; driver: Driver };
 type TurnRequest = {
+  /** Put in front of the prompt the engine gets. Kept apart so the router classifies only what the person wrote. */
+  notice?: string;
   /** Null for a bot in `auto`: the router picks the target when the turn runs. */
   target: Target | null;
   allowedEngines: string[];
@@ -305,10 +307,10 @@ export class Harness {
     this.roots.set(turnId, 0);
 
     const ctx: EventContext = { threadId, turnId, botId };
-    let prompt = text;
+    let notice: string | undefined;
     try {
       // A bot sees only its own conversation. What it is told is that there is something to read.
-      if (thread && (await this.othersSpoke(threadId, botId))) prompt = `${UNSEEN_NOTE}\n\n${text}`;
+      if (thread && (await this.othersSpoke(threadId, botId))) notice = UNSEEN_NOTE;
       // The event keeps what the person typed, mention included.
       await this.emit(makeEvent('user.message', { threadId, turnId: null, botId: null }, { text: input.text, to: botId }));
       await this.emit(makeEvent('turn.started', ctx, startedAs(target)));
@@ -322,7 +324,7 @@ export class Harness {
     const finished = this.execute(
       { threadId, turnId, botId },
       controller,
-      requestFor(bot, target, prompt, thread !== null),
+      { ...requestFor(bot, target, text, thread !== null), ...(notice === undefined ? {} : { notice }) },
       { rootTurnId: turnId, depth: 0, child: false },
     ).then(() => undefined);
     this.turns.set(turnId, { threadId, botId, controller, finished });
@@ -728,6 +730,7 @@ export class Harness {
           else sessionRef = await this.lastSessionRef(ctx, engine, instructionsHash);
           this.lastEngine.set(key, engine);
         }
+        if (request.notice !== undefined) turnPrompt = `${request.notice}\n\n${turnPrompt}`;
         const outputs = driver.runTurn({
           prompt: turnPrompt,
           model,

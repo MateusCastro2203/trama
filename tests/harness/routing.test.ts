@@ -8,7 +8,7 @@ import { foldThread } from '../../src/core/fold.ts';
 import { ThreadStore } from '../../src/core/store.ts';
 import { RateLimitError, type Driver, type DriverOutput, type TurnInput } from '../../src/drivers/driver.ts';
 import { TurnTokens } from '../../src/gateway/tokens.ts';
-import { EngineUnavailableError, fixedBots, Harness } from '../../src/harness/harness.ts';
+import { EngineUnavailableError, fixedBots, Harness, UNSEEN_NOTE } from '../../src/harness/harness.ts';
 import { CLASSIFIER_INSTRUCTIONS } from '../../src/router/classify.ts';
 import type { ModelTable } from '../../src/router/models.ts';
 import { RateLimits, type Available } from '../../src/router/router.ts';
@@ -95,6 +95,7 @@ function build(
     router?: boolean;
     gateway?: boolean;
     classifyTimeoutMs?: number;
+    threads?: boolean;
   } = {},
 ) {
   const table = options.table ?? TWO;
@@ -116,6 +117,7 @@ function build(
     ]),
     ...(options.router === false ? {} : { router }),
     classifyTimeoutMs: options.classifyTimeoutMs ?? 40,
+    ...(options.threads ? { threads: { get: (id: string) => (id === 'g-room' ? { id, title: 'Room', botIds: ['auto', 'fixed'], defaultBotId: 'auto' } : null) } } : {}),
   });
   return { harness, router };
 }
@@ -488,5 +490,21 @@ describe('the conversation when the router changes model', () => {
     for (let i = 0; i < 25; i += 1) await ask(harness, EASY);
     await ask(harness, HARD);
     expect(drivers.other.inputs[0]!.prompt.length).toBeLessThan(9_000);
+  });
+});
+
+describe('a bot in auto inside a thread with several bots', () => {
+  test('the line about unseen messages is not part of what is classified: a greeting is still a greeting', async () => {
+    const fake = new Scripted('fake', () => say('hello'));
+    const { harness } = build({ fake }, { threads: true });
+    await harness.sendMessage({ threadId: 'g-room', text: '@fixed something for the other bot' });
+    await harness.idle();
+    await harness.sendMessage({ threadId: 'g-room', text: EASY });
+    await harness.idle();
+    expect(routes()).toHaveLength(1);
+    expect(routes()[0]).toMatchObject({ taskType: 'conversation', difficulty: 'low', classifiedBy: 'rules', chosen: 'fake/fast' });
+    expect(fake.classifications).toEqual([]);
+    // The bot itself still gets the line.
+    expect(fake.turns.at(-1)!.prompt).toBe(`${UNSEEN_NOTE}\n\n${EASY}`);
   });
 });
