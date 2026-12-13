@@ -27,6 +27,8 @@ export type TurnGrant = {
    * there, so later sensitive calls of the turn are denied without waiting again.
    */
   unattended?: boolean;
+  /** The schedule that started the request this turn belongs to, when one did. A child turn carries it too. */
+  scheduleId?: string;
 };
 
 export class TurnTokens {

@@ -57,6 +57,8 @@ export type ThreadSource = { get(id: string): ThreadConfig | null };
 /** Put in front of a message when others spoke in the thread since the bot's last turn. */
 export const UNSEEN_NOTE = 'Others spoke in this conversation since your last turn. Call read_thread to read them.';
 export const MAX_POSTS_PER_TURN = 10;
+/** What a bot is told in front of a request that a schedule sent. */
+export const scheduleLine = (name: string) => `This request was sent by the schedule "${name}", not typed by the person just now.`;
 
 export class UnknownAddresseeError extends Error {
   constructor() {
@@ -154,7 +156,7 @@ const CLASSIFY_PROMPT_CHARS = 4_000;
 const SUMMARY_MESSAGES = 20;
 const SUMMARY_MESSAGE_CHARS = 2_000;
 const SUMMARY_CHARS = 8_000;
-type TurnScope = { rootTurnId: string; depth: number; child: boolean };
+type TurnScope = { rootTurnId: string; depth: number; child: boolean; scheduleId?: string };
 type TurnOutcome = { ok: true; text: string } | { ok: false; cancelled: boolean; message: string };
 
 type ActiveTurn = {
@@ -266,7 +268,7 @@ export class Harness {
    * Records the user message, starts the turn and returns. The rest of the
    * turn runs in the background; follow it through the bus.
    */
-  async sendMessage(input: { threadId: string; botId?: string; text: string }): Promise<{ turnId: string; botId: string }> {
+  async sendMessage(input: { threadId: string; botId?: string; text: string; schedule?: { id: string; name: string } }): Promise<{ turnId: string; botId: string }> {
     const { threadId } = input;
     if (typeof threadId !== 'string' || !THREAD_ID_RE.test(threadId)) {
       throw new InvalidThreadIdError(threadId);
@@ -279,11 +281,13 @@ export class Harness {
     let text: string;
     if (thread) {
       if (thread.botIds.length === 0 || thread.defaultBotId === null) throw new ThreadHasNoBotsError(threadId);
+      // A schedule names its bot. Its text is a request, never read for a mention.
+      if (input.schedule !== undefined && input.botId === undefined) throw new UnknownAddresseeError();
       if (input.botId !== undefined) {
         if (!thread.botIds.includes(input.botId)) throw new BotNotInThreadError(input.botId);
         if (typeof input.text !== 'string' || input.text.trim() === '') throw new EmptyMessageError();
         botId = input.botId;
-        text = input.text.trim();
+        text = input.schedule === undefined ? input.text.trim() : input.text;
       } else {
         const members = thread.botIds.flatMap((id) => this.bots.get(id) ?? []);
         const addressed = resolveAddressee(String(input.text), members, thread.defaultBotId);
@@ -317,9 +321,10 @@ export class Harness {
     try {
       // A bot sees only its own conversation. What it is told is that there is something to read.
       if (thread && (await this.othersSpoke(threadId, botId))) notice = UNSEEN_NOTE;
+      if (input.schedule !== undefined) notice = [...(notice === undefined ? [] : [notice]), scheduleLine(input.schedule.name)].join('\n\n');
       // The event keeps what the person typed, mention included.
-      await this.emit(makeEvent('user.message', { threadId, turnId: null, botId: null }, { text: input.text, to: botId }));
-      await this.emit(makeEvent('turn.started', ctx, startedAs(target)));
+      await this.emit(makeEvent('user.message', { threadId, turnId: null, botId: null }, { text: input.text, to: botId, ...(input.schedule === undefined ? {} : { schedule: input.schedule }) }));
+      await this.emit(makeEvent('turn.started', ctx, { ...startedAs(target), ...(input.schedule === undefined ? {} : { scheduleId: input.schedule.id }) }));
     } catch (error) {
       this.activeByThread.delete(threadId);
       this.roots.delete(turnId);
@@ -331,7 +336,7 @@ export class Harness {
       { threadId, turnId, botId },
       controller,
       { ...requestFor(bot, target, text, thread !== null, this.profile()), ...(notice === undefined ? {} : { notice }) },
-      { rootTurnId: turnId, depth: 0, child: false },
+      { rootTurnId: turnId, depth: 0, child: false, ...(input.schedule === undefined ? {} : { scheduleId: input.schedule.id }) },
     ).then(() => undefined);
     this.turns.set(turnId, { threadId, botId, controller, finished });
 
@@ -392,7 +397,7 @@ export class Harness {
         ctx,
         controller,
         requestFor(bot, target, task, this.isGroupMember(parent.threadId, botId), this.profile()),
-        { rootTurnId: parent.rootTurnId, depth, child: true },
+        { rootTurnId: parent.rootTurnId, depth, child: true, ...(parent.scheduleId === undefined ? {} : { scheduleId: parent.scheduleId }) },
         () => (timedOut ? 'the delegated task took too long' : null),
       );
       if (outcome.ok) return outcome.text;
@@ -698,6 +703,7 @@ export class Harness {
       rootTurnId: scope.rootTurnId,
       depth: scope.depth,
       signal: controller.signal,
+      ...(scope.scheduleId === undefined ? {} : { scheduleId: scope.scheduleId }),
     };
     // The token lives exactly as long as the turn: issued here, revoked in the finally below.
     const token = this.tokens.issue(grant);

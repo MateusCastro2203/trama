@@ -95,7 +95,9 @@ export function internalTools(deps: Deps): Record<InternalTool, InternalToolHand
           .flatMap((message) => {
             const nameOf = (botId: string | null) => deps.bots.get(botId ?? '')?.name ?? botId ?? 'bot';
             // With several bots in the thread, who a message was for is part of what was said.
-            if (message.role === 'user') return [`User${group && message.to !== null ? ` (to ${nameOf(message.to)})` : ''}: ${body(message.text)}`];
+            // A request a schedule sent is not the person speaking now, and must not read as one.
+            const speaker = message.schedule === undefined ? 'User' : `Schedule "${message.schedule.name}"`;
+            if (message.role === 'user') return [`${speaker}${group && message.to !== null ? ` (to ${nameOf(message.to)})` : ''}: ${body(message.text)}`];
             const who = nameOf(message.botId);
             return [...message.posts.map((post) => `${who} (note): ${body(post.text)}`), ...(message.text === '' ? [] : [`${who}: ${body(message.text)}`])];
           });

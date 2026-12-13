@@ -47,11 +47,14 @@ const modelName = z.string().min(1).max(200);
 
 const toolRef = z.strictObject({ toolId: z.string().min(1).max(TOOL_ID_MAX_CHARS) });
 
+/** The schedule a request came from. Its name is one line: it is printed in front of what a bot reads. */
+const scheduleRef = z.strictObject({ id: z.string().min(1).max(64), name: z.string().min(1).max(80).regex(/^[^\r\n\u0000-\u001f\u2028\u2029]*$/) });
+
 const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({
     ...base,
     type: z.literal('user.message'),
-    data: z.strictObject({ text: z.string(), to: z.string().min(1).max(64).optional() }),
+    data: z.strictObject({ text: z.string(), to: z.string().min(1).max(64).optional(), schedule: scheduleRef.optional() }),
   }),
   z.strictObject({ ...base, type: z.literal('bot.posted'), data: z.strictObject({ text: z.string().min(1).max(POST_MAX_CHARS) }) }),
   z.strictObject({
@@ -62,6 +65,7 @@ const eventSchema = z.discriminatedUnion('type', [
       model: z.string().min(1),
       parentTurnId: z.string().min(1).max(TOOL_ID_MAX_CHARS).optional(),
       task: z.string().max(TASK_MAX_CHARS).optional(),
+      scheduleId: z.string().min(1).max(64).optional(),
     }),
   }),
   z.strictObject({ ...base, type: z.literal('text.delta'), data: textData }),
@@ -181,14 +185,14 @@ export type EventType =
 
 export type EventData = {
   /** `to`: the bot the message went to. Messages recorded before threads had several bots have none. */
-  'user.message': { text: string; to?: string };
+  'user.message': { text: string; to?: string; schedule?: { id: string; name: string } };
   /** A note a bot left in the thread in the middle of its turn. It starts nobody's turn. */
   'bot.posted': { text: string };
   /**
    * A child turn (one bot working on a task another bot delegated) names the
    * turn that asked for it and carries the task, since it has no user message.
    */
-  'turn.started': { engine: string; model: string; parentTurnId?: string; task?: string };
+  'turn.started': { engine: string; model: string; parentTurnId?: string; task?: string; scheduleId?: string };
   'text.delta': { text: string };
   'text.done': { text: string };
   'turn.usage': { inputTokens: number; outputTokens: number };
