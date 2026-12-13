@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trama — esboço da Agenda</title>
+<style>
+  :root { color-scheme: dark; --bg:#09090b; --panel:#101012; --surface:#1a1a1d; --surface-2:#232327; --line:#2b2b30; --ink:#ececee; --muted:#9b9ba3; --faint:#7c7c85; --accent:#dde1e7; --on-accent:#101114; --ok:#6fd3a0; --danger:#f08d86; --danger-soft:rgba(240,141,134,.12);
+    --body:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif; --mono:ui-monospace,SFMono-Regular,Menlo,monospace; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#000; color:var(--ink); font:15px/1.5 var(--body); padding:32px 24px 80px; }
+  .page { max-width:1080px; margin:0 auto; }
+  h1 { font-size:24px; margin:0 0 6px; letter-spacing:-.02em; }
+  .intro { color:var(--muted); margin:0 0 36px; max-width:70ch; }
+  .frame-title { font:600 12px var(--mono); color:var(--faint); text-transform:uppercase; letter-spacing:.08em; margin:44px 0 8px; }
+  .note { color:var(--muted); font-size:14px; margin:0 0 14px; max-width:78ch; }
+  .window { background:var(--bg); border:1px solid var(--line); border-radius:14px; overflow:hidden; display:grid; grid-template-columns:210px 1fr; min-height:420px; }
+  .nav { border-right:1px solid var(--line); padding:16px 10px; display:grid; gap:2px; align-content:start; }
+  .nav b { font-size:12px; color:var(--faint); font-weight:500; padding:4px 10px 10px; }
+  .nav span { padding:7px 10px; border-radius:8px; color:var(--muted); }
+  .nav span.on { background:var(--surface-2); color:var(--ink); }
+  .main { background:var(--panel); padding:26px 30px; }
+  h2 { font-size:20px; margin:0 0 4px; letter-spacing:-.01em; }
+  .sub { color:var(--muted); margin:0 0 20px; font-size:14px; }
+  .row { display:flex; align-items:center; gap:14px; padding:14px 16px; background:var(--surface); border-radius:12px; margin-bottom:8px; }
+  .row .who { width:34px; height:34px; border-radius:50%; background:var(--surface-2); display:grid; place-items:center; font:600 13px var(--body); color:var(--muted); flex:none; }
+  .row .text { flex:1; min-width:0; }
+  .row .name { font-weight:600; }
+  .row .meta { color:var(--muted); font-size:13px; }
+  .chip { font:500 12px var(--mono); color:var(--muted); background:var(--surface-2); padding:3px 9px; border-radius:99px; white-space:nowrap; }
+  .chip.shell { color:var(--danger); background:var(--danger-soft); }
+  .chip.off { color:var(--faint); }
+  .button { display:inline-block; padding:8px 14px; border-radius:99px; background:var(--accent); color:var(--on-accent); font-weight:600; font-size:14px; }
+  .button.ghost { background:var(--surface-2); color:var(--ink); }
+  .button.danger { background:var(--danger-soft); color:var(--danger); }
+  .head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:16px 0 6px; }
+  .field { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
+  .field.area { min-height:74px; }
+  .seg { display:inline-flex; background:var(--surface); border-radius:99px; padding:3px; gap:2px; }
+  .seg span { padding:5px 13px; border-radius:99px; color:var(--muted); font-size:14px; }
+  .seg span.on { background:var(--surface-2); color:var(--ink); }
+  .days { display:flex; gap:6px; margin-top:8px; }
+  .days span { width:34px; height:34px; border-radius:50%; display:grid; place-items:center; background:var(--surface); color:var(--faint); font-size:13px; }
+  .days span.on { background:var(--accent); color:var(--on-accent); font-weight:600; }
+  .inline { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .danger-box { margin-top:22px; border:1px solid rgba(240,141,134,.35); background:var(--danger-soft); border-radius:12px; padding:16px; }
+  .danger-box h3 { margin:0 0 4px; font-size:15px; }
+  .danger-box p { margin:0 0 12px; color:var(--muted); font-size:14px; }
+  .switch { width:40px; height:24px; border-radius:99px; background:var(--surface-2); position:relative; flex:none; }
+  .switch::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:var(--faint); }
+  .switch.on { background:var(--danger); } .switch.on::after { left:19px; background:#fff; }
+  table { width:100%; border-collapse:collapse; font-size:14px; margin-top:8px; }
+  td { padding:8px 4px; border-top:1px solid var(--line); color:var(--muted); }
+  td:first-child { font-family:var(--mono); font-size:13px; white-space:nowrap; }
+  .ok { color:var(--ok); } .bad { color:var(--danger); }
+  .dialog { width:440px; margin:0 auto; background:#2a2a2e; border-radius:14px; padding:22px; box-shadow:0 20px 60px rgba(0,0,0,.6); text-align:center; }
+  .dialog h3 { margin:10px 0 8px; font-size:15px; }
+  .dialog p { margin:0 0 10px; font-size:13px; color:#c9c9cf; text-align:left; }
+  .dialog pre { text-align:left; background:#1c1c1f; border-radius:8px; padding:10px; font:12px/1.45 var(--mono); color:#d6d6da; white-space:pre-wrap; margin:0 0 14px; }
+  .dialog .buttons { display:flex; gap:8px; justify-content:flex-end; }
+  .dialog .buttons span { padding:6px 14px; border-radius:7px; background:#48484d; font-size:13px; }
+  .dialog .buttons span.primary { background:#5c5c62; font-weight:600; }
+  .chat { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:24px; display:grid; gap:14px; }
+  .msg { max-width:640px; }
+  .author { font-size:12px; color:var(--faint); margin-bottom:4px; }
+  .bubble { background:var(--surface); border-radius:14px; padding:11px 14px; display:inline-block; }
+  .msg.agenda { justify-self:end; } .msg.agenda .author { text-align:right; } .msg.agenda .bubble { background:var(--surface-2); }
+  .card { background:var(--surface); border-radius:14px; padding:14px; max-width:640px; }
+  .card .top { display:flex; justify-content:space-between; gap:12px; align-items:center; margin-bottom:10px; font-size:14px; }
+  .card pre { margin:0 0 8px; padding:10px 12px; border-radius:10px; background:var(--bg); color:var(--muted); font:13px/1.45 var(--mono); white-space:pre-wrap; }
+  .card .file { font:12px var(--mono); color:var(--faint); margin:8px 0 4px; }
+  .mark { font:500 12px var(--mono); padding:3px 9px; border-radius:99px; background:var(--danger-soft); color:var(--danger); white-space:nowrap; }
+  .mark.wait { background:var(--surface-2); color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Agenda — esboço para aprovar</h1>
+  <p class="intro">Esboço estático da etapa 26 (agenda) e da etapa 27 (terminal sem cartão). Nada aqui funciona; serve para decidir a forma antes do código. A Agenda entra como uma seção das Configurações.</p>
+
+  <div class="frame-title">1 · A lista</div>
+  <p class="note">Cada linha: o bot, o nome, quando roda, a próxima vez e o estado. O selo vermelho aparece só em quem tem a permissão de terminal ligada.</p>
+  <div class="window">
+    <div class="nav"><b>Configurações</b><span>Geral</span><span>Você</span><span>IA</span><span>Conectores</span><span class="on">Agenda</span><span>Gastos</span><span>Dados</span><span>Importar e exportar</span><span>Aparência</span><span>Privacidade e sobre</span></div>
+    <div class="main">
+      <div class="head"><div><h2>Agenda</h2><p class="sub">Pedidos que um bot recebe sozinho, na hora marcada. Só rodam com o Trama aberto.</p></div><span class="button">Novo agendamento</span></div>
+      <div class="row"><div class="who">T</div><div class="text"><div class="name">Resumo das notas</div><div class="meta">Tars · dias úteis às 09:00 · próxima: amanhã, 09:00</div></div><span class="chip">ligado</span></div>
+      <div class="row"><div class="who">O</div><div class="text"><div class="name">Limpar a pasta de trabalho</div><div class="meta">Operador · a cada 6 horas · próxima: hoje, 18:00</div></div><span class="chip shell">terminal sem cartão</span><span class="chip">ligado</span></div>
+      <div class="row"><div class="who">T</div><div class="text"><div class="name">Lembrar da reunião</div><div class="meta">Tars · uma vez, 12/12 às 14:00 · já rodou · criado pelo bot</div></div><span class="chip off">desligado</span></div>
+      <div class="row"><div class="who">P</div><div class="text"><div class="name">Conferir tarefas</div><div class="meta">Planejador · toda segunda às 08:00 · pausado: o bot foi apagado</div></div><span class="chip off">pausado</span></div>
+      <p class="sub" style="margin:16px 0 0">Hoje: 7 de 48 execuções. O teto fica em Geral → Limites.</p>
+    </div>
+  </div>
+
+  <div class="frame-title">2 · Um agendamento aberto</div>
+  <p class="note">O formulário, a permissão de terminal e o histórico. Editar o pedido, o bot ou a conversa desliga a permissão; o formulário avisa antes de salvar.</p>
+  <div class="window">
+    <div class="nav"><b>Configurações</b><span>Geral</span><span>Você</span><span>IA</span><span>Conectores</span><span class="on">Agenda</span><span>Gastos</span><span>Dados</span><span>Importar e exportar</span><span>Aparência</span><span>Privacidade e sobre</span></div>
+    <div class="main">
+      <div class="head"><div><h2>Limpar a pasta de trabalho</h2><p class="sub">Criado por você</p></div><div class="inline"><span class="button ghost">Rodar agora</span><span class="button ghost">Pausar</span><span class="button danger">Apagar</span></div></div>
+      <label>Nome</label><div class="field">Limpar a pasta de trabalho</div>
+      <div class="inline"><div style="flex:1"><label>Bot</label><div class="field">Operador</div></div><div style="flex:1"><label>Conversa</label><div class="field">Conversa direta com Operador</div></div></div>
+      <label>Pedido <span style="color:var(--faint)">· 62 de 1500</span></label><div class="field area">Rode python3 limpar.py na pasta de trabalho e me diga o que foi removido.</div>
+      <label>Quando</label>
+      <div class="seg"><span>Uma vez</span><span>Dias da semana</span><span class="on">A cada…</span></div>
+      <div class="inline" style="margin-top:10px"><div class="field" style="width:90px">360</div><span style="color:var(--muted)">minutos (15 a 1440), a partir de</span><div class="field">13/12 · 06:00</div></div>
+      <p class="sub" style="margin-top:10px">Em "Dias da semana": <span class="days" style="display:inline-flex;vertical-align:middle;margin:0 6px"><span>D</span><span class="on">S</span><span class="on">T</span><span class="on">Q</span><span class="on">Q</span><span class="on">S</span><span>S</span></span> às <span class="field" style="display:inline-block;padding:4px 10px">09:00</span></p>
+
+      <div class="danger-box">
+        <div class="inline" style="justify-content:space-between"><h3>Rodar comandos de terminal sem cartão</h3><div class="switch on"></div></div>
+        <p>Ligado, este agendamento roda qualquer comando de terminal que o bot pedir, como você, sem esperar a sua aprovação. O que o bot lê (uma página, uma nota, um arquivo) pode levá-lo a rodar o que você não pediu. Vale só para este agendamento, para no máximo 30 minutos e 50 comandos por execução. Tudo o que rodar fica na conversa.</p>
+        <p style="margin:0;color:var(--faint)">Ligar abre uma confirmação do sistema. Ler página da web e apagar ou substituir nota continuam pedindo cartão.</p>
+      </div>
+
+      <label style="margin-top:24px">Histórico</label>
+      <table>
+        <tr><td>13/12 12:00</td><td class="ok">concluída</td><td>3 comandos sem cartão · 41 s</td></tr>
+        <tr><td>13/12 06:00</td><td class="bad">parou</td><td>passou de 50 comandos sem cartão</td></tr>
+        <tr><td>13/12 00:00</td><td>perdida</td><td>o Trama estava fechado (4 ocorrências)</td></tr>
+        <tr><td>12/12 18:00</td><td>pulada</td><td>conversa ocupada por mais de 10 minutos</td></tr>
+        <tr><td>12/12 12:00</td><td class="bad">esperou e expirou</td><td>ninguém respondeu ao cartão de fetch_page</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="frame-title">3 · A confirmação do sistema (caixa nativa)</div>
+  <p class="note">Aparece ao ligar o interruptor. O texto vem do núcleo, não da página; "Permitir" só vale se o agendamento ainda for este. O botão padrão é "Cancelar".</p>
+  <div class="dialog">
+    <svg width="46" height="46" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#050506"/><circle cx="32" cy="32" r="11" fill="#000" stroke="#f4f6f9" stroke-width="2"/><ellipse cx="32" cy="33" rx="26" ry="2" fill="#e4e7ec"/></svg>
+    <h3>Deixar "Limpar a pasta de trabalho" rodar comandos de terminal sem perguntar?</h3>
+    <p>O bot Operador vai rodar, como você e sem cartão, qualquer comando que decidir ao receber este pedido, a cada 6 horas:</p>
+    <pre>Rode python3 limpar.py na pasta de trabalho e me diga o que foi removido.</pre>
+    <p>O Trama não filtra comandos. Você pode desligar isto a qualquer momento na Agenda.</p>
+    <div class="buttons"><span>Permitir</span><span class="primary">Cancelar</span></div>
+  </div>
+
+  <div class="frame-title">4 · Na conversa</div>
+  <p class="note">A mensagem da agenda tem autor próprio. Com a permissão, o cartão aparece já resolvido, com o comando e o script inteiros. Sem a permissão (ou para outra ferramenta), o cartão espera como hoje.</p>
+  <div class="chat">
+    <div class="msg agenda"><div class="author">Agenda · Limpar a pasta de trabalho · 12:00</div><div class="bubble">Rode python3 limpar.py na pasta de trabalho e me diga o que foi removido.</div></div>
+    <div class="card">
+      <div class="top"><span><b>shell</b> · run_command</span><span class="mark">aprovado pela agenda · Limpar a pasta de trabalho</span></div>
+      <pre>{"command":"python3 limpar.py"}</pre>
+      <div class="file">limpar.py · sha256 4f1c…a09e</div>
+      <pre>import pathlib
+for f in pathlib.Path("tmp").glob("*.log"):
+    f.unlink()
+    print("removido", f)</pre>
+    </div>
+    <div class="msg"><div class="author">Operador</div><div class="bubble">Removi 3 arquivos de log em tmp/: a.log, b.log e c.log.</div></div>
+    <div class="card">
+      <div class="top"><span><b>web</b> · fetch_page</span><span class="mark wait">esperando você · expira em 9 min</span></div>
+      <pre>{"url":"https://example.org/status"}</pre>
+      <div class="inline"><span class="button">Aprovar</span><span class="button ghost">Negar</span></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
