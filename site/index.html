@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="pt-BR" data-lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trama — um time de bots no seu Mac, com você aprovando o que importa</title>
+<meta name="description" content="Trama é um app de mesa para conversar com um time de bots. Tudo o que apaga, sai do app ou roda um comando espera a sua aprovação. Os dados ficam no seu computador.">
+<meta name="color-scheme" content="dark">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #09090b; --panel: #101012; --surface: #1a1a1d; --surface-2: #232327; --line: #2b2b30;
+    --ink: #ececee; --muted: #9b9ba3; --faint: #7c7c85; --accent: #dde1e7; --on-accent: #101114;
+    --body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--body); -webkit-font-smoothing: antialiased; }
+  html[data-lang="pt"] .en, html[data-lang="en"] .pt { display: none; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  code { font: 0.88em var(--mono); color: var(--accent); background: var(--surface); padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 19px; letter-spacing: -0.01em; }
+  .brand svg { width: 34px; height: 34px; }
+  nav { display: flex; align-items: center; gap: 18px; font-size: 15px; }
+  nav a { color: var(--muted); text-decoration: none; }
+  nav a:hover { color: var(--ink); }
+  .lang { display: flex; border: 1px solid var(--line); border-radius: 99px; padding: 2px; }
+  .lang button { all: unset; cursor: pointer; padding: 3px 11px; border-radius: 99px; font: 600 12px var(--body); color: var(--muted); }
+  .lang button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+  .lang button:focus-visible, .button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  .hero { position: relative; padding: 56px 0 72px; overflow: hidden; }
+  .hero .hole { position: absolute; right: -150px; top: -110px; width: 620px; opacity: 0.9; pointer-events: none; -webkit-mask-image: linear-gradient(to left, transparent 18%, #000 46%); mask-image: linear-gradient(to left, transparent 18%, #000 46%); }
+  .hero-text { position: relative; max-width: 620px; }
+  h1 { font-size: clamp(36px, 6vw, 58px); line-height: 1.06; letter-spacing: -0.03em; margin: 0 0 20px; font-weight: 680; }
+  .lead { font-size: 20px; color: var(--muted); margin: 0 0 30px; max-width: 56ch; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .button { display: inline-block; padding: 13px 22px; border-radius: 99px; font-weight: 650; text-decoration: none; background: var(--accent); color: var(--on-accent); }
+  .button.ghost { background: var(--surface-2); color: var(--ink); }
+  .fine { margin: 16px 0 0; font-size: 14px; color: var(--faint); }
+
+  section { padding: 64px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: clamp(26px, 3.6vw, 34px); letter-spacing: -0.02em; line-height: 1.15; margin: 0 0 12px; }
+  .sub { color: var(--muted); max-width: 62ch; margin: 0 0 34px; }
+  .shot { margin: 0; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: var(--panel); }
+  .shot img { display: block; width: 100%; height: auto; }
+  .shot figcaption { padding: 12px 16px; font-size: 14px; color: var(--muted); border-top: 1px solid var(--line); }
+  .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+  .card { background: var(--surface); border-radius: 18px; padding: 22px; }
+  .card h3 { margin: 0 0 8px; font-size: 18px; letter-spacing: -0.01em; }
+  .card p { margin: 0; color: var(--muted); font-size: 16px; }
+  .two { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); margin-top: 18px; }
+
+  ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 14px; max-width: 70ch; }
+  ol.steps li { counter-increment: step; position: relative; padding-left: 46px; color: var(--muted); }
+  ol.steps li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 30px; height: 30px; border-radius: 50%; background: var(--surface-2); color: var(--ink); font: 600 14px/30px var(--body); text-align: center; }
+  ol.steps strong { color: var(--ink); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; margin: 26px 0 0; font-size: 15px; }
+  th, td { text-align: left; padding: 12px 14px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--faint); font-weight: 500; border-top: 0; }
+  td code { font-size: 12px; background: none; padding: 0; color: var(--muted); }
+  .table-scroll { overflow-x: auto; }
+  ul.plain { margin: 0; padding-left: 20px; color: var(--muted); max-width: 70ch; display: grid; gap: 10px; }
+  ul.plain strong { color: var(--ink); font-weight: 600; }
+
+  footer { padding: 34px 0 60px; border-top: 1px solid var(--line); color: var(--faint); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px 22px; }
+  footer a { color: var(--muted); }
+  @media (max-width: 720px) { .hero .hole { width: 420px; right: -190px; top: -60px; opacity: 0.55; } nav a.hide-small { display: none; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="13" fill="#000" stroke="#f4f6f9" stroke-width="2.4"/><ellipse cx="32" cy="33" rx="29" ry="2.2" fill="#e4e7ec"/></svg>
+      Trama
+    </div>
+    <nav>
+      <a class="hide-small" href="#aprovacao"><span class="pt">Aprovação</span><span class="en">Approval</span></a>
+      <a class="hide-small" href="#baixar"><span class="pt">Baixar</span><span class="en">Download</span></a>
+      <a href="https://github.com/MateusCastro2203/trama">GitHub</a>
+      <div class="lang" role="group" aria-label="Idioma / Language">
+        <button type="button" data-set="pt" aria-pressed="true">PT</button>
+        <button type="button" data-set="en" aria-pressed="false">EN</button>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <!-- The black hole of the app's window. Drawn for this project. -->
+      <svg class="hole" viewBox="0 0 1024 1024" aria-hidden="true">
+        <defs>
+          <linearGradient id="disk" x1="0" x2="1"><stop offset="0" stop-color="#8e949e" stop-opacity="0"/><stop offset=".18" stop-color="#9aa0aa" stop-opacity=".8"/><stop offset=".42" stop-color="#e4e7ec"/><stop offset=".5" stop-color="#fff"/><stop offset=".58" stop-color="#e4e7ec"/><stop offset=".82" stop-color="#9aa0aa" stop-opacity=".8"/><stop offset="1" stop-color="#8e949e" stop-opacity="0"/></linearGradient>
+          <radialGradient id="halo"><stop offset=".55" stop-color="#b9bec7" stop-opacity="0"/><stop offset=".68" stop-color="#eef0f3" stop-opacity=".95"/><stop offset=".8" stop-color="#8e949e" stop-opacity=".45"/><stop offset="1" stop-color="#8e949e" stop-opacity="0"/></radialGradient>
+          <filter id="soft" x="-30%" y="-300%" width="160%" height="700%"><feGaussianBlur stdDeviation="9"/></filter>
+          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="26"/></filter>
+        </defs>
+        <ellipse cx="512" cy="512" rx="318" ry="262" fill="url(#halo)" filter="url(#glow)" opacity=".8"/>
+        <ellipse cx="512" cy="512" rx="262" ry="240" fill="url(#halo)"/>
+        <circle cx="512" cy="512" r="153" fill="#000"/>
+        <circle cx="512" cy="512" r="156" fill="none" stroke="#f4f6f9" stroke-width="5" opacity=".9"/>
+        <ellipse cx="512" cy="518" rx="440" ry="36" fill="url(#disk)" filter="url(#soft)"/>
+        <ellipse cx="512" cy="518" rx="428" ry="9" fill="url(#disk)"/>
+      </svg>
+      <div class="hero-text">
+        <h1><span class="pt">Um time de bots no seu Mac. Você aprova o que importa.</span><span class="en">A team of bots on your Mac. You approve what matters.</span></h1>
+        <p class="lead">
+          <span class="pt">Trama é um app de mesa para conversar com bots que têm instruções, modelo e ferramentas próprias. Tudo o que apaga, substitui, sai do app ou roda um comando espera você, e o cartão mostra exatamente o que vai acontecer.</span>
+          <span class="en">Trama is a desktop app to talk to bots that each have their own instructions, model and tools. Anything that deletes, replaces, leaves the app or runs a command waits for you, and the card shows exactly what would happen.</span>
+        </p>
+        <div class="actions">
+          <a class="button" href="#baixar"><span class="pt">Baixar para macOS</span><span class="en">Download for macOS</span></a>
+          <a class="button ghost" href="https://github.com/MateusCastro2203/trama"><span class="pt">Ver o código</span><span class="en">See the code</span></a>
+        </div>
+        <p class="fine"><span class="pt">Versão 1.0.0 · licença MIT · sem servidor, sem telemetria</span><span class="en">Version 1.0.0 · MIT licence · no server, no telemetry</span></p>
+      </div>
+    </div>
+
+    <section id="aprovacao">
+      <h2><span class="pt">O que você aprova é o que você vê</span><span class="en">What you approve is what you see</span></h2>
+      <p class="sub">
+        <span class="pt">Um bot pode escrever um script e pedir para rodá-lo. O cartão mostra o comando e o script inteiro. Se o arquivo mudar entre o seu clique e a execução, o comando não roda.</span>
+        <span class="en">A bot can write a script and ask to run it. The card shows the command and the whole script. If the file changes between your click and the run, the command does not run.</span>
+      </p>
+      <figure class="shot">
+        <img src="img/approval-script.png" width="2360" height="1676" loading="lazy" alt="Cartão de aprovação de um comando de terminal, mostrando o script limpar.py inteiro / Approval card of a shell command showing the whole script">
+        <figcaption><span class="pt">O cartão de um comando: o que foi pedido, o arquivo, o hash e o texto que vai rodar.</span><span class="en">The card of a command: what was asked, the file, its hash and the text that would run.</span></figcaption>
+      </figure>
+      <div class="two">
+        <figure class="shot">
+          <img src="img/approval-page.png" width="2360" height="1676" loading="lazy" alt="Cartão de aprovação para ler uma página, com o endereço exato / Approval card to read a page, with its exact address">
+          <figcaption><span class="pt">Ler uma página da internet mostra o endereço exato antes de qualquer coisa sair.</span><span class="en">Reading a web page shows the exact address before anything leaves.</span></figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="img/approval-note.png" width="2360" height="1676" loading="lazy" alt="Cartão de aprovação para substituir uma nota, mostrando o texto atual / Approval card to replace a note, showing its current text">
+          <figcaption><span class="pt">Substituir ou apagar uma nota mostra a nota como ela está agora.</span><span class="en">Replacing or deleting a note shows the note as it is now.</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="pt">O que o app faz</span><span class="en">What the app does</span></h2>
+      <p class="sub"><span class="pt">Feito em etapas, como projeto de estudo de arquitetura. O que está aqui foi testado; o que falta está escrito no README.</span><span class="en">Built in stages, as a project to study the architecture. What is here was tested; what is missing is written in the README.</span></p>
+      <div class="grid">
+        <div class="card"><h3><span class="pt">Bots e times</span><span class="en">Bots and teams</span></h3><p><span class="pt">Cada bot tem instruções, modelo e ferramentas. Converse com um só ou num grupo; um coordenador entrega tarefas aos outros.</span><span class="en">Each bot has instructions, a model and tools. Talk to one or in a group; a coordinator hands tasks to the others.</span></p></div>
+        <div class="card"><h3><span class="pt">Sua assinatura, sem chave de API</span><span class="en">Your subscription, no API key</span></h3><p><span class="pt">Os bots rodam na CLI <code>claude</code> instalada e logada no seu computador. O Trama não pede nem guarda chave.</span><span class="en">Bots run on the <code>claude</code> CLI installed and logged in on your computer. Trama asks for no key and keeps none.</span></p></div>
+        <div class="card"><h3><span class="pt">Modelo escolhido por mensagem</span><span class="en">A model picked per message</span></h3><p><span class="pt">Um bot em automático recebe o modelo que a tarefa pede, sem perder a conversa. O gasto aparece em tokens, nunca em dinheiro.</span><span class="en">A bot in automatic gets the model the task asks for, without losing the conversation. Spending is shown in tokens, never as money.</span></p></div>
+        <div class="card"><h3><span class="pt">Doze conectores</span><span class="en">Twelve connectors</span></h3><p><span class="pt">Notas, tarefas, tabelas, relógio, área de transferência, avisos, abrir, git, web, arquivos, terminal e um de exemplo. Você pode adicionar os seus.</span><span class="en">Notes, tasks, tables, clock, clipboard, notices, open, git, web, files, shell and a sample. You can add your own.</span></p></div>
+        <div class="card"><h3><span class="pt">Tudo em arquivos seus</span><span class="en">Everything in your files</span></h3><p><span class="pt">Bots, conversas e configurações ficam em <code>~/.trama</code>. Não há servidor do projeto nem telemetria.</span><span class="en">Bots, conversations and settings stay in <code>~/.trama</code>. There is no project server and no telemetry.</span></p></div>
+        <div class="card"><h3><span class="pt">Importar sem surpresa</span><span class="en">Import with no surprise</span></h3><p><span class="pt">Antes de importar um bot, você lê as instruções dele, vê com que conectores chega e o que ele pede antes.</span><span class="en">Before importing a bot, you read its instructions and see which connectors it comes with and what it asks first.</span></p></div>
+      </div>
+      <figure class="shot" style="margin-top:18px">
+        <img src="img/import-preview.png" width="2360" height="1676" loading="lazy" alt="Prévia de importação mostrando as instruções de um bot / Import preview showing a bot's instructions">
+        <figcaption><span class="pt">A prévia de importação: as instruções inteiras, antes de qualquer coisa mudar.</span><span class="en">The import preview: the instructions whole, before anything changes.</span></figcaption>
+      </figure>
+    </section>
+
+    <section id="baixar">
+      <h2><span class="pt">Baixar</span><span class="en">Download</span></h2>
+      <p class="sub"><span class="pt">Só para macOS. O app não tem assinatura da Apple, então a primeira abertura pede um passo a mais.</span><span class="en">macOS only. The app has no Apple signature, so the first open takes one more step.</span></p>
+      <div class="actions">
+        <a class="button" href="https://github.com/MateusCastro2203/trama/releases/download/v1.0.0/Trama-1.0.0-arm64.dmg"><span class="pt">Mac com chip Apple</span><span class="en">Mac with an Apple chip</span></a>
+        <a class="button ghost" href="https://github.com/MateusCastro2203/trama/releases/download/v1.0.0/Trama-1.0.0-x64.dmg"><span class="pt">Mac com chip Intel</span><span class="en">Mac with an Intel chip</span></a>
+      </div>
+      <p class="fine"><span class="pt">O arquivo para Intel foi construído, mas nunca aberto num Mac Intel.</span><span class="en">The Intel file was built but never opened on an Intel Mac.</span> <a href="https://github.com/MateusCastro2203/trama/releases/tag/v1.0.0"><span class="pt">Notas da versão</span><span class="en">Release notes</span></a></p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th><span class="pt">Arquivo</span><span class="en">File</span></th><th>SHA-256</th></tr></thead>
+          <tbody>
+            <tr><td>Trama-1.0.0-arm64.dmg</td><td><code>8ceb10ee04e8fe3f7115575623febde0316f7220f89801751476f280f2db24a9</code></td></tr>
+            <tr><td>Trama-1.0.0-x64.dmg</td><td><code>6369dfca7af1b71f3bf51c8acac401c92778bd265997808c969f289b3614841a</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h2 style="margin-top:48px;font-size:24px"><span class="pt">Primeira abertura</span><span class="en">First open</span></h2>
+      <ol class="steps">
+        <li><span class="pt"><strong>Abra o <code>.dmg</code></strong> e arraste o Trama para Aplicativos.</span><span class="en"><strong>Open the <code>.dmg</code></strong> and drag Trama into Applications.</span></li>
+        <li><span class="pt"><strong>Abra o app uma vez</strong> e feche o aviso. Depois vá em Ajustes do Sistema → Privacidade e Segurança e escolha <strong>Abrir Mesmo Assim</strong>.</span><span class="en"><strong>Open the app once</strong> and close the warning. Then go to System Settings → Privacy &amp; Security and choose <strong>Open Anyway</strong>.</span></li>
+        <li><span class="pt"><strong>Confira o arquivo</strong>, se quiser: <code>shasum -a 256 Trama-1.0.0-*.dmg</code> deve dar o valor da tabela.</span><span class="en"><strong>Check the file</strong>, if you like: <code>shasum -a 256 Trama-1.0.0-*.dmg</code> must give the value in the table.</span></li>
+        <li><span class="pt"><strong>Instale a CLI <code>claude</code></strong> e faça login com a sua assinatura. Ela não vem dentro do app. Em Configurações → IA o Trama diz se a encontrou.</span><span class="en"><strong>Install the <code>claude</code> CLI</strong> and log in with your subscription. It is not inside the app. Settings → AI says whether Trama found it.</span></li>
+      </ol>
+    </section>
+
+    <section>
+      <h2><span class="pt">Antes de usar</span><span class="en">Before you use it</span></h2>
+      <p class="sub"><span class="pt">O Trama deixa modelos de linguagem agirem no seu computador. Estes são os limites que você deve conhecer.</span><span class="en">Trama lets language models act on your computer. These are the limits you should know.</span></p>
+      <ul class="plain">
+        <li><span class="pt"><strong>O terminal não tem cerca.</strong> Um comando aprovado roda como você. Leia o cartão.</span><span class="en"><strong>The shell has no fence.</strong> An approved command runs as you. Read the card.</span></li>
+        <li><span class="pt"><strong>O leitor de scripts acha nomes, não interpreta shell.</strong> Um arquivo alcançado por variável, importado por outro script ou lido pelo <code>make</code> não aparece no cartão.</span><span class="en"><strong>The script reader finds names, it does not read shell.</strong> A file reached through a variable, imported by another script or read by <code>make</code> is not on the card.</span></li>
+        <li><span class="pt"><strong>Uma página ou uma nota pode tentar enganar um modelo.</strong> A aprovação é a sua proteção.</span><span class="en"><strong>A page or a note can try to mislead a model.</strong> Approval is your guard.</span></li>
+        <li><span class="pt"><strong>Sem atualização automática.</strong> Uma versão nova é um novo download; os seus dados são mantidos.</span><span class="en"><strong>No automatic update.</strong> A new version is a new download; your data is kept.</span></li>
+        <li><span class="pt"><strong>Revisado pelo autor e por agentes de IA</strong>, não por um profissional de segurança.</span><span class="en"><strong>Reviewed by its author and by AI agents</strong>, not by a security professional.</span></li>
+      </ul>
+      <p class="fine" style="margin-top:22px"><a href="https://github.com/MateusCastro2203/trama/blob/main/SECURITY.md">SECURITY.md</a> · <a href="https://github.com/MateusCastro2203/trama#what-is-not-there-yet"><span class="pt">O que ainda falta</span><span class="en">What is not there yet</span></a></p>
+    </section>
+  </main>
+
+  <footer>
+    <span>Trama 1.0.0</span>
+    <a href="https://github.com/MateusCastro2203/trama">GitHub</a>
+    <a href="https://github.com/MateusCastro2203/trama/blob/main/LICENSE">MIT</a>
+    <a href="https://github.com/MateusCastro2203/trama/blob/main/CHANGELOG.md">Changelog</a>
+    <span class="pt">Projeto pessoal de estudo. Sem vínculo com a Anthropic.</span><span class="en">A personal study project. Not affiliated with Anthropic.</span>
+  </footer>
+</div>
+<script>
+  // The language is a choice kept on this device; the first visit follows the browser.
+  (function () {
+    var root = document.documentElement;
+    var saved = null;
+    try { saved = localStorage.getItem('trama-lang'); } catch (e) {}
+    var lang = saved || ((navigator.language || 'pt').toLowerCase().indexOf('pt') === 0 ? 'pt' : 'en');
+    function apply(next) {
+      root.dataset.lang = next;
+      root.lang = next === 'pt' ? 'pt-BR' : 'en';
+      document.title = next === 'pt' ? 'Trama — um time de bots no seu Mac, com você aprovando o que importa' : 'Trama — a team of bots on your Mac, with you approving what matters';
+      document.querySelectorAll('.lang button').forEach(function (button) { button.setAttribute('aria-pressed', String(button.dataset.set === next)); });
+    }
+    apply(lang);
+    document.querySelectorAll('.lang button').forEach(function (button) {
+      button.addEventListener('click', function () { apply(button.dataset.set); try { localStorage.setItem('trama-lang', button.dataset.set); } catch (e) {} });
+    });
+  })();
+</script>
+</body>
+</html>
