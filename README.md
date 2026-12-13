@@ -11,9 +11,13 @@ model of your choice (subscription CLIs such as `claude`, `codex`, `grok`).
 Built in stages to learn the architecture; see the design in
 [`docs/specs`](docs/specs/2026-12-10-bots-plataforma-design.md).
 
-**Current state: stages 1 to 24** (stage 5, a second engine, is on hold). The app
-runs from the repository or as an installed `Trama.app`. It is not a v1 yet:
-see [What is not there yet](#what-is-not-there-yet).
+**Current state: stages 1 to 25** (stage 5, a second engine, is on hold). For
+macOS. Download the app from the
+[releases](https://github.com/MateusCastro2203/trama/releases) or run it from
+the repository. Read [What is not there yet](#what-is-not-there-yet) and
+[SECURITY.md](SECURITY.md) before you give a bot the `shell` connector.
+
+![The approval card of a shell command, showing the script it would run](docs/screenshots/approval-script.png)
 
 What it does today:
 
@@ -25,7 +29,29 @@ What it does today:
 - Anything that deletes, leaves the app, or runs a command waits for your approval.
 - Everything stays in files on this computer. No server, no telemetry.
 
-## Run
+## Download
+
+1. From the [releases](https://github.com/MateusCastro2203/trama/releases),
+   take `Trama-<version>-arm64.dmg` (Apple chip) or `-x64.dmg` (Intel).
+2. Open it and drag Trama into Applications.
+3. The app has no Apple signature, so the first open is refused. Open it
+   once, close the warning, then go to System Settings → Privacy & Security
+   and choose **Open Anyway**. To be sure the file is the one published,
+   compare `shasum -a 256 Trama-*.dmg` with the release notes.
+4. Trama runs bots on the `claude` CLI, which is not inside the app:
+   [install it](https://claude.com/claude-code) and log in
+   with your subscription (`claude`, then `/login`). No API key is used.
+   Settings → AI shows whether the app found it.
+
+There is no automatic update: a new version is a new download. Your bots and
+conversations stay in `~/.trama` and are kept.
+
+| | |
+|---|---|
+| ![A page a bot wants to read, with its exact address](docs/screenshots/approval-page.png) | ![Replacing a note shows the note as it is](docs/screenshots/approval-note.png) |
+| ![The import preview shows each bot's instructions](docs/screenshots/import-preview.png) | |
+
+## Run from the repository
 
 Requires Node 25+ and pnpm.
 
@@ -136,11 +162,14 @@ only the app's shell has.
 
 ```bash
 pnpm package    # builds out/Trama-darwin-<arch>/Trama.app
+pnpm dmg        # out/Trama-<version>-<arch>.dmg, and prints its SHA-256
+TRAMA_ARCH=x64 pnpm package && TRAMA_ARCH=x64 pnpm dmg   # for an Intel Mac
 ```
 
 Copy `Trama.app` to `/Applications` (or `~/Applications`) and open it with a
-double click. It is built for the machine that ran the command: no Apple
-signature, no notarization, no installer, no automatic update.
+double click. No Apple signature, no notarization, no automatic update: an
+app built here opens at once on this Mac; one that was downloaded needs
+**Open Anyway** the first time (see [Download](#download)).
 
 - The app carries the core inside it (one file, run on the app's own binary)
   and needs neither `node` nor the repository once built. The `claude` CLI is
@@ -476,8 +505,8 @@ src/core           events, bus, NDJSON store, fold (events → screen state)
 
 - **A second engine.** Everything runs on the `claude` CLI.
 - **Scheduling.** Bots act only when you write to them.
-- **An installer.** The app is built on your machine, for macOS, with no Apple
-  signature.
+- **An Apple signature and automatic updates.** The download is a disk image
+  with no signature from Apple; a new version is a new download. macOS only.
 - **A general web search.** `web` reads pages and searches Wikipedia.
 - **A chosen folder for `files`.** It works in the workspace only; anything
   else goes through `shell`, with approval.

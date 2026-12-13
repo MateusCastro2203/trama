@@ -45,7 +45,8 @@ TRAMA_LIVE=1 pnpm test tests/gateway/gateway.live.test.ts   # real claude CLI, s
 TRAMA_LIVE=1 pnpm test tests/gateway/group.live.test.ts     # two bots in one thread, two haiku turns
 pnpm compare-team    # real claude CLI, 7 turns on fable: spends quota
 pnpm build:core      # the core as one file: dist/core/main.mjs
-pnpm package         # out/Trama-darwin-<arch>/Trama.app (macOS, this machine only)
+pnpm package         # out/Trama-darwin-<arch>/Trama.app (TRAMA_ARCH=x64 for Intel)
+pnpm dmg             # out/Trama-<version>-<arch>.dmg + SHA-256, from the packaged app
 TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens the real app, isolated
 ```
 

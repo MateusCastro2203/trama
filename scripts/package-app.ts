@@ -17,7 +17,13 @@ if (process.platform !== 'darwin') {
 }
 
 // 0. The app of an earlier run goes first: if a step below fails, nothing old is left looking current.
-rmSync(join(out, `Trama-darwin-${process.arch}`), { recursive: true, force: true });
+// TRAMA_ARCH=x64 builds for an Intel Mac from an Apple one (and the other way round).
+const arch = (process.env.TRAMA_ARCH ?? process.arch) as 'arm64' | 'x64';
+if (arch !== 'arm64' && arch !== 'x64') {
+  console.error(`package-app: unknown architecture ${arch}`);
+  process.exit(1);
+}
+rmSync(join(out, `Trama-darwin-${arch}`), { recursive: true, force: true });
 
 // 1. The two things that are built: the window and the core in one file.
 run('pnpm', ['build:web']);
@@ -37,7 +43,7 @@ const [folder] = await packager({
   appBundleId: 'dev.trama.app',
   icon: join(root, 'desktop/icon.icns'),
   platform: 'darwin',
-  arch: process.arch as 'arm64' | 'x64',
+  arch,
   electronVersion,
   asar: false,
   prune: false,
