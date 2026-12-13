@@ -8,30 +8,37 @@
 // changed, removed or added while the person was reading means the call does
 // not run.
 //
-// What this does not do: read a shell. It only finds names. A file reached
-// through a variable, a script that imports another, a `make` that reads its
+// What this does not do: read a shell. It only finds names (and the files a
+// `*.py` in the last part of a name takes). A file reached through a variable, a script that imports another, a `make` that reads its
 // Makefile unnamed: none of those is seen. The command itself stays on the
 // card, as before.
 
 import { createHash } from 'node:crypto';
-import { readFile, realpath, stat } from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { APPROVAL_SCRIPT_MAX_CHARS, APPROVAL_SCRIPTS_MAX, type ApprovalScript } from '../core/events.ts';
 
 export const SCRIPT_MAX_CHARS = APPROVAL_SCRIPT_MAX_CHARS;
-const MAX_TOKENS = 400;
-const MAX_TOKEN_CHARS = 1_000;
+// More than a command the shell connector accepts can hold: reaching either is a refusal, never a partial look.
+const MAX_WORDS = 2_000;
+const MAX_FOLDERS = 16;
+const MAX_FOLDER_ENTRIES = 2_000;
 
 /** What to show on the card, or why the call cannot go on. */
 export type Inspection = { scripts: ApprovalScript[] } | { refuse: string };
 export type Inspector = (server: string, tool: string, args: unknown) => Promise<Inspection>;
 
-const SEPARATORS = new Set([' ', '\t', '\n', '\r', ';', '&', '|', '(', ')', '<', '`', '$', '{', '}', '=', ',']);
+const SEPARATORS = new Set([' ', '\t', '\n', '\r', ';', '&', '|', '(', ')', '<', '`', '$', '{', '}']);
+/** Characters a text can hold that draw nothing, move the cursor or break a line for an interpreter but not on the card. */
+const MISLEADING = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u2028\u2029]|\r(?!\n)/;
+const GLOB = /[*?[]/;
 
 /**
  * The words of a command line that could be file names. Not a shell parser:
- * it cuts at spaces and at the signs that join commands, and drops the word
- * after `>`, which is where a command writes, not what it runs.
+ * it cuts at spaces and at the signs that join commands, reads `\x` as x, and
+ * drops the word after `>`, which is where a command writes, not what it runs
+ * (`<>` reads, so its word stays).
  * `quotes`: keep what is inside quotes as one word.
  */
 function wordsOf(command: string, quotes: boolean): string[] {
@@ -39,6 +46,8 @@ function wordsOf(command: string, quotes: boolean): string[] {
   let word = '';
   let quote: string | null = null;
   let isOutput = false;
+  let escaped = false;
+  let previous = '';
   const flush = () => {
     if (word === '') return;
     if (!isOutput) words.push(word);
@@ -46,7 +55,12 @@ function wordsOf(command: string, quotes: boolean): string[] {
     word = '';
   };
   for (const char of command) {
-    if (quote !== null) {
+    if (escaped) {
+      escaped = false;
+      // A backslash before a line end joins the two lines.
+      if (char !== '\n') word += char;
+    } else if (char === '\\' && quote !== "'") escaped = true;
+    else if (quote !== null) {
       if (char === quote) quote = null;
       else word += char;
     } else if (char === "'" || char === '"') {
@@ -54,12 +68,47 @@ function wordsOf(command: string, quotes: boolean): string[] {
       else flush();
     } else if (char === '>') {
       flush();
-      isOutput = true;
+      isOutput = previous !== '<';
     } else if (SEPARATORS.has(char)) flush();
     else word += char;
+    previous = char;
   }
   flush();
   return words;
+}
+
+/** A word and the names that may be glued inside it: `--file=x`, `-fx`, `a.jar:.`, `@x`, `a,b`. */
+function namesIn(word: string): string[] {
+  const names = [word, ...word.split(/[:@=,]/)];
+  if (/^-[^-]/.test(word)) names.push(word.slice(2));
+  for (const name of [...names]) {
+    if (name.startsWith('~+/')) names.push(name.slice(3));
+    else if (name.startsWith('~/')) names.push(join(homedir(), name.slice(2)));
+  }
+  return names.filter((name) => name !== '' && !name.includes('\0'));
+}
+
+/** `*.py` as a test for one file name. Only `*`, `?` and `[...]`; a name starting with a dot is not matched, as in a shell. */
+function globTest(pattern: string): (name: string) => boolean {
+  let source = '';
+  for (let i = 0; i < pattern.length; i += 1) {
+    const char = pattern[i]!;
+    const close = char === '[' ? pattern.indexOf(']', i + 2) : -1;
+    if (char === '*') source += '.*';
+    else if (char === '?') source += '.';
+    else if (close > 0) {
+      const body = pattern.slice(i + 1, close).replace(/\\/g, '\\\\').replace(/^!/, '^');
+      source += `[${body}]`;
+      i = close;
+    } else source += char.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  let test: RegExp;
+  try {
+    test = new RegExp(`^${source}$`, 's');
+  } catch {
+    return () => false;
+  }
+  return (name) => !name.startsWith('.') && test.test(name);
 }
 
 export function createShellInspector(options: { workspace: string; server?: string; tool?: string }): Inspector {
@@ -80,22 +129,43 @@ export function createShellInspector(options: { workspace: string; server?: stri
     }
     const inside = (path: string) => path.startsWith(root + sep);
     const real = async (path: string) => realpath(path).catch(() => null);
+    const isFolder = async (path: string) => (await stat(path).catch(() => null))?.isDirectory() === true;
     const start = typeof cwd === 'string' && isAbsolute(cwd) ? ((await real(cwd)) ?? root) : root;
+    const tooMuch = { refuse: 'refused: this command is too long in words or folders for what it would run to be checked. Put it in a script file and run the script.' };
 
-    const words = [...new Set([...wordsOf(command, true), ...wordsOf(command, false)])].filter((word) => word.length <= MAX_TOKEN_CHARS && !word.includes('\0')).slice(0, MAX_TOKENS);
-    // A word may be meant from where the command starts, or from a folder the command names (`cd sub && node x.mjs`).
+    const words = [...new Set([...wordsOf(command, true), ...wordsOf(command, false)])];
+    if (words.length > MAX_WORDS) return tooMuch;
+    const names = [...new Set(words.flatMap(namesIn))];
+
+    // A name may be meant from where the command starts, or from a folder the command names
+    // (`cd sub && node x.mjs`), which may itself be meant from another one (`cd sub && cd ..`).
     const bases = [start];
-    for (const word of words) {
-      const folder = await real(isAbsolute(word) ? word : join(start, word));
-      if (folder !== null && (folder === root || inside(folder)) && !bases.includes(folder) && (await stat(folder)).isDirectory()) bases.push(folder);
+    for (const name of names) {
+      for (const base of isAbsolute(name) ? [''] : [...bases]) {
+        const folder = await real(base === '' ? name : join(base, name));
+        if (folder !== null && (folder === root || inside(folder)) && !bases.includes(folder) && (await isFolder(folder))) bases.push(folder);
+      }
+      if (bases.length > MAX_FOLDERS) return tooMuch;
     }
 
     const found = new Set<string>();
-    for (const word of words) {
-      for (const base of isAbsolute(word) ? [''] : bases) {
-        // The real path: a link out of the workspace is a file outside it, which a bot cannot write without an approved command.
-        const path = await real(base === '' ? word : join(base, word));
-        if (path !== null && inside(path) && (await stat(path)).isFile()) found.add(path);
+    // The real path: a link out of the workspace is a file outside it, which a bot cannot write without an approved command.
+    const take = async (path: string) => {
+      const file = await real(path);
+      if (file !== null && inside(file) && (await stat(file).catch(() => null))?.isFile() === true) found.add(file);
+    };
+    for (const name of names) {
+      for (const base of isAbsolute(name) ? [''] : bases) {
+        const path = base === '' ? name : join(base, name);
+        await take(path);
+        if (!GLOB.test(basename(path))) continue;
+        // `*.py`: every file of that folder the pattern takes, as the shell would hand them to the program.
+        const folder = await real(dirname(path));
+        if (folder === null || !(folder === root || inside(folder))) continue;
+        const entries = await readdir(folder).catch(() => [] as string[]);
+        if (entries.length > MAX_FOLDER_ENTRIES) return tooMuch;
+        const matches = globTest(basename(path));
+        for (const entry of entries) if (matches(entry)) await take(join(folder, entry));
       }
     }
 
@@ -115,7 +185,8 @@ export function createShellInspector(options: { workspace: string; server?: stri
       } catch {
         return cannot('not text');
       }
-      if (text.includes('\0')) return cannot('not text');
+      // A lone carriage return or a line separator starts a new line for Python or JavaScript and none on the card.
+      if (MISLEADING.test(text)) return cannot('it has control characters, so it could read differently from how it runs');
       if (text.length > SCRIPT_MAX_CHARS) return cannot(`longer than ${SCRIPT_MAX_CHARS} characters`);
       scripts.push({ path, sha256: createHash('sha256').update(bytes).digest('hex'), text });
     }

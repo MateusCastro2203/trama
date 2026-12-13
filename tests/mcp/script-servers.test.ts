@@ -89,6 +89,14 @@ describe('files', () => {
     expect((await server.call('read_file', { path: 'bin.dat' })).text).toMatch(/not text/);
     expect(await readdir(ws())).toEqual(['bin.dat', 'huge.txt']);
   });
+
+  test('two edits of one file at the same time both land', async () => {
+    const server = start();
+    await server.call('write_file', { path: 'two.txt', text: 'AAA BBB' });
+    const answers = await Promise.all([server.call('edit_file', { path: 'two.txt', old_text: 'AAA', new_text: 'first' }), server.call('edit_file', { path: 'two.txt', old_text: 'BBB', new_text: 'second' })]);
+    expect(answers.map((answer) => answer.isError)).toEqual([false, false]);
+    expect((await server.call('read_file', { path: 'two.txt' })).text).toContain('first second');
+  });
 });
 
 describe('shell', () => {
@@ -97,6 +105,10 @@ describe('shell', () => {
   test('a command runs in the workspace by default and answers with its exit code and what it printed', async () => {
     const server = start();
     expect(await server.toolNames()).toEqual(['run_command']);
+    // A real model gave its own working folder as cwd, and the script it had just written was not there.
+    const [tool] = (await server.request('tools/list')).result.tools as { description: string; inputSchema: { properties: { cwd: { description: string } } } }[];
+    expect(tool!.inputSchema.properties.cwd.description).toMatch(/Leave it out/);
+    expect(tool!.inputSchema.properties.cwd.description).toMatch(/not your own working folder/);
     const answer = await server.call('run_command', { command: 'echo out; echo err 1>&2; pwd; exit 3' });
     expect(answer.isError).toBe(false);
     const lines = answer.text.split('\n');

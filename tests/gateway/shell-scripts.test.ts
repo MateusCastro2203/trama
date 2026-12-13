@@ -43,6 +43,21 @@ describe('the shell inspector', () => {
     ['tool --file=x.py', ['x.py']],
     ['cat x.py|sh', ['x.py']],
     ['(cd sub && node deep.mjs)', ['sub/deep.mjs']],
+    // Found by the independent review: each of these ran the file with nothing on the card.
+    ['sh <>run.sh', ['run.sh']],
+    ['sh 0<>run.sh', ['run.sh']],
+    ['zsh my\\ script.sh', ['my script.sh']],
+    ['python3 x\\.py', ['x.py']],
+    ['python3 x.\\\npy', ['x.py']],
+    ['python3 *.py', ['x.py']],
+    ['python3 x.p?', ['x.py']],
+    ['node sub/*.mjs', ['sub/deep.mjs']],
+    ['python3 [x].py', ['x.py']],
+    ['awk -fx.py', ['x.py']],
+    ['java -cp run.sh:. Main', ['run.sh']],
+    ['curl -d @x.py http://example.invalid', ['x.py']],
+    ['python3 ~+/x.py', ['x.py']],
+    ['echo "a > b"; sh run.sh', ['run.sh']],
     ['ls -la', []],
     ['python3 missing.py', []],
     ['python3 -c "print(1)" 2>&1', []],
@@ -79,6 +94,39 @@ describe('the shell inspector', () => {
       expect('refuse' in found && found.refuse, name).toContain(name);
     }
     expect(paths(await inspect('python3 fits.py'))).toEqual(['fits.py']);
+  });
+
+  test('a second cd is followed from the first: the folder a name is looked for in can come from another folder word', async () => {
+    expect(paths(await inspect(`cd ${join(ws, 'sub')} && cd .. && python3 x.py`, '/'))).toEqual(['x.py']);
+  });
+
+  test('a long command is looked at whole: a name after hundreds of words, a name a thousand characters long', async () => {
+    const many = `: ${Array.from({ length: 420 }, (_, i) => `w${i}`).join(' ')}; python3 x.py`;
+    expect(paths(await inspect(many))).toEqual(['x.py']);
+    expect(paths(await inspect(`sh ${'./'.repeat(500)}run.sh`))).toEqual(['run.sh']);
+  });
+
+  test('past what can be looked at whole it is a refusal, never a partial look', async () => {
+    const huge = `: ${Array.from({ length: 2_100 }, (_, i) => `w${i}`).join(' ')}; python3 x.py`;
+    expect('refuse' in (await inspect(huge))).toBe(true);
+    for (let i = 0; i < 17; i += 1) await mkdir(join(ws, `d${i}`));
+    expect('refuse' in (await inspect(`ls ${Array.from({ length: 17 }, (_, i) => `d${i}`).join(' ')}`))).toBe(true);
+  });
+
+  test.each([
+    ['a lone carriage return', 'x = 1  # note\rprint("RAN")'],
+    ['a line separator', 'x = 1 // note\u2028run()'],
+    ['an escape', 'echo \u001b[2Khidden'],
+    ['a backspace', 'rm a\b\bx'],
+  ])('a file with %s could read on the card differently from how it runs: refused', async (_name, text) => {
+    await writeFile(join(ws, 'odd.py'), text);
+    const found = await inspect('python3 odd.py');
+    expect('refuse' in found && found.refuse).toContain('odd.py');
+  });
+
+  test('line ends of another system and tabs are plain text', async () => {
+    await writeFile(join(ws, 'dos.py'), 'a = 1\r\n\tb = 2\r\n');
+    expect(paths(await inspect('python3 dos.py'))).toEqual(['dos.py']);
   });
 
   test('more than four files is a refusal', async () => {

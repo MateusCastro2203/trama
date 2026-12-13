@@ -110,7 +110,7 @@ serve({
       name: 'run_command',
       description:
         'Run a command line in a shell (zsh) on this computer, as the person. It starts in the workspace folder (where the files tools write) unless cwd says otherwise. Answers with the exit code and what was printed. Always waits for the person to approve: say in the conversation what the command is for.',
-      inputSchema: schema({ command: { type: 'string' }, cwd: { type: 'string', description: 'Absolute path of the folder to run in' }, timeout_seconds: { type: 'integer', description: '1 to 600; 60 when left out' } }, ['command']),
+      inputSchema: schema({ command: { type: 'string' }, cwd: { type: 'string', description: 'Leave it out to run in the workspace, where the files tools write: that is not your own working folder. Give it only to run somewhere else: the absolute path of an existing folder.' }, timeout_seconds: { type: 'integer', description: '1 to 600; 60 when left out' } }, ['command']),
       async run(args, signal) {
         const command = textArg(args, 'command', { max: MAX_COMMAND_CHARS });
         if (JSON.stringify(args).length > MAX_SHOWN_CHARS) throw new ToolError('refused: too long to be shown whole for approval. Save it as a script with write_file and run the script: the person is shown the script before it runs.');

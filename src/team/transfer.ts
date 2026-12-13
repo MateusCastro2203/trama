@@ -163,7 +163,7 @@ export async function importBots(file: TransferFile, deps: ImportDeps): Promise<
     const engines = deps.engines();
     const servers = deps.servers();
     const cut = bot.model.indexOf('/');
-    const modelHere = bot.model === AUTO_MODEL || (cut > 0 && (engines[bot.model.slice(0, cut)] ?? []).includes(bot.model.slice(cut + 1)));
+    const modelHere = bot.model === AUTO_MODEL || (cut > 0 && Object.hasOwn(engines, bot.model.slice(0, cut)) && engines[bot.model.slice(0, cut)]!.includes(bot.model.slice(cut + 1)));
     const mcpServers = [...new Set(bot.mcpServers)].filter((name) => servers.includes(name));
     const missingConnectors = [...new Set(bot.mcpServers)].filter((name) => !servers.includes(name));
     // An approval mark on something the bot no longer has would be refused by the registry.

@@ -96,4 +96,8 @@ TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens
 - `shell` has no command filter on purpose; its guard is `alwaysAsk`. It refuses a call whose JSON does not fit the approval card (`TOOL_INPUT_MAX_CHARS`): if that limit changes, change `MAX_SHOWN_CHARS` in `mcp-servers/shell.mjs`.
 - Before a sensitive `shell · run_command` waits, the gateway reads the workspace files the command names (`src/gateway/shell-scripts.ts`) and puts them on `tool.approval_needed` (`scripts`); after the approval it reads again and runs only if paths and hashes are the same. A file that does not fit is a refusal, never a cut. It finds names, it does not parse shell.
 - `tool.approval_needed` without `scripts` must stay valid: histories on disk have it.
+- The window token goes only to the built page's exact URL (`isAppUrl` in `desktop/runtime.mjs`), never to "any local file": a bot can write an HTML file.
+- `git` refuses a repository whose own configuration has `filter.*`, `gpg.*`, `include*` or `core.worktree`: the safe flags cannot switch those off.
+- `notebook · write_note` only creates; replacing is `replace_note`, in `alwaysAsk`.
+- `htmlToText` is one pass on purpose: a pattern that looks for the end of a tag from every `<` takes the square of the page's size.
 - The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).

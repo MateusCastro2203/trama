@@ -4,6 +4,7 @@
 
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 /**
  * How to start the core.
@@ -12,6 +13,24 @@ import { dirname, join } from 'node:path';
  * @param {{ packaged: boolean, execPath: string, root: string }} options
  * @returns {{ command: string, args: string[], env: Record<string, string> }}
  */
+/**
+ * Whether a page is the app's own: the only one that may get the window token,
+ * which is what approves a tool call. Not "any local file": a bot can write an
+ * HTML file in its workspace.
+ */
+export function isAppUrl(url, { dev, devUrl, builtPage }) {
+  if (dev) return url.startsWith(`${devUrl}/`);
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  parsed.hash = '';
+  parsed.search = '';
+  return parsed.href === pathToFileURL(builtPage).href;
+}
+
 export function coreCommand(options) {
   if (options.packaged) {
     return { command: options.execPath, args: [join(options.root, 'dist/core/main.mjs')], env: { ELECTRON_RUN_AS_NODE: '1' } };

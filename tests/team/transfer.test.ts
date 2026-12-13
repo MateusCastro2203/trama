@@ -121,6 +121,13 @@ describe('importBots', () => {
     expect(result.changed).toEqual([{ name: 'Tars', missingConnectors: ['files'], modelReplaced: null }]);
   });
 
+  test.each(['constructor/x', '__proto__/x', 'toString/call'])('a model named after something every object has (%s) is just a model this computer does not have', async (model) => {
+    const { deps, bots } = home();
+    const result = await importBots(fileOf([bot('tars', { model })]), deps);
+    expect(bots[0]!.model).toBe('auto');
+    expect(result.changed).toEqual([{ name: 'Tars', missingConnectors: [], modelReplaced: model }]);
+  });
+
   test('a model this computer does not have becomes automatic, and engines it does not have are dropped', async () => {
     const { deps, bots } = home();
     const result = await importBots(fileOf([bot('tars', { model: 'other/big', allowedEngines: ['other', 'claude'] })]), deps);

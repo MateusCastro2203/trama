@@ -14,8 +14,8 @@
   },
   "notebook": {
     "description": {
-      "pt": "Suas notas em Markdown, na pasta de dados: lista, lê, escreve e apaga (apagar sempre pede aprovação).",
-      "en": "Your Markdown notes, in the data folder: lists, reads, writes and deletes (deleting always asks first)."
+      "pt": "Suas notas em Markdown, na pasta de dados: lista, lê, cria e acrescenta. Substituir o texto de uma nota ou apagá-la sempre pede aprovação.",
+      "en": "Your Markdown notes, in the data folder: lists, reads, creates and adds. Replacing a note's text or deleting it always asks first."
     },
     "command": "node",
     "args": [
@@ -25,6 +25,7 @@
       "NOTEBOOK_DIR": "home:notebook"
     },
     "alwaysAsk": [
+      "replace_note",
       "delete_note"
     ]
   },

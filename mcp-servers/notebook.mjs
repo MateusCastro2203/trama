@@ -28,10 +28,13 @@ serve({
     },
     {
       name: 'write_note',
-      description: 'Create a note, or replace the whole text of an existing one.',
+      description: 'Create a new note. A note that already exists is not touched: add to it with append_note, or replace it with replace_note.',
       inputSchema: schema({ name, text: { type: 'string' } }, ['name', 'text']),
       async run(args) {
-        await folder.write(args.name, textArg(args, 'text', { min: 0, max: MAX_NOTE_CHARS }));
+        const text = textArg(args, 'text', { min: 0, max: MAX_NOTE_CHARS });
+        await folder.write(args.name, text, { only: 'new' }).catch((error) => {
+          throw error instanceof ToolError && error.message === 'already exists' ? new ToolError('this note already exists: add to it with append_note, or replace it with replace_note') : error;
+        });
         return `saved ${args.name}`;
       },
     },
@@ -52,6 +55,15 @@ serve({
         if (before.length + text.length + 1 > MAX_NOTE_CHARS) throw new ToolError('the note would be too long');
         await folder.write(args.name, (before === '' || before.endsWith('\n') ? '' : '\n') + text, { append: true });
         return `added to ${args.name}`;
+      },
+    },
+    {
+      name: 'replace_note',
+      description: 'Replace the whole text of a note that exists: what it said is lost. Always waits for the person to approve.',
+      inputSchema: schema({ name, text: { type: 'string' } }, ['name', 'text']),
+      async run(args) {
+        await folder.write(args.name, textArg(args, 'text', { min: 0, max: MAX_NOTE_CHARS }), { only: 'existing' });
+        return `replaced ${args.name}`;
       },
     },
     {

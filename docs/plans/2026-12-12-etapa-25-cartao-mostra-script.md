@@ -34,9 +34,28 @@ Um bot com `files` escreve `x.py` na workspace sem aprovação e pede `python3 x
 
 - **Não lê shell.** Só acha nomes escritos no comando. Não vê: script que importa outro, `make`/`npm run` (leem arquivo sem citá-lo), caminho montado com variável, `python3 -m pacote`, uma pasta passada como argumento.
 - **Arquivo de dados grande citado no comando é recusado** (`python3 analisa.py dados.csv` com `dados.csv` de mais de 8.000 caracteres na workspace). O preço de não cortar. A mensagem diz ao modelo para tirar o dado da linha de comando ou da workspace.
-- Entre a segunda leitura e o início do comando ainda há um instante. Ficou de milissegundos, não de minutos.
+- **A conferência vale para o instante em que o comando começa, não para o comando inteiro.** `sleep 60; python3 x.py` lê `x.py` um minuto depois da conferência. Para trocar o arquivo nesse intervalo é preciso um segundo escritor: outro bot em outra conversa, ou um processo deixado por um comando anterior. O `sleep` aparece no cartão. Fechar isso pede rodar uma cópia conferida dos arquivos, que não foi feito.
+- **O comando começa na pasta onde os bots escrevem.** `python3 -m json.tool` ou `python3 -c 'import csv'` carregam um `json.py`/`csv.py` da workspace sem citá-lo. Mesma família do `make` e do import, mas alcança nomes da biblioteca padrão.
 - Um link dentro da workspace que aponta para fora não é mostrado (conta como arquivo de fora).
 - Só o `shell` embutido. Um conector de terminal adicionado pela pessoa não passa por isso.
 - Teste com o `claude` real não foi refeito nesta etapa.
-- Sem revisão por outro agente: é a etapa seguinte.
+- Um arquivo com caractere de controle (retorno de carro sozinho, separador de linha, escape) é recusado: seria lido no cartão diferente de como roda.
+
+## Revisão independente (mesmo dia)
+
+Um revisor sem o contexto do autor atacou o inspetor e achou comandos comuns que rodavam o arquivo sem mostrá-lo. Corrigidos, cada um com teste visto falhar:
+
+| Achado | Exemplo | Correção |
+|---|---|---|
+| `<>` tratado como saída | `sh <>x.sh` | só `>` sem `<` antes é saída |
+| Barra invertida ignorada | `python3 my\ script.py`, `x\.py` | `\x` é lido como `x` |
+| Corte calado de palavras | 400 palavras, palavra de 1.000 caracteres | sem corte; acima do que cabe, recusa |
+| Curinga | `python3 *.py`, `x.p?` | o último trecho do nome é casado com a pasta |
+| Nome colado | `awk -fx.awk`, `a.jar:.`, `curl -d @x.py` | pedaços entre `:`, `@`, `=`, `,` e depois de `-f` também são procurados |
+| `~+/x.py`, `~/…` | | resolvidos |
+| Segundo `cd` | `cd sub && cd .. && python3 x.py` com `cwd` fora | pastas citadas valem como ponto de partida umas das outras |
+| Texto que engana | `# nota\rprint("RAN")` | recusa |
+| Caixa do script com rolagem | | sem limite de altura: tudo à vista |
+
+Continua fora: `node x` (o programa acrescenta `.js`), chaves (`x.{py,txt}`), curinga no meio do caminho (`*/x.py`), e tudo o que já estava nas ressalvas.
 - A nota de aprendizado da etapa é do Mateus, com as próprias palavras.

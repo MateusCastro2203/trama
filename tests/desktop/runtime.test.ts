@@ -2,7 +2,33 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { appendLog, coreCommand, enginePath, ENGINE_DIRS } from '../../desktop/runtime.mjs';
+import { appendLog, coreCommand, enginePath, ENGINE_DIRS, isAppUrl } from '../../desktop/runtime.mjs';
+
+describe('isAppUrl: the only page that may get the window token', () => {
+  const built = { dev: false, devUrl: 'http://127.0.0.1:5173', builtPage: '/Apps/My Apps/Trama.app/Contents/Resources/app/web/dist/index.html' };
+  test('the built page, with or without a fragment or a query', () => {
+    expect(isAppUrl('file:///Apps/My%20Apps/Trama.app/Contents/Resources/app/web/dist/index.html', built)).toBe(true);
+    expect(isAppUrl('file:///Apps/My%20Apps/Trama.app/Contents/Resources/app/web/dist/index.html#/settings', built)).toBe(true);
+    expect(isAppUrl('file:///Apps/My%20Apps/Trama.app/Contents/Resources/app/web/dist/index.html?x=1', built)).toBe(true);
+  });
+  test.each([
+    'file:///Users/me/Library/Application%20Support/Trama/workspace/page.html',
+    'file:///Apps/My%20Apps/Trama.app/Contents/Resources/app/web/dist/other.html',
+    'file:///Apps/My%20Apps/Trama.app/Contents/Resources/app/web/dist/index.html/../../x.html',
+    'http://127.0.0.1:5173/',
+    'https://example.com/',
+    '',
+    'not a url',
+  ])('not %s', (url) => {
+    expect(isAppUrl(url, built)).toBe(false);
+  });
+  test('in development, only the development server', () => {
+    const dev = { ...built, dev: true };
+    expect(isAppUrl('http://127.0.0.1:5173/', dev)).toBe(true);
+    expect(isAppUrl('http://127.0.0.1:5173.evil.example/', dev)).toBe(false);
+    expect(isAppUrl('file:///Apps/My%20Apps/Trama.app/Contents/Resources/app/web/dist/index.html', dev)).toBe(false);
+  });
+});
 
 describe('coreCommand', () => {
   test('packaged: the app runs its own bundled core as Node', () => {

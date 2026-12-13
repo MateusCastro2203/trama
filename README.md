@@ -45,14 +45,14 @@ A bot only acts through connectors. With none, it can only write text.
 
 | Connector | What a bot can do | Always asks first |
 |---|---|---|
-| `notebook` | list, read, write and delete Markdown notes | deleting |
+| `notebook` | list, read, create, add to, replace and delete Markdown notes | replacing, deleting |
 | `tasks` | add, complete, list and remove to-dos | removing |
 | `tables` | read, filter and sum CSV files; write a new one | writing |
 | `clock` | date, time and zone; add days; count working days (Monday to Friday, no holidays) | nothing |
 | `clipboard` | read and write the Mac clipboard | both |
 | `notify` | show a system notification with a short text | nothing |
 | `open` | open an http(s) link, a file or a folder in its usual program | always |
-| `git` | status, log and diff of a repository; changes nothing | all three |
+| `git` | status, log and diff of a repository; changes nothing; refuses a repository whose own configuration names a filter, a signature program, another work folder or an included file | all three |
 | `web` | read a public page as text; search Wikipedia | nothing |
 | `files` | list, read, write, edit and delete files in the workspace folder | deleting |
 | `shell` | run a command line in the terminal, as you | always |
@@ -72,8 +72,9 @@ A bot only acts through connectors. With none, it can only write text.
   another one appears between your approval and the run, the command does not
   run. A file that does not fit whole on the card (8000 characters, 4 files)
   is refused, never cut.
-- **What that does not see.** Only names written in the command, and only
-  files of the workspace. A script that imports another, a `make` that reads
+- **What that does not see.** Only names written in the command (and what a
+  `*.py` takes), and only files of the workspace. The check is made when the
+  command starts: `sleep 60; python3 x.py` reads the file a minute later. A script that imports another, a `make` that reads
   its Makefile, a path built from a variable: not shown. The shown script is
   where you would see the import. Files outside the workspace are not read: a
   bot cannot write there without a command you approved.
@@ -478,14 +479,30 @@ src/core           events, bus, NDJSON store, fold (events → screen state)
 - **A general web search.** `web` reads pages and searches Wikipedia.
 - **A chosen folder for `files`.** It works in the workspace only; anything
   else goes through `shell`, with approval.
-- **An independent review.** The settings and the built-in connectors
-  (stages 15 to 24) were not reviewed by anyone but their author.
+- **A human review.** Stages 15 to 25 were read once by two other AI agents
+  with no part in writing them (connectors; approval path, import, window).
+  What they found and judged important was fixed, each with a test. Left as
+  it is, by choice or for later:
+  - `web · fetch_page` asks for no approval: a bot that reads your notes and
+    a hostile page can send text out in an address. Tick "ask first" for
+    `web` on a bot that also reads private things.
+  - `files` writes and replaces in the workspace with no approval, and has no
+    limit on how many files.
+  - A call too long for the card (`write_table`, `write_clipboard`) is shown
+    cut, with a warning, not refused.
+  - The import preview does not show a bot's instructions.
+  - An export holds a connector's arguments whole: a secret given as an
+    argument, not as a variable, goes into the file.
+  - `open` will open an `.html` a bot wrote, after you approve.
 
 What was tried for real, on the `claude` CLI with the cheapest model, in an
 isolated data folder: a bot wrote a script and ran it after approval; a
 coordinator had one bot search and read the web, another save a note and add a
 task with a date counted in working days, and showed a system notice. That run
 found one defect, fixed since (`web` did not accept the certificate of a
-network that inspects traffic). `clipboard`, `open`, `git`, `tables` and the
-deleting tools were not part of it.
+network that inspects traffic). A second run covered `git`, `tables`, the
+deleting tools (one denied, the others approved), `clipboard`, `open` (a
+folder and a file; the link was denied) and a script changed while its
+approval waited, which did not run. It found one more defect, fixed since:
+the model gave its own working folder as `cwd`.
 

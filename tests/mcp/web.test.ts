@@ -19,6 +19,20 @@ describe('isPublicAddress', () => {
 });
 
 describe('htmlToText', () => {
+  // Each of these took tens of seconds at 200 KB: a page could hold the web server's only thread.
+  test.each([['<'], ['<p '], ['<!--'], ['<script'], ['<script>'], ['</p'], ['&'], ['<a href="']])('a page of %s repeated is read in time proportional to its size', (piece) => {
+    const started = Date.now();
+    htmlToText(piece.repeat(Math.ceil(400_000 / piece.length)));
+    expect(Date.now() - started).toBeLessThan(1_500);
+  });
+
+  test('a comment or a script never closed hides the rest; a lone < is text', () => {
+    expect(htmlToText('<p>a</p><!-- b <p>c</p>')).toBe('a');
+    expect(htmlToText('<p>a</p><SCRIPT>x()</script ><p>b</p><script>never')).toBe('a\n\nb');
+    expect(htmlToText('1 < 2 and done')).toBe('1 < 2 and done');
+    expect(htmlToText('<!DOCTYPE html><p>a<br>b</p>')).toBe('a\nb');
+  });
+
   test('keeps the words, drops scripts, styles and tags, breaks lines at blocks, reads entities', () => {
     const html = '<html><head><title>T&iacute;tulo</title><style>p{color:red}</style><script>alert("x")</script></head><body><h1>Um &amp; dois</h1><p>Linha   com\n espa&ccedil;os&nbsp;e <a href="/x">link</a>.</p><ul><li>a</li><li>b &#233; &#x41;</li></ul><!-- hidden --><noscript>no</noscript><svg><text>svg</text></svg></body></html>';
     expect(htmlToText(html)).toBe('Título\n\nUm & dois\n\nLinha com espaços e link.\n\na\nb é A');

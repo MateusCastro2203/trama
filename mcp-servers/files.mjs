@@ -4,7 +4,7 @@
 // there need no approval, because nothing outside that folder can be reached:
 // see lib/tree.mjs. The shell server starts its commands in the same folder.
 
-import { intArg, requiredEnv, schema, serve, textArg, ToolError } from './lib/serve.mjs';
+import { intArg, requiredEnv, schema, serial, serve, textArg, ToolError } from './lib/serve.mjs';
 import { openTree } from './lib/tree.mjs';
 
 const MAX_READ_BYTES = 5_000_000;
@@ -18,6 +18,8 @@ async function readText(filePath) {
   if (bytes.subarray(0, 8_000).includes(0)) throw new ToolError('that file is not text');
   return bytes.toString('utf8');
 }
+
+const oneEdit = serial();
 
 serve({
   name: 'files',
@@ -59,7 +61,8 @@ serve({
       name: 'edit_file',
       description: 'Replace one exact piece of text in a file of the workspace. old_text must appear exactly once: give enough of the text around it.',
       inputSchema: schema({ path, old_text: { type: 'string' }, new_text: { type: 'string' } }, ['path', 'old_text', 'new_text']),
-      async run(args) {
+      // One edit at a time: an edit reads, changes and writes, and two at once would lose one.
+      run: (args) => oneEdit(async () => {
         const oldText = textArg(args, 'old_text', { max: MAX_WRITE_CHARS });
         const newText = textArg(args, 'new_text', { min: 0, max: MAX_WRITE_CHARS });
         const pieces = (await readText(args.path)).split(oldText);
@@ -70,7 +73,7 @@ serve({
         if (text.length > MAX_WRITE_CHARS) throw new ToolError('the file would be too long');
         await tree.write(args.path, text);
         return `edited ${args.path}`;
-      },
+      }),
     },
     {
       name: 'delete_file',

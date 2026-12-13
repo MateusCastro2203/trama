@@ -71,7 +71,7 @@ describe('the built-in catalog', () => {
     // What can destroy, leave the app or expose what was copied is never left to a bot's own marks.
     expect(catalog.clipboard!.alwaysAsk).toEqual(['read_clipboard', 'write_clipboard']);
     expect(catalog.open!.alwaysAsk).toEqual(['open_in_system']);
-    expect(catalog.notebook!.alwaysAsk).toEqual(['delete_note']);
+    expect(catalog.notebook!.alwaysAsk).toEqual(['replace_note', 'delete_note']);
     expect(catalog.tasks!.alwaysAsk).toEqual(['remove_task']);
     expect(catalog.tables!.alwaysAsk).toEqual(['write_table']);
     expect(catalog.shell!.alwaysAsk).toEqual(['run_command']);
@@ -90,6 +90,27 @@ describe('notebook', () => {
     expect((await server.call('list_notes')).text).toBe('ideias.md');
     expect((await server.call('read_note', { name: 'ideias.md' })).text).toBe('primeira');
     expect(await readFile(join(dir, 'nb/ideias.md'), 'utf8')).toBe('primeira');
+  });
+
+  test('write_note only creates: a note that exists is not replaced, emptied or shortened without the person', async () => {
+    const server = start();
+    await server.call('write_note', { name: 'diario.md', text: 'meu texto' });
+    for (const text of ['', 'outro']) {
+      const answer = await server.call('write_note', { name: 'diario.md', text });
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toMatch(/already exists/);
+    }
+    expect(await readFile(join(dir, 'nb/diario.md'), 'utf8')).toBe('meu texto');
+    expect(await server.toolNames()).toEqual(['list_notes', 'read_note', 'write_note', 'append_note', 'replace_note', 'delete_note']);
+  });
+
+  test('replace_note replaces the whole text of a note that exists, and only of one that exists', async () => {
+    const server = start();
+    await server.call('write_note', { name: 'a.md', text: 'antes' });
+    expect((await server.call('replace_note', { name: 'a.md', text: 'depois' })).isError).toBe(false);
+    expect(await readFile(join(dir, 'nb/a.md'), 'utf8')).toBe('depois');
+    expect((await server.call('replace_note', { name: 'nova.md', text: 'x' })).isError).toBe(true);
+    expect(await readdir(join(dir, 'nb'))).toEqual(['a.md']);
   });
 
   test('append adds to the end, on a new line, and creates the note when missing', async () => {
@@ -457,6 +478,26 @@ describe('git', () => {
     await server.call('git_status', { repo: repo() });
     await server.call('git_diff', { repo: repo() });
     await server.call('git_log', { repo: repo() });
+    expect(await readdir(dir)).not.toContain('ran');
+  });
+
+  test.each([
+    ['a filter', async (hook: string) => { await git('config', 'filter.x.clean', hook); await writeFile(join(repo(), '.gitattributes'), '* filter=x\n'); }],
+    ['a signature checker', async (hook: string) => { await git('config', 'log.showSignature', 'true'); await git('config', 'gpg.program', hook); }],
+    ['another work folder', async () => { await mkdir(join(dir, 'elsewhere')); await writeFile(join(dir, 'elsewhere/a.txt'), 'SECRET\n'); await git('config', 'core.worktree', join(dir, 'elsewhere')); }],
+    ['an included file', async () => { await writeFile(join(dir, 'more.cfg'), ''); await git('config', 'include.path', join(dir, 'more.cfg')); }],
+  ])('a repository that configures %s is refused before anything is read, and the answer says why', async (_name, arrange) => {
+    const hook = join(dir, 'hook.sh');
+    await writeFile(hook, `#!/bin/sh\ntouch "${join(dir, 'ran')}"\ncat\n`);
+    await chmod(hook, 0o755);
+    await arrange(hook);
+    const server = startServer('git.mjs');
+    for (const tool of ['git_status', 'git_diff', 'git_log']) {
+      const answer = await server.call(tool, { repo: repo() });
+      expect(answer.isError, tool).toBe(true);
+      expect(answer.text, tool).toMatch(/its own configuration/);
+      expect(answer.text, tool).not.toContain('SECRET');
+    }
     expect(await readdir(dir)).not.toContain('ran');
   });
 

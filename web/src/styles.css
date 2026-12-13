@@ -143,7 +143,7 @@ code { font: 0.86em var(--mono); color: var(--muted); }
 .approval-script { display: grid; gap: 6px; }
 .approval-script-name { margin: 0; font-size: 13px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .approval-script-name span { color: var(--muted); font: 12px var(--mono); }
-.approval-script .approval-input { max-height: 340px; overflow: auto; color: var(--ink); }
+.approval-script .approval-input { color: var(--ink); }
 .approval-warning, .approval-error { margin: 0; font-size: 13px; color: var(--danger); }
 .approval-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .approval-actions button { padding: 8px 18px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 15px; }

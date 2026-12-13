@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, Notification, session, shell } from 'electron';
 import { createLoginItem, createNotifier, createRevealer } from './extras.mjs';
 import { createMcpAdder } from './mcp-confirm.mjs';
-import { appendLog, coreCommand, enginePath } from './runtime.mjs';
+import { appendLog, coreCommand, enginePath, isAppUrl as isOwnPage } from './runtime.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BUILT_PAGE = join(ROOT, 'dist/web/index.html');
@@ -193,7 +193,7 @@ function createNotifierFor(window) {
 }
 
 function isAppUrl(url) {
-  return IS_DEV ? url.startsWith(`${DEV_URL}/`) : url.startsWith('file://');
+  return isOwnPage(url, { dev: IS_DEV, devUrl: DEV_URL, builtPage: BUILT_PAGE });
 }
 
 function createWindow() {

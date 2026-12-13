@@ -51,11 +51,18 @@ export async function openFolder(dir, extension) {
         await handle.close();
       }
     },
-    /** Creates or replaces. `append`: adds at the end instead. */
-    async write(name, text, { append = false } = {}) {
+    /** Creates or replaces. `append`: adds at the end instead. `only`: 'new' refuses a name that exists, 'existing' one that does not. */
+    async write(name, text, { append = false, only = null } = {}) {
       const path = pathOf(name);
-      if ((await kindOf(path)) === 'other') throw new ToolError('that name is taken by something that is not a plain file');
-      const handle = await openNoFollow(path, constants.O_WRONLY | constants.O_CREAT | (append ? constants.O_APPEND : constants.O_TRUNC));
+      const kind = await kindOf(path);
+      if (kind === 'other') throw new ToolError('that name is taken by something that is not a plain file');
+      if (only === 'new' && kind === 'file') throw new ToolError('already exists');
+      if (only === 'existing' && kind !== 'file') throw new ToolError('not found');
+      // O_EXCL: a file that appears between the look and the open is still not replaced.
+      const mode = only === 'new' ? constants.O_CREAT | constants.O_EXCL : only === 'existing' ? constants.O_TRUNC : constants.O_CREAT | (append ? constants.O_APPEND : constants.O_TRUNC);
+      const handle = await open(path, constants.O_WRONLY | constants.O_NOFOLLOW | mode, 0o600).catch((error) => {
+        throw new ToolError(error?.code === 'EEXIST' ? 'already exists' : 'not found');
+      });
       try {
         await handle.writeFile(text, 'utf8');
       } finally {

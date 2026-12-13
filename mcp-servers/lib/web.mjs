@@ -79,17 +79,55 @@ function decodeEntities(text) {
 }
 
 const BREAK = '\u0001';
+const TAG_NAME = /<(\/?)([A-Za-z][A-Za-z0-9]*)/y;
+const HIDDEN = new Set(['script', 'style', 'noscript', 'svg', 'template', 'iframe']);
+const BLOCKS = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'table', 'section', 'article', 'header', 'footer', 'main', 'nav', 'aside', 'blockquote', 'pre', 'title', 'tr', 'dl', 'form', 'figure', 'hr']);
+const LINE_ENDS = new Set(['li', 'dt', 'dd', 'td', 'th']);
 
 /** The words of an HTML page: no tag, script or style; a blank line between blocks. */
 export function htmlToText(html) {
-  const text = html
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(script|style|noscript|svg|template|iframe)\b[\s\S]*?<\/\1\s*>/gi, ' ')
-    // A line break in the source is only a space; the breaks that count come from the tags below.
-    .replace(/\s+/g, ' ')
-    .replace(/<\/?(p|div|h[1-6]|ul|ol|table|section|article|header|footer|main|nav|aside|blockquote|pre|title|tr|dl|form|figure|hr)\b[^>]*>/gi, BREAK)
-    .replace(/<(br|\/li|\/dt|\/dd|\/td|\/th)\b[^>]*>/gi, '\n')
-    .replace(/<[^>]*>/g, '');
+  // One pass, left to right. A pattern that looks for the end of every tag from
+  // every "<" takes the square of the page's size on a page made to do that.
+  let text = '';
+  let at = 0;
+  // A line break in the source is only a space; the breaks that count come from the tags.
+  const words = (from, to) => html.slice(from, to).replace(/\s+/g, ' ');
+  while (at < html.length) {
+    const open = html.indexOf('<', at);
+    if (open < 0) {
+      text += words(at);
+      break;
+    }
+    text += words(at, open);
+    if (html.startsWith('<!--', open)) {
+      const close = html.indexOf('-->', open + 4);
+      if (close < 0) break;
+      text += ' ';
+      at = close + 3;
+      continue;
+    }
+    const end = html.indexOf('>', open);
+    if (end < 0) {
+      // No tag can end after this point: the rest is text.
+      text += words(open);
+      break;
+    }
+    TAG_NAME.lastIndex = open;
+    const tag = TAG_NAME.exec(html);
+    const name = tag?.[2].toLowerCase() ?? '';
+    const closing = tag?.[1] === '/';
+    if (!closing && HIDDEN.has(name)) {
+      const closer = new RegExp(`</${name}\\s*>`, 'gi');
+      closer.lastIndex = open;
+      if (closer.exec(html) === null) break;
+      text += ' ';
+      at = closer.lastIndex;
+      continue;
+    }
+    if (BLOCKS.has(name)) text += BREAK;
+    else if (name === 'br' || (closing && LINE_ENDS.has(name))) text += '\n';
+    at = end + 1;
+  }
   return decodeEntities(text)
     .replace(/[ \t\r\f\v ]+/g, ' ')
     .replace(/ ?([\n\u0001]) ?/g, '$1')
