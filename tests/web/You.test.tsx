@@ -8,7 +8,7 @@ import { en } from '../../web/src/i18n/en.ts';
 afterEach(cleanup);
 
 const ty = en.settings.you;
-const start: ProfileData = { name: 'Ana', about: 'I code.', rules: '', approvalMinutes: 5, toolMinutes: 1 };
+const start: ProfileData = { name: 'Ana', about: 'I code.', rules: '', approvalMinutes: 5, toolMinutes: 1, scheduledRunsPerDay: 48 };
 
 function show(change: Partial<Api> = {}) {
   let stored = { ...start };
@@ -67,6 +67,20 @@ describe('Settings: You and your bots', () => {
     fireEvent.click(save());
     expect(await screen.findByText(ty.fieldErrors.toolMinutes)).toBeTruthy();
     expect(api.saveProfile).not.toHaveBeenCalled();
+  });
+
+  test('the daily cap of scheduled runs is shown, saved as a number, and refused over 200', async () => {
+    const api = show();
+    await loaded();
+    expect(field(ty.scheduledRunsPerDay).value).toBe('48');
+    type(ty.scheduledRunsPerDay, '201');
+    fireEvent.click(save());
+    expect(await screen.findByText(ty.fieldErrors.scheduledRunsPerDay)).toBeTruthy();
+    expect(api.saveProfile).not.toHaveBeenCalled();
+    type(ty.scheduledRunsPerDay, '12');
+    fireEvent.click(save());
+    expect(await screen.findByText(ty.saved)).toBeTruthy();
+    expect(api.saveProfile).toHaveBeenCalledWith({ scheduledRunsPerDay: 12 });
   });
 
   test('a field the core refuses is marked, and what was typed stays', async () => {

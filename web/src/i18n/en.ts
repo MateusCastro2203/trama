@@ -157,6 +157,9 @@ export const en: Dict = {
       toolMinutes: 'Time limit for tools',
       toolHint: 'How long a connector\'s tool may run before it is stopped. From 1 to 15 minutes.',
       minutes: 'min',
+      scheduledRunsPerDay: 'Scheduled runs a day',
+      scheduledRunsHint: 'How many times the Schedule may start a bot in one day, all schedules together. From 1 to 200.',
+      runs: 'a day',
       newSessionWarning: 'On save, the instructions of every bot change. At its next message each bot starts a new session in the engine: it does not remember what was said before, though the conversation stays on screen.',
       save: 'Save',
       saved: 'Saved.',
@@ -166,6 +169,7 @@ export const en: Dict = {
         rules: 'Up to 4000 characters.',
         approvalMinutes: 'Use a whole number from 1 to 60.',
         toolMinutes: 'Use a whole number from 1 to 15.',
+        scheduledRunsPerDay: 'Use a whole number from 1 to 200.',
       },
     },
     general: {

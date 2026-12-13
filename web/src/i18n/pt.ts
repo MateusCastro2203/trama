@@ -162,6 +162,9 @@ export const pt = {
       toolMinutes: 'Limite de tempo das ferramentas',
       toolHint: 'Quanto a ferramenta de um conector pode rodar antes de ser interrompida. De 1 a 15 minutos.',
       minutes: 'min',
+      scheduledRunsPerDay: 'Execuções agendadas por dia',
+      scheduledRunsHint: 'Quantas vezes a Agenda pode iniciar um bot num dia, somando todos os agendamentos. De 1 a 200.',
+      runs: 'por dia',
       newSessionWarning: 'Ao salvar, as instruções de todos os bots mudam. Na próxima mensagem cada bot começa uma sessão nova no engine: ele não lembra o que foi dito antes, embora a conversa continue na tela.',
       save: 'Salvar',
       saved: 'Salvo.',
@@ -171,6 +174,7 @@ export const pt = {
         rules: 'São até 4000 caracteres.',
         approvalMinutes: 'Use um número inteiro de 1 a 60.',
         toolMinutes: 'Use um número inteiro de 1 a 15.',
+        scheduledRunsPerDay: 'Use um número inteiro de 1 a 200.',
       },
     },
     general: {

@@ -3,16 +3,17 @@ import { ApiError, type Api, type ProfileData } from '../../api.ts';
 import { errorText, useT } from '../../i18n/index.ts';
 
 const TEXTS = ['name', 'about', 'rules'] as const;
-const LIMITS = { approvalMinutes: 60, toolMinutes: 15 } as const;
+const LIMITS = { approvalMinutes: 60, toolMinutes: 15, scheduledRunsPerDay: 200 } as const;
+type Limit = keyof typeof LIMITS;
 type Field = keyof ProfileData;
-type Draft = { name: string; about: string; rules: string; approvalMinutes: string; toolMinutes: string };
+type Draft = { name: string; about: string; rules: string; approvalMinutes: string; toolMinutes: string; scheduledRunsPerDay: string };
 
-const draftOf = (profile: ProfileData): Draft => ({ ...profile, approvalMinutes: String(profile.approvalMinutes), toolMinutes: String(profile.toolMinutes) });
+const draftOf = (profile: ProfileData): Draft => ({ ...profile, approvalMinutes: String(profile.approvalMinutes), toolMinutes: String(profile.toolMinutes), scheduledRunsPerDay: String(profile.scheduledRunsPerDay) });
 /** A whole number from 1 to `max`, or null. */
 const minutes = (text: string, max: number) => (/^[0-9]{1,3}$/.test(text) && Number(text) >= 1 && Number(text) <= max ? Number(text) : null);
 
 /**
- * What every bot knows about the person, the rules they all follow, and two
+ * What every bot knows about the person, the rules they all follow, and three
  * limits. Saved on request, not as you type: a change to the texts makes each
  * bot start a new engine session.
  */
@@ -76,12 +77,14 @@ export function You(props: { api: Pick<Api, 'getProfile' | 'saveProfile'> }) {
     if (draft === null || changed.length === 0) return;
     const patch: Partial<ProfileData> = {};
     for (const key of changed) {
-      if (key === 'approvalMinutes' || key === 'toolMinutes') {
-        const value = minutes(draft[key], LIMITS[key]);
+      if (key in LIMITS) {
+        const limited = key as Limit;
+        const value = minutes(draft[limited], LIMITS[limited]);
         if (value === null) return setFieldError(key);
-        patch[key] = value;
+        patch[limited] = value;
       } else {
-        patch[key] = draft[key];
+        const text = key as (typeof TEXTS)[number];
+        patch[text] = draft[text];
       }
     }
     setSaving(true);
@@ -105,7 +108,7 @@ export function You(props: { api: Pick<Api, 'getProfile' | 'saveProfile'> }) {
         {ty.fieldErrors[key]}
       </p>
     ) : null;
-  const limit = (key: 'approvalMinutes' | 'toolMinutes', title: string, hint: string) => (
+  const limit = (key: Limit, title: string, hint: string, unit: string = ty.minutes) => (
     <div className="settings-row">
       <div className="settings-row-text">
         <label htmlFor={`${ids}-${key}`}>
@@ -116,7 +119,7 @@ export function You(props: { api: Pick<Api, 'getProfile' | 'saveProfile'> }) {
       </div>
       <span className="settings-minutes">
         <input id={`${ids}-${key}`} type="text" inputMode="numeric" value={draft[key]} maxLength={3} {...invalid(key)} onChange={(event) => set(key, event.target.value)} />
-        {ty.minutes}
+        {unit}
       </span>
     </div>
   );
@@ -151,6 +154,7 @@ export function You(props: { api: Pick<Api, 'getProfile' | 'saveProfile'> }) {
       <div className="settings-card">
         {limit('approvalMinutes', ty.approvalMinutes, ty.approvalHint)}
         {limit('toolMinutes', ty.toolMinutes, ty.toolHint)}
+        {limit('scheduledRunsPerDay', ty.scheduledRunsPerDay, ty.scheduledRunsHint, ty.runs)}
       </div>
 
       {textChanged && (

@@ -621,10 +621,10 @@ describe('the profile: about the person, rules for every bot, limits', () => {
 
   test('GET /profile gives the defaults at first; PUT changes the fields given', async () => {
     const { api, profile } = await make();
-    expect(await (await api.request('/profile', { headers: auth })).json()).toEqual({ profile: { name: '', about: '', rules: '', approvalMinutes: 5, toolMinutes: 1 } });
+    expect(await (await api.request('/profile', { headers: auth })).json()).toEqual({ profile: { name: '', about: '', rules: '', approvalMinutes: 5, toolMinutes: 1, scheduledRunsPerDay: 48 } });
     const res = await put(api, { name: 'Ana', rules: 'Be kind.' });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ profile: { name: 'Ana', about: '', rules: 'Be kind.', approvalMinutes: 5, toolMinutes: 1 } });
+    expect(await res.json()).toEqual({ profile: { name: 'Ana', about: '', rules: 'Be kind.', approvalMinutes: 5, toolMinutes: 1, scheduledRunsPerDay: 48 } });
     expect(profile.get().name).toBe('Ana');
   });
 

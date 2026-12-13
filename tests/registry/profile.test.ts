@@ -26,15 +26,15 @@ const field = async (run: () => Promise<unknown>) => {
 describe('Profile', () => {
   test('with no file: empty texts and the limits the core always had', async () => {
     const profile = await Profile.open({ file });
-    expect(profile.get()).toEqual({ name: '', about: '', rules: '', approvalMinutes: 5, toolMinutes: 1 });
+    expect(profile.get()).toEqual({ name: '', about: '', rules: '', approvalMinutes: 5, toolMinutes: 1, scheduledRunsPerDay: 48 });
     expect(DEFAULT_PROFILE).toEqual(profile.get());
   });
 
   test('a change is kept, written for the owner only, and read back by the next start', async () => {
     const profile = await Profile.open({ file });
-    expect(await profile.update({ name: 'Ana', approvalMinutes: 10 })).toEqual({ name: 'Ana', about: '', rules: '', approvalMinutes: 10, toolMinutes: 1 });
+    expect(await profile.update({ name: 'Ana', approvalMinutes: 10 })).toEqual({ name: 'Ana', about: '', rules: '', approvalMinutes: 10, toolMinutes: 1, scheduledRunsPerDay: 48 });
     expect((await stat(file)).mode & 0o777).toBe(0o600);
-    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ version: 1, profile: { name: 'Ana', about: '', rules: '', approvalMinutes: 10, toolMinutes: 1 } });
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ version: 1, profile: { name: 'Ana', about: '', rules: '', approvalMinutes: 10, toolMinutes: 1, scheduledRunsPerDay: 48 } });
     expect((await Profile.open({ file })).get().name).toBe('Ana');
   });
 
@@ -102,5 +102,23 @@ describe('composeInstructions', () => {
     expect(text).not.toContain('Name:');
     expect(text).not.toMatch(/about the person/i);
     expect(text).toContain('Cite sources.');
+  });
+});
+
+describe('the daily cap of scheduled runs', () => {
+  test('a settings file written before it existed still opens, with the default', async () => {
+    await writeFile(file, JSON.stringify({ version: 1, profile: { name: 'Ana', about: '', rules: '', approvalMinutes: 7, toolMinutes: 2 } }));
+    const profile = await Profile.open({ file });
+    expect(profile.get()).toEqual({ name: 'Ana', about: '', rules: '', approvalMinutes: 7, toolMinutes: 2, scheduledRunsPerDay: 48 });
+    await expect(stat(`${file}.broken`)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+  test('it is kept, and refused outside 1 to 200', async () => {
+    const profile = await Profile.open({ file });
+    expect(DEFAULT_PROFILE.scheduledRunsPerDay).toBe(48);
+    expect(await field(() => profile.update({ scheduledRunsPerDay: 0 }))).toBe('scheduledRunsPerDay');
+    expect(await field(() => profile.update({ scheduledRunsPerDay: 201 }))).toBe('scheduledRunsPerDay');
+    expect(await field(() => profile.update({ scheduledRunsPerDay: 1.5 }))).toBe('scheduledRunsPerDay');
+    await profile.update({ scheduledRunsPerDay: 200 });
+    expect((await Profile.open({ file })).get().scheduledRunsPerDay).toBe(200);
   });
 });

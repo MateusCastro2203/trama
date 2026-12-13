@@ -1,6 +1,6 @@
 // What the person says about themselves, the rules they set for every bot,
-// and two limits: how long a sensitive tool waits for them, and how long a
-// connector's tool may run. Kept in `<home>/settings.json`.
+// and three limits: how long a sensitive tool waits for them, how long a
+// connector's tool may run, and how many scheduled runs a day may have. Kept in `<home>/settings.json`.
 //
 // The texts go into every bot's instructions (`composeInstructions`). They are
 // the person's own words, changed only through the API behind the window token.
@@ -20,9 +20,11 @@ export type ProfileData = {
   approvalMinutes: number;
   /** How long a connector's tool may run. */
   toolMinutes: number;
+  /** How many runs the schedules may start in one day, all of them together. */
+  scheduledRunsPerDay: number;
 };
 
-export const DEFAULT_PROFILE: ProfileData = Object.freeze({ name: '', about: '', rules: '', approvalMinutes: 5, toolMinutes: 1 });
+export const DEFAULT_PROFILE: ProfileData = Object.freeze({ name: '', about: '', rules: '', approvalMinutes: 5, toolMinutes: 1, scheduledRunsPerDay: 48 });
 
 const FIELDS = {
   name: z.string().max(80).regex(/^[^\r\n]*$/),
@@ -31,10 +33,15 @@ const FIELDS = {
   approvalMinutes: z.number().int().min(1).max(60),
   // The connector pool itself gives up on any call after 15 minutes.
   toolMinutes: z.number().int().min(1).max(15),
+  scheduledRunsPerDay: z.number().int().min(1).max(200),
 };
 const profileSchema = z.strictObject(FIELDS);
 const patchSchema = profileSchema.partial();
-const fileSchema = z.strictObject({ version: z.literal(1), profile: profileSchema });
+// A file written before a field existed has no such field: it gets the default, it is not a broken file.
+const fileSchema = z.strictObject({
+  version: z.literal(1),
+  profile: z.strictObject({ ...FIELDS, scheduledRunsPerDay: FIELDS.scheduledRunsPerDay.default(DEFAULT_PROFILE.scheduledRunsPerDay) }),
+});
 
 export class InvalidProfileError extends Error {
   /** The field that was refused, or `body` when the change as a whole is not one. */
