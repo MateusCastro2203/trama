@@ -263,7 +263,7 @@ describe('core process', () => {
     const engines = (await (await fetch(`${base}/engines`, { headers })).json()) as { engines: { id: string; installed: boolean }[] };
     expect(engines.engines.map((e) => [e.id, e.installed])).toEqual(expect.arrayContaining([['claude', true], ['fake', true]]));
     const servers = await (await fetch(`${base}/mcp-servers`, { headers })).text();
-    expect(JSON.parse(servers).servers.map((s: { name: string }) => s.name)).toEqual(['notes', 'notebook', 'tasks', 'clock', 'clipboard', 'notify', 'open', 'tables', 'git', 'web']);
+    expect(JSON.parse(servers).servers.map((s: { name: string }) => s.name)).toEqual(['notes', 'notebook', 'tasks', 'clock', 'clipboard', 'notify', 'open', 'tables', 'git', 'web', 'files', 'shell']);
     expect(servers).not.toContain('notes.mjs');
     expect(servers).not.toContain('NOTES_DIR');
   }, 20_000);

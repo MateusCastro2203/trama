@@ -81,22 +81,26 @@ export function runProgram(file, args, { input = '', timeoutMs = 5_000, maxOutpu
 export const SYSTEM_BIN_DIR = process.env.SYSTEM_BIN_DIR || '/usr/bin';
 
 /**
- * Starts answering. `tools`: [{ name, description, inputSchema, run(args) → text }].
+ * Starts answering. `tools`: [{ name, description, inputSchema, run(args, signal) → text }].
+ * `signal` aborts when the client cancels that call.
  */
 export function serve({ name, tools }) {
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
   const result = (text, isError = false) => ({ content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) });
 
-  async function callTool(toolName, args) {
+  async function callTool(toolName, args, signal) {
     const tool = typeof toolName === 'string' ? byName.get(toolName) : undefined;
     if (!tool) return result(`unknown tool: ${String(toolName)}`, true);
     try {
-      return result(await tool.run(args !== null && typeof args === 'object' ? args : {}));
+      return result(await tool.run(args !== null && typeof args === 'object' ? args : {}, signal));
     } catch (error) {
       // Only a ToolError's text was written for the model; anything else could name a path.
       return result(error instanceof ToolError ? error.message : 'the tool failed', true);
     }
   }
+
+  /** Calls still running, by request id, so a cancel can reach them. */
+  const running = new Map();
 
   async function handle(message) {
     switch (message.method) {
@@ -106,8 +110,18 @@ export function serve({ name, tools }) {
         return {};
       case 'tools/list':
         return { tools: tools.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema })) };
-      case 'tools/call':
-        return callTool(message.params?.name, message.params?.arguments);
+      case 'tools/call': {
+        const control = new AbortController();
+        running.set(message.id, control);
+        try {
+          return await callTool(message.params?.name, message.params?.arguments, control.signal);
+        } finally {
+          running.delete(message.id);
+        }
+      }
+      case 'notifications/cancelled':
+        running.get(message.params?.requestId)?.abort();
+        return {};
       default:
         throw Object.assign(new Error(`method not found: ${message.method}`), { code: -32601 });
     }

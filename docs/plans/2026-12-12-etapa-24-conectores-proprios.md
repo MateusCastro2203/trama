@@ -72,3 +72,28 @@ Arquivos numa pasta escolhida, Web (ler página e buscar), agendamento.
 - O código da rede de verdade (`request` em `web.mjs`: endereço fixado, descompressão, limite de tamanho) não tem teste automático. Foi conferido à mão nesta máquina: `example.com`, busca na Wikipédia em português, um redirecionamento http→https e um artigo longo cortado em 20.000 caracteres.
 - Páginas que dependem de JavaScript vêm vazias ou só com o menu. O texto traz menus e rodapés junto com o conteúdo.
 - Testes escritos antes do código e vistos falhar. Suíte: 1784 passam, 22 pulados.
+
+## Acréscimo: `files` e `shell` (scripts no computador)
+
+Pedido: os bots poderem rodar scripts, como o Bash, Read e Edit de um engine. Feito como conectores, não ligando as ferramentas embutidas do `claude`.
+
+| Caminho | O que dá | Por que sim ou não |
+|---|---|---|
+| Ligar `--tools Bash,Read,Edit` no `claude` | as ferramentas do engine | Rodam dentro do engine, fora do gateway: sem evento, sem aprovação, só no `claude`. Quebra a regra "uma ferramenta sensível só roda depois do `tool.approved` em disco". |
+| **Conectores `files` e `shell`** (escolhido) | o mesmo poder | Passam pelo gateway: aparecem na conversa, pedem aprovação, valem para qualquer engine, testáveis sem o CLI real. |
+
+- **`files`**: `list_folder`, `read_file` (linhas numeradas), `write_file`, `edit_file` (troca um trecho exato que aparece uma vez), `delete_file` (sempre pede aprovação). Só dentro de `<dados>/workspace/`: caminho relativo, nomes simples, nada com ponto na frente, nenhum link seguido. Por isso ler e escrever ali não pede aprovação.
+- **`shell`**: `run_command(command, cwd?, timeout_seconds?)` num `zsh` de login, começando na mesma `workspace`. **Sempre pede aprovação.** Limite de tempo (60 s, até 600); ao estourar ou ao cancelar o turno, mata o comando e tudo o que ele iniciou. Saída cortada mantendo começo e fim.
+- Uma chamada que não cabe inteira no cartão de aprovação (2000 caracteres) é recusada: ninguém aprova o que não consegue ler.
+- `mcp-servers/lib/serve.mjs` passou a atender `notifications/cancelled`.
+
+### Ressalvas de `files` e `shell`
+
+- **O `shell` não tem cerca.** Um comando aprovado faz o que você pode fazer. Não há filtro de "comando perigoso": seria uma guarda de aparência.
+- **O cartão mostra o comando, não o script.** O bot escreve `workspace/x.py` sem aprovação e pede `python3 x.py`: você aprova sem ter visto o conteúdo. Para ver, abra a pasta de dados ou peça ao bot para mostrar o arquivo antes.
+- Entre a conferência de um caminho e o uso há uma janela: um comando do `shell` aprovado pode criar um link dentro da `workspace`. O `files` não segue link no arquivo final (`O_NOFOLLOW`), mas uma pasta trocada por link nesse intervalo passaria.
+- `zsh -l` lê o perfil de login (`.zprofile`), não o `.zshrc`: o que só existe no `.zshrc` (nvm, por exemplo) pode não ser achado.
+- Um trabalho deixado em segundo plano (`cmd &`) continua vivo depois da resposta, até o conector fechar.
+- Nenhum turno com o `claude` real. Os testes rodam `zsh` de verdade em pastas temporárias.
+- Os testes destes dois foram escritos antes do código, mas só o da regra do cartão foi visto falhar antes; os demais não rodei contra o vazio.
+- Suíte: 1820 passam, 22 pulados.

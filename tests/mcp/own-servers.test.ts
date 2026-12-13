@@ -50,7 +50,7 @@ describe('the built-in catalog', () => {
     await mkdir(home);
     const root = join(import.meta.dirname, '../..');
     const catalog = await loadMcpCatalog(join(root, 'config/mcp-servers.json'), root, undefined, home);
-    expect(Object.keys(catalog)).toEqual(['notes', 'notebook', 'tasks', 'clock', 'clipboard', 'notify', 'open', 'tables', 'git', 'web']);
+    expect(Object.keys(catalog)).toEqual(['notes', 'notebook', 'tasks', 'clock', 'clipboard', 'notify', 'open', 'tables', 'git', 'web', 'files', 'shell']);
     for (const entry of Object.values(catalog)) {
       for (const [key, value] of Object.entries(entry.env)) {
         if (key !== 'NOTES_DIR') expect(value.startsWith(home + '/'), `${entry.name} ${key}`).toBe(true);
@@ -74,6 +74,8 @@ describe('the built-in catalog', () => {
     expect(catalog.notebook!.alwaysAsk).toEqual(['delete_note']);
     expect(catalog.tasks!.alwaysAsk).toEqual(['remove_task']);
     expect(catalog.tables!.alwaysAsk).toEqual(['write_table']);
+    expect(catalog.shell!.alwaysAsk).toEqual(['run_command']);
+    expect(catalog.files!.alwaysAsk).toEqual(['delete_file']);
     expect(catalog.git!.alwaysAsk).toEqual(['git_status', 'git_log', 'git_diff']);
   });
 });

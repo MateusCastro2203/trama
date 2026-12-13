@@ -37,6 +37,8 @@ export function startServer(file: string, env: Record<string, string> = {}) {
       });
       proc.stdin!.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
     });
+  /** A message with no id: the server answers nothing. */
+  const notify = async (method: string, params: unknown = {}) => void proc.stdin!.write(`${JSON.stringify({ jsonrpc: '2.0', method, params })}\n`);
   /** The text a tool answered and whether it was an error. */
   const call = async (name: string, args: unknown = {}) => {
     const result = (await request('tools/call', { name, arguments: args })).result;
@@ -44,7 +46,7 @@ export function startServer(file: string, env: Record<string, string> = {}) {
   };
   const toolNames = async () => ((await request('tools/list')).result.tools as { name: string }[]).map((tool) => tool.name);
   const exited = new Promise<number | null>((resolve) => proc.on('exit', (code) => resolve(code)));
-  return { request, call, toolNames, exited, stderr: () => stderr };
+  return { request, notify, call, toolNames, exited, stderr: () => stderr };
 }
 
 /** A folder of stand-ins for system programs: each writes what it was given to `<dir>/<name>.args` (and its input to `<name>.in`). */
