@@ -505,5 +505,8 @@ network that inspects traffic). A second run covered `git`, `tables`, the
 deleting tools (one denied, the others approved), `clipboard`, `open` (a
 folder and a file; the link was denied) and a script changed while its
 approval waited, which did not run. It found one more defect, fixed since:
-the model gave its own working folder as `cwd`.
+the model gave its own working folder as `cwd`. A third, short run covered
+what the reviews changed: a repository with a filter in its configuration was
+refused, replacing a note and reading a page each waited for approval, and a
+script named as `*.py` was shown and, changed while it waited, did not run.
 
