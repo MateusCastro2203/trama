@@ -339,6 +339,7 @@ export const en: Dict = {
     wants: (name: string) => `${name} wants to use`,
     title: (name: string, tool: string) => `${name} wants to use ${tool}`,
     truncated: 'The input was cut to fit: what you see is not all of it.',
+    scriptsLead: 'Files this command uses, as they are now. If one changes before it runs, the command does not run.',
     approve: 'Approve',
     deny: 'Deny',
   },

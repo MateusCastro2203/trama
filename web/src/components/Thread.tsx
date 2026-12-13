@@ -82,6 +82,19 @@ function ApprovalCard(props: {
       </p>
       <pre className="approval-input">{visible(tool.input)}</pre>
       {tool.inputTruncated && <p className="approval-warning">{t.approval.truncated}</p>}
+      {tool.scripts !== undefined && tool.scripts.length > 0 && (
+        <div className="approval-scripts">
+          <p className="approval-scripts-lead">{t.approval.scriptsLead}</p>
+          {tool.scripts.map((script) => (
+            <div key={script.path} className="approval-script">
+              <p className="approval-script-name">
+                <code>{visible(script.path)}</code> <span title={script.sha256}>sha256 {script.sha256.slice(0, 12)}</span>
+              </p>
+              <pre className="approval-input">{visible(script.text)}</pre>
+            </div>
+          ))}
+        </div>
+      )}
       {error !== null && (
         <p className="approval-error" role="alert">
           {errorText(t, error)}

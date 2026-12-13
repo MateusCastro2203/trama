@@ -113,7 +113,7 @@ serve({
       inputSchema: schema({ command: { type: 'string' }, cwd: { type: 'string', description: 'Absolute path of the folder to run in' }, timeout_seconds: { type: 'integer', description: '1 to 600; 60 when left out' } }, ['command']),
       async run(args, signal) {
         const command = textArg(args, 'command', { max: MAX_COMMAND_CHARS });
-        if (JSON.stringify(args).length > MAX_SHOWN_CHARS) throw new ToolError('refused: too long to be shown whole for approval. Save it as a script with write_file and run the script.');
+        if (JSON.stringify(args).length > MAX_SHOWN_CHARS) throw new ToolError('refused: too long to be shown whole for approval. Save it as a script with write_file and run the script: the person is shown the script before it runs.');
         if (command.trim() === '') throw new ToolError('command must have text');
         const seconds = intArg(args, 'timeout_seconds', { min: 1, max: 600, fallback: 60 });
         return run(command, await folderArg(args), seconds, signal);

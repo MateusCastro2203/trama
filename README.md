@@ -66,9 +66,17 @@ A bot only acts through connectors. With none, it can only write text.
   anything you can, and use the internet. There is no filter of "dangerous
   commands": the guard is your approval, with the exact command on the card.
   A call too long to be shown whole on the card is refused.
-- **The card shows the command, not the script it runs.** A bot can write
-  `x.py` in the workspace with no approval and then ask for `python3 x.py`.
-  Have it show the file first, or open the folder.
+- **The card shows the files the command names.** A bot can write `x.py` in
+  the workspace with no approval and then ask for `python3 x.py`: the card
+  shows `x.py` whole, with its hash. If the file is changed, removed, or
+  another one appears between your approval and the run, the command does not
+  run. A file that does not fit whole on the card (8000 characters, 4 files)
+  is refused, never cut.
+- **What that does not see.** Only names written in the command, and only
+  files of the workspace. A script that imports another, a `make` that reads
+  its Makefile, a path built from a variable: not shown. The shown script is
+  where you would see the import. Files outside the workspace are not read: a
+  bot cannot write there without a command you approved.
 - **`web` refuses addresses of this computer and of local networks**, at every
   redirect. It cannot stop a bot from putting something it knows into an
   address it asks for: on a bot that also holds private data, mark `fetch_page`

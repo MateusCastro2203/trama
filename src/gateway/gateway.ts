@@ -15,6 +15,8 @@ import {
   type CanonicalEvent,
   type EventContext,
 } from '../core/events.ts';
+import type { ApprovalScript } from '../core/events.ts';
+import type { Inspection, Inspector } from './shell-scripts.ts';
 import { INTERNAL_TOOLS, isSensitive, type BotConfig, type BotSource, type InternalTool } from '../registry/registry.ts';
 import type { Approvals, ApprovalVerdict } from './approvals.ts';
 import type { TurnGrant } from './tokens.ts';
@@ -54,6 +56,21 @@ const DENIED: Record<'user' | 'timeout' | 'cancelled', ToolOutcome> = {
   cancelled: CANCELLED,
 };
 
+/** What the model is told when a file the call would run is not the one the person approved. */
+const CHANGED_SINCE_APPROVAL: ToolOutcome = {
+  text: 'not run: a file this command would run changed since it was approved (changed, removed or added). Call again and the person will be shown the files as they are now.',
+  isError: true,
+};
+const pinOf = (scripts: ApprovalScript[]) => JSON.stringify(scripts.map((script) => [script.path, script.sha256]));
+/** A look that fails is a refusal: when in doubt the call does not run. The reason could name a path, so it is not passed on. */
+async function look(target: { inspect(args: unknown): Promise<Inspection> }, args: unknown): Promise<Inspection> {
+  try {
+    return await target.inspect(args);
+  } catch {
+    return { refuse: 'refused: what this command would run could not be checked' };
+  }
+}
+
 type GatewayDeps = {
   bots: BotSource;
   connectors: ConnectorPool;
@@ -66,6 +83,8 @@ type GatewayDeps = {
   emit(event: CanonicalEvent): Promise<void>;
   /** Whether the catalog says this tool of this server waits for approval whatever the bot's marks say. */
   alwaysAsk?: (server: string, tool: string) => boolean;
+  /** Reads what a sensitive call would run, to show it on the card. Asked before the approval and again after it. */
+  inspect?: Inspector;
   /** Where a sensitive call waits for a person. */
   approvals: Approvals;
   /** As a function it is read at each call: the person can change the limit. */
@@ -78,6 +97,8 @@ type ResolvedTool = {
   /** Decided when the call arrives: a later edit of the bot does not change a call already asked. */
   sensitive: boolean;
   run(args: unknown, signal: AbortSignal): Promise<ToolOutcome>;
+  /** What the call would run. Internal tools have nothing to show. */
+  inspect(args: unknown): Promise<Inspection>;
 };
 
 /**
@@ -129,6 +150,7 @@ export class Gateway {
   private readonly threads: { get(id: string): { botIds: string[] } | null } | null;
   private readonly catalog: { has(name: string): boolean };
   private readonly alwaysAsk: (server: string, tool: string) => boolean;
+  private readonly inspect: Inspector;
   private readonly emit: (event: CanonicalEvent) => Promise<void>;
   private readonly approvals: Approvals;
   private readonly connectorTimeoutMs: () => number;
@@ -140,6 +162,7 @@ export class Gateway {
     this.internal = deps.internal;
     this.threads = deps.threads ?? null;
     this.alwaysAsk = deps.alwaysAsk ?? (() => false);
+    this.inspect = deps.inspect ?? (async () => ({ scripts: [] }));
     this.catalog = Array.isArray(deps.catalog) ? new Set(deps.catalog) : deps.catalog;
     this.emit = deps.emit;
     this.approvals = deps.approvals;
@@ -244,7 +267,19 @@ export class Gateway {
     }
 
     let outcome: ToolOutcome | null = null;
-    if (target.sensitive) outcome = await this.holdForApproval(grant, ctx, toolId, signal);
+    if (target.sensitive) {
+      const shown = await look(target, args);
+      if ('refuse' in shown) outcome = { text: shown.refuse, isError: true };
+      else {
+        outcome = await this.holdForApproval(grant, ctx, toolId, signal, shown.scripts);
+        if (outcome === null) {
+          // The person read `shown`. Minutes may have passed: what is there now must be the same, file by file.
+          const now = await look(target, args);
+          if ('refuse' in now) outcome = { text: now.refuse, isError: true };
+          else if (pinOf(now.scripts) !== pinOf(shown.scripts)) outcome = CHANGED_SINCE_APPROVAL;
+        }
+      }
+    }
     if (outcome === null) {
       try {
         outcome = await target.run(args, signal);
@@ -274,10 +309,11 @@ export class Gateway {
     ctx: EventContext,
     toolId: string,
     signal: AbortSignal,
+    scripts: ApprovalScript[],
   ): Promise<ToolOutcome | null> {
     let verdict: ApprovalVerdict;
     try {
-      await this.emit(makeEvent('tool.approval_needed', ctx, { toolId }));
+      await this.emit(makeEvent('tool.approval_needed', ctx, scripts.length > 0 ? { toolId, scripts } : { toolId }));
       // A model may simply try again after a request went unanswered. Waiting the
       // full time for each try would hold the turn for as long as it keeps trying.
       verdict = grant.unattended ? 'timeout' : await this.approvals.wait({ threadId: ctx.threadId, toolId }, signal);
@@ -327,6 +363,7 @@ export class Gateway {
         display: tool,
         sensitive: isSensitive(bot, name),
         run: (args, signal) => limited(signal, null, (inner) => this.internal[tool].run(grant, args, inner)),
+        inspect: async () => ({ scripts: [] }),
       };
     }
 
@@ -338,6 +375,7 @@ export class Gateway {
     return {
       display: `${server} · ${tool}`,
       sensitive: isSensitive(bot, name) || this.alwaysAsk(server, tool),
+      inspect: (args) => this.inspect(server, tool, args),
       run: (args, signal) =>
         limited(
           signal,

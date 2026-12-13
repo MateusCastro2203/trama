@@ -482,6 +482,65 @@ describe('core process', () => {
       expect(await core.exited).toBe(0);
     }, 40_000);
 
+    test('a script a bot wrote is on the approval request whole; changed while it waits, the approved command does not run', async () => {
+      const { mkdir, readFile, readdir, writeFile } = await import('node:fs/promises');
+      await mkdir(home, { recursive: true });
+      const script = join(home, 'fake-script.json');
+      const body = 'touch ran-it\necho from-script\n';
+      await writeFile(script, JSON.stringify({ delayMs: 1, replies: [
+        { match: 'escreve', chunks: ['ok'], calls: [{ tool: 'files__write_file', arguments: { path: 'job.sh', text: body } }, { tool: 'shell__run_command', arguments: { command: 'sh job.sh' } }] },
+        { match: 'roda', chunks: ['ok'], calls: [{ tool: 'shell__run_command', arguments: { command: 'sh job.sh' } }] },
+      ] }));
+      const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0', TRAMA_FAKE_SCRIPT: script, HOME: home });
+      const base = `http://127.0.0.1:${await core.port}`;
+      const history = async () => ((await (await fetch(`${base}/threads/dm-farelo/events`, { headers })).json()) as { events: Event[] }).events;
+      const until = async (from: number, done: (events: Event[]) => boolean) => {
+        let events = (await history()).slice(from);
+        for (let attempt = 0; attempt < 300 && !done(events); attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          events = (await history()).slice(from);
+        }
+        expect(done(events)).toBe(true);
+        return events;
+      };
+      const say = async (text: string) => {
+        const from = (await history()).length;
+        expect((await fetch(`${base}/threads/dm-farelo/messages`, { method: 'POST', headers, body: JSON.stringify({ botId: 'farelo', text }) })).status).toBe(202);
+        const waiting = await until(from, (events) => events.some((e) => e.type === 'tool.approval_needed'));
+        return { from, asked: waiting.find((e) => e.type === 'tool.approval_needed')!.data as { toolId: string; scripts?: { path: string; sha256: string; text: string }[] } };
+      };
+      const approve = (toolId: string) => fetch(`${base}/threads/dm-farelo/approvals/${toolId}`, { method: 'POST', headers, body: JSON.stringify({ decision: 'approve' }) });
+      const workspace = join(home, 'workspace');
+
+      const edited = await fetch(`${base}/bots/farelo`, { method: 'PUT', headers, body: JSON.stringify({ name: 'Farelo', instructions: '', model: 'fake/fast', mcpServers: ['files', 'shell'], sensitiveTools: [], allowedEngines: [] }) });
+      expect(edited.status).toBe(200);
+
+      // The file was written with no question; the command waits, and the request shows the file.
+      const first = await say('escreve');
+      expect(first.asked.scripts).toEqual([{ path: 'job.sh', sha256: expect.stringMatching(/^[0-9a-f]{64}$/), text: body }]);
+
+      // While the person reads, the file changes. The approval was for the text shown.
+      await writeFile(join(workspace, 'job.sh'), 'touch something-else\n');
+      expect((await approve(first.asked.toolId)).status).toBe(204);
+      const refused = await until(first.from, (events) => events.some((e) => e.type === 'turn.completed'));
+      expect(refused.filter((e) => e.type === 'tool.result').map((e) => e.data.ok)).toEqual([true, false]);
+      expect(String(refused.filter((e) => e.type === 'tool.result').at(-1)!.data.preview)).toMatch(/changed since it was approved/);
+      expect(await readdir(workspace)).toEqual(['job.sh']);
+
+      // Asked again, the request shows the file as it is now; approved and unchanged, it runs.
+      const second = await say('roda');
+      expect(second.asked.scripts![0]!.text).toBe('touch something-else\n');
+      expect(second.asked.scripts![0]!.sha256).not.toBe(first.asked.scripts![0]!.sha256);
+      expect((await approve(second.asked.toolId)).status).toBe(204);
+      const ran = await until(second.from, (events) => events.some((e) => e.type === 'turn.completed'));
+      expect(ran.filter((e) => e.type === 'tool.result').map((e) => e.data.ok)).toEqual([true]);
+      expect((await readdir(workspace)).sort()).toEqual(['job.sh', 'something-else']);
+      expect(await readFile(join(workspace, 'job.sh'), 'utf8')).toBe('touch something-else\n');
+
+      core.proc.kill('SIGTERM');
+      expect(await core.exited).toBe(0);
+    }, 60_000);
+
     test('the internal tools are listed for the editor', async () => {
       const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0' });
       const res = await fetch(`http://127.0.0.1:${await core.port}/internal-tools`, { headers });

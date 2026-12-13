@@ -19,6 +19,8 @@ export type ToolCall = {
   input: string;
   /** The input filled the limit, so what is shown may not be all of it. */
   inputTruncated: boolean;
+  /** The files the call would run, as the person was shown them. Only on a call that had any. */
+  scripts?: { path: string; sha256: string; text: string }[];
 };
 
 export type Message = {
@@ -210,6 +212,10 @@ export function foldEvent(state: ThreadState, e: CanonicalEvent): ThreadState {
 
     case 'tool.approval_needed':
       messages = moveTool(state, e.turnId, e.data.toolId, 'running', 'waiting');
+      if (messages !== null && e.data.scripts !== undefined) {
+        const { toolId, scripts } = e.data;
+        messages = messages.map((m) => (m.id === e.turnId ? { ...m, tools: m.tools.map((t) => (t.id === toolId ? { ...t, scripts } : t)) } : m));
+      }
       break;
 
     case 'tool.approved':

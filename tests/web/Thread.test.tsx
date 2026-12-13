@@ -156,6 +156,28 @@ describe('Thread', () => {
     const card = () => screen.getByRole('group', { name: en.approval.title('Biscoito', 'notes · read_note') });
     const button = (name: string) => within(card()).getByRole('button', { name }) as HTMLButtonElement;
 
+    test('a script the command would run is on the card whole, with its path and the start of its hash', () => {
+      const scripts = [{ path: 'scripts/x.py', sha256: '0123456789abcdef'.repeat(4), text: 'import os\nos.remove("a")\n' }];
+      render(<Thread approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ scripts })} />);
+      const shown = card().querySelector('.approval-script')!;
+      expect(shown.textContent).toContain('scripts/x.py');
+      expect(shown.textContent).toContain('0123456789ab');
+      expect(shown.querySelector('pre')!.textContent).toBe('import os\nos.remove("a")\n');
+      expect(card().textContent).toContain(en.approval.scriptsLead);
+    });
+
+    test('the card with a script is drawn even with tool calls hidden', () => {
+      const scripts = [{ path: 'x.py', sha256: 'a'.repeat(64), text: 'print(1)' }];
+      render(<Thread showTools={false} approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ scripts })} />);
+      expect(card().querySelector('.approval-script pre')!.textContent).toBe('print(1)');
+    });
+
+    test('a card with no script has no such part', () => {
+      render(<Thread approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread()} />);
+      expect(card().querySelector('.approval-script')).toBeNull();
+      expect(card().textContent).not.toContain(en.approval.scriptsLead);
+    });
+
     test('shows who wants to use what, with the exact input, and two buttons', () => {
       render(<Thread approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread()} />);
       expect(card().textContent).toContain(en.approval.wants('Biscoito'));

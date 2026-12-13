@@ -19,7 +19,7 @@ let listCalls: string[];
 let recycled: string[];
 let approvals: Approvals;
 
-function build(options: { connectorTimeoutMs?: number; warmTimeoutMs?: number; emit?: (e: CanonicalEvent) => Promise<void>; alwaysAsk?: (server: string, tool: string) => boolean } = {}) {
+function build(options: { connectorTimeoutMs?: number; warmTimeoutMs?: number; emit?: (e: CanonicalEvent) => Promise<void>; alwaysAsk?: (server: string, tool: string) => boolean; inspect?: (server: string, tool: string, args: unknown) => Promise<import('../../src/gateway/shell-scripts.ts').Inspection> } = {}) {
   const connectors: ConnectorPool = {
     async listTools(server) {
       listCalls.push(server);
@@ -52,6 +52,7 @@ function build(options: { connectorTimeoutMs?: number; warmTimeoutMs?: number; e
     connectorTimeoutMs: options.connectorTimeoutMs,
     warmTimeoutMs: options.warmTimeoutMs,
     alwaysAsk: options.alwaysAsk,
+    inspect: options.inspect,
   });
 }
 
@@ -449,6 +450,85 @@ describe('a sensitive tool waits for a person', () => {
     sensitive([]);
     await build({ alwaysAsk: (_server, tool) => tool === 'read_note' }).callTool(grant(), 'notes__list_notes', {}, never);
     expect(types()).toEqual(['tool.requested', 'tool.result']);
+  });
+
+  describe('what the call would run is shown and pinned', () => {
+    const script = (text: string) => ({ path: 'x.py', sha256: text.padEnd(64, '0').slice(0, 64).replace(/[^0-9a-f]/g, 'a'), text });
+
+    test('the approval request carries the scripts; unchanged at approval, the call runs', async () => {
+      sensitive(['notes']);
+      const seen: unknown[] = [];
+      const gateway = build({ inspect: async (server, tool, args) => (seen.push([server, tool, args]), { scripts: [script('print(1)')] }) });
+      const pending = gateway.callTool(grant(), 'notes__read_note', { name: 'a.md' }, never);
+      const toolId = await waiting();
+      expect(events.find((e) => e.type === 'tool.approval_needed')!.data).toEqual({ toolId, scripts: [script('print(1)')] });
+      approvals.decide('dm-a', toolId, 'approve');
+      expect((await pending).isError).toBe(false);
+      expect(calls).toHaveLength(1);
+      expect(seen).toEqual([['notes', 'read_note', { name: 'a.md' }], ['notes', 'read_note', { name: 'a.md' }]]);
+    });
+
+    test('nothing to show leaves the request as it always was', async () => {
+      sensitive(['notes']);
+      const pending = build({ inspect: async () => ({ scripts: [] }) }).callTool(grant(), 'notes__read_note', {}, never);
+      const toolId = await waiting();
+      expect(events.find((e) => e.type === 'tool.approval_needed')!.data).toEqual({ toolId });
+      approvals.decide('dm-a', toolId, 'approve');
+      await pending;
+    });
+
+    test('a refusal ends the call before anybody is asked: no request for approval, nothing runs', async () => {
+      sensitive(['notes']);
+      const outcome = await build({ inspect: async () => ({ refuse: 'refused: long.py cannot be shown whole' }) }).callTool(grant(), 'notes__read_note', {}, never);
+      expect(outcome).toEqual({ text: 'refused: long.py cannot be shown whole', isError: true });
+      expect(types()).toEqual(['tool.requested', 'tool.result']);
+      expect(calls).toEqual([]);
+      expect(approvals.pending('dm-a')).toEqual([]);
+    });
+
+    test.each([
+      ['the text changed', [script('print(2)')]],
+      ['the file is gone', []],
+      ['another file appeared', [script('print(1)'), { ...script('print(1)'), path: 'y.py' }]],
+    ])('approved, but %s while it waited: the call does not run and the model is told', async (_name, after) => {
+      sensitive(['notes']);
+      let asked = 0;
+      const gateway = build({ inspect: async () => ({ scripts: (asked += 1) === 1 ? [script('print(1)')] : after }) });
+      const pending = gateway.callTool(grant(), 'notes__read_note', {}, never);
+      approvals.decide('dm-a', await waiting(), 'approve');
+      const outcome = await pending;
+      expect(outcome.isError).toBe(true);
+      expect(outcome.text).toMatch(/changed since it was approved/);
+      expect(calls).toEqual([]);
+      expect(types()).toEqual(['tool.requested', 'tool.approval_needed', 'tool.approved', 'tool.result']);
+      expect(events.at(-1)!.data).toMatchObject({ ok: false });
+    });
+
+    test('approved, then refused at the second look (it no longer fits): does not run', async () => {
+      sensitive(['notes']);
+      let asked = 0;
+      const gateway = build({ inspect: async () => ((asked += 1) === 1 ? { scripts: [script('a')] } : { refuse: 'refused: too long' }) });
+      const pending = gateway.callTool(grant(), 'notes__read_note', {}, never);
+      approvals.decide('dm-a', await waiting(), 'approve');
+      expect((await pending).isError).toBe(true);
+      expect(calls).toEqual([]);
+    });
+
+    test('a look that fails counts as a refusal: when in doubt it does not run', async () => {
+      sensitive(['notes']);
+      const outcome = await build({ inspect: async () => { throw new Error('EACCES /secret/path'); } }).callTool(grant(), 'notes__read_note', {}, never);
+      expect(outcome.isError).toBe(true);
+      expect(outcome.text).not.toContain('secret');
+      expect(calls).toEqual([]);
+      expect(types()).toEqual(['tool.requested', 'tool.result']);
+    });
+
+    test('a call that is not sensitive is not looked at', async () => {
+      sensitive([]);
+      let asked = 0;
+      await build({ inspect: async () => ((asked += 1), { scripts: [] }) }).callTool(grant(), 'notes__read_note', {}, never);
+      expect(asked).toBe(0);
+    });
   });
 
   test('marking the connector covers every tool of it', async () => {

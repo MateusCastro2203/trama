@@ -25,8 +25,34 @@ describe('approval events', () => {
     ['a denial without a reason', { ...denied('u1'), data: { toolId: 'u1' } }],
     ['an empty toolId', { ...needed('u1'), data: { toolId: '' } }],
     ['an extra field', { ...approved('u1'), data: { toolId: 'u1', by: 'the model' } }],
+    ['five scripts', { ...needed('u1'), data: { toolId: 'u1', scripts: Array.from({ length: 5 }, (_, i) => ({ path: `${i}.py`, sha256: 'a'.repeat(64), text: '' })) } }],
+    ['a script longer than the limit', { ...needed('u1'), data: { toolId: 'u1', scripts: [{ path: 'x.py', sha256: 'a'.repeat(64), text: 'x'.repeat(8_001) }] } }],
+    ['a script with a hash that is not one', { ...needed('u1'), data: { toolId: 'u1', scripts: [{ path: 'x.py', sha256: 'nope', text: '' }] } }],
+    ['a script on an approval, which has none', { ...approved('u1'), data: { toolId: 'u1', scripts: [] } }],
   ])('rejects %s', (_name, event) => {
     expect(() => parseEvent(event)).toThrow();
+  });
+});
+
+describe('scripts on an approval request', () => {
+  const scripts = [{ path: 'x.py', sha256: 'ab'.repeat(32), text: 'print(1)\n' }];
+  const withScripts = makeEvent('tool.approval_needed', ctx, { toolId: 'u1', scripts });
+
+  test('the event survives a round trip, with and without them (old histories have none)', () => {
+    expect(parseEvent(JSON.parse(JSON.stringify(withScripts)))).toEqual(withScripts);
+    const plain = needed('u1');
+    expect(parseEvent(JSON.parse(JSON.stringify(plain)))).toEqual(plain);
+  });
+
+  test('the waiting tool keeps them, and still has them after it ran: what was approved stays on record', () => {
+    const waitingTool = foldThread('dm-a', [started, requested('u1'), withScripts]).messages.at(-1)!.tools[0]!;
+    expect(waitingTool).toMatchObject({ status: 'waiting', scripts });
+    const done = foldThread('dm-a', [started, requested('u1'), withScripts, approved('u1'), result('u1', true)]).messages.at(-1)!.tools[0]!;
+    expect(done).toMatchObject({ status: 'ok', scripts });
+  });
+
+  test('a request without scripts adds no field to the tool', () => {
+    expect('scripts' in foldThread('dm-a', [started, requested('u1'), needed('u1')]).messages.at(-1)!.tools[0]!).toBe(false);
   });
 });
 

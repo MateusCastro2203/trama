@@ -150,8 +150,8 @@
   },
   "shell": {
     "description": {
-      "pt": "Roda comandos no terminal deste computador, como você: pode ler, mudar e apagar qualquer coisa. Cada comando sempre pede a sua aprovação, mostrando o comando exato, mas não o conteúdo de um script que ele rode.",
-      "en": "Runs commands in this computer's terminal, as you: it can read, change and delete anything. Every command always asks first, showing the exact command, but not the content of a script it runs."
+      "pt": "Roda comandos no terminal deste computador, como você: pode ler, mudar e apagar qualquer coisa. Cada comando sempre pede a sua aprovação, mostrando o comando exato e os arquivos da pasta de trabalho que ele cita.",
+      "en": "Runs commands in this computer's terminal, as you: it can read, change and delete anything. Every command always asks first, showing the exact command and the workspace files it names."
     },
     "command": "node",
     "args": [
