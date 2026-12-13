@@ -5,7 +5,7 @@ import { cp, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/prom
 import { dirname, join } from 'node:path';
 
 /** Single files. Each one must exist: an app without one of them opens broken. */
-const FILES = ['package.json', 'desktop/main.mjs', 'desktop/preload.cjs', 'desktop/runtime.mjs', 'desktop/mcp-confirm.mjs', 'desktop/extras.mjs', 'desktop/icon.icns', 'dist/core/main.mjs'];
+const FILES = ['LICENSE', 'package.json', 'desktop/main.mjs', 'desktop/preload.cjs', 'desktop/runtime.mjs', 'desktop/mcp-confirm.mjs', 'desktop/extras.mjs', 'desktop/icon.icns', 'dist/core/main.mjs'];
 /** Whole folders. Each one must exist and have something in it. */
 const FOLDERS = ['dist/web', 'config', 'mcp-servers'];
 

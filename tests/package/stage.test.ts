@@ -10,6 +10,8 @@ const put = async (path: string, text = 'x') => {
   await writeFile(join(root, path), text);
 };
 const WANTED = [
+  // The licence asks that its text go with every copy.
+  'LICENSE',
   'config/default-bots.json',
   'config/mcp-servers.json',
   'config/notes-sample/segunda.md',

@@ -59,14 +59,14 @@ describe.skipIf(process.env.TRAMA_PACKAGE !== '1')('the packaged app', () => {
   test('the bundle has the name, the id, the icon and a signature that verifies', async () => {
     expect(appPath.endsWith('/Trama.app')).toBe(true);
     const plist = (await run('plutil', ['-convert', 'json', '-o', '-', join(appPath, 'Contents/Info.plist')])).stdout;
-    expect(JSON.parse(plist)).toMatchObject({ CFBundleName: 'Trama', CFBundleIdentifier: 'dev.trama.app', CFBundleShortVersionString: '0.1.0' });
+    expect(JSON.parse(plist)).toMatchObject({ CFBundleName: 'Trama', CFBundleIdentifier: 'dev.trama.app', CFBundleShortVersionString: '1.0.0' });
     expect(await readdir(join(appPath, 'Contents/Resources'))).toContain('electron.icns');
     await run('codesign', ['--verify', '--deep', appPath]);
   });
 
   test('inside there is the app and nothing of the repository', async () => {
     const inside = await readdir(join(appPath, 'Contents/Resources/app'));
-    expect(inside.sort()).toEqual(['config', 'desktop', 'dist', 'mcp-servers', 'package.json']);
+    expect(inside.sort()).toEqual(['LICENSE', 'config', 'desktop', 'dist', 'mcp-servers', 'package.json']);
   });
 
   test('opened with the PATH Finder gives, the core starts, writes its log and finds the claude CLI', async () => {
@@ -74,7 +74,7 @@ describe.skipIf(process.env.TRAMA_PACKAGE !== '1')('the packaged app', () => {
     await until(async () => (await read(join(home, 'bots.json'))).includes('"tars"'), 'bots.json written');
     await until(async () => /engine claude: /.test(await read(log)), 'engine line in the log');
     const text = await read(log);
-    expect(text).toMatch(/^--- Trama 0\.1\.0 started /m);
+    expect(text).toMatch(/^--- Trama 1\.0\.0 started /m);
     expect(text).toMatch(/engine fake: installed, logged in/);
     // On this machine the CLI is in ~/.local/bin, which only the engine folders reach.
     expect(text).toMatch(/engine claude: installed/);

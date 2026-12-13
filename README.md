@@ -539,3 +539,6 @@ what the reviews changed: a repository with a filter in its configuration was
 refused, replacing a note and reading a page each waited for approval, and a
 script named as `*.py` was shown and, changed while it waited, did not run.
 
+## License
+
+[MIT](LICENSE).
