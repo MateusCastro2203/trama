@@ -45,7 +45,7 @@ A bot only acts through connectors. With none, it can only write text.
 
 | Connector | What a bot can do | Always asks first |
 |---|---|---|
-| `notebook` | list, read, create, add to, replace and delete Markdown notes | replacing, deleting |
+| `notebook` | list, read, create, add to, replace and delete Markdown notes | replacing, deleting: the card shows the note as it is now, and a note changed while the card waits is left alone |
 | `tasks` | add, complete, list and remove to-dos | removing |
 | `tables` | read, filter and sum CSV files; write a new one | writing |
 | `clock` | date, time and zone; add days; count working days (Monday to Friday, no holidays) | nothing |

@@ -25,6 +25,7 @@ import { TurnTokens } from '../gateway/tokens.ts';
 import { Harness } from '../harness/harness.ts';
 import { loadMcpCatalog } from '../registry/mcp-catalog.ts';
 import { createShellInspector } from '../gateway/shell-scripts.ts';
+import { createLostNoteInspector, eachInspector } from '../gateway/lost-notes.ts';
 import { UserMcpServers } from '../registry/user-mcp.ts';
 import { loadModelTable } from '../router/models.ts';
 import { RateLimits, type Available } from '../router/router.ts';
@@ -199,7 +200,7 @@ const gateway: Gateway = new Gateway({
   threads,
   catalog: userMcp,
   // The folder the files connector writes in and the shell connector starts in (config/mcp-servers.json).
-  inspect: createShellInspector({ workspace: join(home, 'workspace') }),
+  inspect: eachInspector(createShellInspector({ workspace: join(home, 'workspace') }), createLostNoteInspector({ folder: join(home, 'notebook') })),
   alwaysAsk: (server, tool) => (Object.hasOwn(userMcp.entries, server) ? (userMcp.entries[server]!.alwaysAsk ?? []).includes(tool) : false),
   connectorTimeoutMs: () => profile.get().toolMinutes * 60_000,
   emit: (event) => harness.emit(event),

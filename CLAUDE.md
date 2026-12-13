@@ -103,4 +103,5 @@ TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens
 - A call that needs approval and does not fit `TOOL_INPUT_MAX_CHARS` is refused by the gateway before anybody is asked: nothing is approved cut.
 - `web · fetch_page` is in `alwaysAsk`; `search_wikipedia` is not (one fixed destination).
 - The import preview shows each new bot's instructions whole; the export replaces a connector argument that looks like a secret with `REMOVED_ARG` (`src/team/transfer.ts`).
+- The card of `notebook · replace_note` / `delete_note` shows the note as it is now (`src/gateway/lost-notes.ts`, `use: 'lost'` on the approval request), pinned by the same second look as a script. A note that cannot be shown whole is refused: the person does it by hand.
 - The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).

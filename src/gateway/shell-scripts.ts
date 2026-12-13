@@ -111,6 +111,22 @@ function globTest(pattern: string): (name: string) => boolean {
   return (name) => !name.startsWith('.') && test.test(name);
 }
 
+/** A file as the card shows it, or why it cannot be shown whole. */
+export async function readShown(file: string, path: string): Promise<ApprovalScript | { refuse: string }> {
+  if ((await stat(file)).size > SCRIPT_MAX_CHARS * 4) return { refuse: `longer than ${SCRIPT_MAX_CHARS} characters` };
+  const bytes = await readFile(file);
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return { refuse: 'not text' };
+  }
+  // A lone carriage return or a line separator starts a new line for Python or JavaScript and none on the card.
+  if (MISLEADING.test(text)) return { refuse: 'it has control characters, so it could read differently from what it is' };
+  if (text.length > SCRIPT_MAX_CHARS) return { refuse: `longer than ${SCRIPT_MAX_CHARS} characters` };
+  return { path, sha256: createHash('sha256').update(bytes).digest('hex'), text };
+}
+
 export function createShellInspector(options: { workspace: string; server?: string; tool?: string }): Inspector {
   const server = options.server ?? 'shell';
   const tool = options.tool ?? 'run_command';
@@ -176,19 +192,11 @@ export function createShellInspector(options: { workspace: string; server?: stri
     const scripts: ApprovalScript[] = [];
     for (const file of files) {
       const path = relative(root, file).split(sep).join('/');
-      const cannot = (why: string) => ({ refuse: `refused: ${path} is named in the command and cannot be shown whole to the person for approval (${why}). Keep what a command runs short and in text; keep data files out of the command line or outside the workspace.` });
-      if ((await stat(file)).size > SCRIPT_MAX_CHARS * 4) return cannot(`longer than ${SCRIPT_MAX_CHARS} characters`);
-      const bytes = await readFile(file);
-      let text: string;
-      try {
-        text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      } catch {
-        return cannot('not text');
+      const shown = await readShown(file, path);
+      if ('refuse' in shown) {
+        return { refuse: `refused: ${path} is named in the command and cannot be shown whole to the person for approval (${shown.refuse}). Keep what a command runs short and in text; keep data files out of the command line or outside the workspace.` };
       }
-      // A lone carriage return or a line separator starts a new line for Python or JavaScript and none on the card.
-      if (MISLEADING.test(text)) return cannot('it has control characters, so it could read differently from how it runs');
-      if (text.length > SCRIPT_MAX_CHARS) return cannot(`longer than ${SCRIPT_MAX_CHARS} characters`);
-      scripts.push({ path, sha256: createHash('sha256').update(bytes).digest('hex'), text });
+      scripts.push(shown);
     }
     return { scripts };
   };

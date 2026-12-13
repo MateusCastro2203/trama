@@ -172,6 +172,21 @@ describe('Thread', () => {
       expect(card().querySelector('.approval-script pre')!.textContent).toBe('print(1)');
     });
 
+    test('what the call would destroy is on the card under its own heading, not as something that runs', () => {
+      const scripts = [{ path: 'diario.md', sha256: 'b'.repeat(64), text: 'o que eu escrevi', use: 'lost' as const }];
+      render(<Thread approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ name: 'notebook · replace_note', scripts })} />);
+      const shown = screen.getByRole('group', { name: en.approval.title('Biscoito', 'notebook · replace_note') });
+      expect(shown.textContent).toContain(en.approval.lostLead);
+      expect(shown.textContent).not.toContain(en.approval.scriptsLead);
+      expect(shown.querySelector('.approval-script pre')!.textContent).toBe('o que eu escrevi');
+    });
+
+    test('an empty note that would be lost says it is empty', () => {
+      const scripts = [{ path: 'vazia.md', sha256: 'c'.repeat(64), text: '', use: 'lost' as const }];
+      render(<Thread approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread({ scripts })} />);
+      expect(card().textContent).toContain(en.approval.emptyFile);
+    });
+
     test('a card with no script has no such part', () => {
       render(<Thread approvalArmMs={0} onDecide={noDecision} bot={bot} bots={[bot]} thread={waitingThread()} />);
       expect(card().querySelector('.approval-script')).toBeNull();

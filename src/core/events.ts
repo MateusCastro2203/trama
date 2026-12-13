@@ -26,8 +26,9 @@ export const TOOL_INPUT_MAX_CHARS = 2_000;
 /** A file a command would run, shown on the approval card: never cut, so there is a size it must fit. */
 export const APPROVAL_SCRIPT_MAX_CHARS = 8_000;
 export const APPROVAL_SCRIPTS_MAX = 4;
-/** `path` is relative to the workspace. `sha256` is of the file's bytes when the person was asked. */
-export type ApprovalScript = { path: string; sha256: string; text: string };
+/** `path` is relative to the workspace, or to the folder of the connector. `use: 'lost'`: not something the call runs, but what it destroys.
+ *  `sha256` is of the file's bytes when the person was asked. */
+export type ApprovalScript = { path: string; sha256: string; text: string; use?: 'lost' };
 /** Longest note a bot can post to the thread in the middle of a turn. */
 export const POST_MAX_CHARS = 4_000;
 export const TOOL_PREVIEW_MAX_CHARS = 500;
@@ -144,7 +145,7 @@ const eventSchema = z.discriminatedUnion('type', [
       toolId: z.string().min(1).max(TOOL_ID_MAX_CHARS),
       // Absent on every request that has no file to show, and on histories written before it existed.
       scripts: z
-        .array(z.strictObject({ path: z.string().min(1).max(1_000), sha256: z.string().regex(/^[0-9a-f]{64}$/), text: z.string().max(APPROVAL_SCRIPT_MAX_CHARS) }))
+        .array(z.strictObject({ path: z.string().min(1).max(1_000), sha256: z.string().regex(/^[0-9a-f]{64}$/), text: z.string().max(APPROVAL_SCRIPT_MAX_CHARS), use: z.enum(['lost']).optional() }))
         .min(1)
         .max(APPROVAL_SCRIPTS_MAX)
         .optional(),

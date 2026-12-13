@@ -353,6 +353,8 @@ export const pt = {
     title: (name: string, tool: string) => `${name} quer usar ${tool}`,
     truncated: 'A entrada foi cortada para caber: o que aparece não é tudo.',
     scriptsLead: 'Arquivos que este comando usa, como estão agora. Se algum mudar antes de rodar, o comando não roda.',
+    lostLead: 'O que esta chamada apaga ou substitui, como está agora. Se mudar antes, a chamada não roda.',
+    emptyFile: '(vazio)',
     approve: 'Aprovar',
     deny: 'Negar',
   },

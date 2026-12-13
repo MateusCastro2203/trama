@@ -51,6 +51,13 @@ describe('scripts on an approval request', () => {
     expect(done).toMatchObject({ status: 'ok', scripts });
   });
 
+  test('a file can be marked as what the call destroys; any other mark is refused', () => {
+    const lost = makeEvent('tool.approval_needed', ctx, { toolId: 'u1', scripts: [{ ...scripts[0]!, use: 'lost' }] });
+    expect(parseEvent(JSON.parse(JSON.stringify(lost)))).toEqual(lost);
+    expect(foldThread('dm-a', [started, requested('u1'), lost]).messages.at(-1)!.tools[0]!.scripts).toEqual([{ ...scripts[0]!, use: 'lost' }]);
+    expect(() => parseEvent({ ...lost, data: { toolId: 'u1', scripts: [{ ...scripts[0]!, use: 'kept' }] } })).toThrow();
+  });
+
   test('a request without scripts adds no field to the tool', () => {
     expect('scripts' in foldThread('dm-a', [started, requested('u1'), needed('u1')]).messages.at(-1)!.tools[0]!).toBe(false);
   });

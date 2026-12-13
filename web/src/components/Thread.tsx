@@ -84,13 +84,13 @@ function ApprovalCard(props: {
       {tool.inputTruncated && <p className="approval-warning">{t.approval.truncated}</p>}
       {tool.scripts !== undefined && tool.scripts.length > 0 && (
         <div className="approval-scripts">
-          <p className="approval-scripts-lead">{t.approval.scriptsLead}</p>
+          <p className="approval-scripts-lead">{tool.scripts.every((script) => script.use === 'lost') ? t.approval.lostLead : t.approval.scriptsLead}</p>
           {tool.scripts.map((script) => (
             <div key={script.path} className="approval-script">
               <p className="approval-script-name">
                 <code>{visible(script.path)}</code> <span title={script.sha256}>sha256 {script.sha256.slice(0, 12)}</span>
               </p>
-              <pre className="approval-input">{visible(script.text)}</pre>
+              {script.text === '' ? <p className="approval-scripts-lead">{t.approval.emptyFile}</p> : <pre className="approval-input">{visible(script.text)}</pre>}
             </div>
           ))}
         </div>

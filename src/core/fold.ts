@@ -20,7 +20,7 @@ export type ToolCall = {
   /** The input filled the limit, so what is shown may not be all of it. */
   inputTruncated: boolean;
   /** The files the call would run, as the person was shown them. Only on a call that had any. */
-  scripts?: { path: string; sha256: string; text: string }[];
+  scripts?: { path: string; sha256: string; text: string; use?: 'lost' }[];
 };
 
 export type Message = {
