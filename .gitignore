@@ -2,3 +2,4 @@ node_modules/
 dist/
 out/
 qi.yaml
+.DS_Store
