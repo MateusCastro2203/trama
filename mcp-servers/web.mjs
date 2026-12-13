@@ -6,9 +6,10 @@
 // lib/web.mjs. Here is only the real network: the name lookup and one GET
 // tied to the address that was checked.
 //
-// What it cannot guard: a bot that holds something private can put it in an
-// address it asks for. A bot given this server together with private data
-// can leak it; mark fetch_page as "asks first" on such a bot.
+// A bot that holds something private can put it in an address it asks for.
+// That is why fetch_page is in the catalog's alwaysAsk: the person sees the
+// exact address before anything leaves. search_wikipedia does not ask: its
+// text reaches one fixed place, not a server someone else chose.
 
 import { lookup } from 'node:dns/promises';
 import http from 'node:http';

@@ -100,4 +100,7 @@ TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens
 - `git` refuses a repository whose own configuration has `filter.*`, `gpg.*`, `include*` or `core.worktree`: the safe flags cannot switch those off.
 - `notebook · write_note` only creates; replacing is `replace_note`, in `alwaysAsk`.
 - `htmlToText` is one pass on purpose: a pattern that looks for the end of a tag from every `<` takes the square of the page's size.
+- A call that needs approval and does not fit `TOOL_INPUT_MAX_CHARS` is refused by the gateway before anybody is asked: nothing is approved cut.
+- `web · fetch_page` is in `alwaysAsk`; `search_wikipedia` is not (one fixed destination).
+- The import preview shows each new bot's instructions whole; the export replaces a connector argument that looks like a secret with `REMOVED_ARG` (`src/team/transfer.ts`).
 - The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).

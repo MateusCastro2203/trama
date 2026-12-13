@@ -61,6 +61,11 @@ const CHANGED_SINCE_APPROVAL: ToolOutcome = {
   text: 'not run: a file this command would run changed since it was approved (changed, removed or added). Call again and the person will be shown the files as they are now.',
   isError: true,
 };
+/** A person approves what the card shows. A call cut to fit would be approved without its end. */
+const TOO_LONG_FOR_CARD: ToolOutcome = {
+  text: `refused: this call needs the person's approval and is too long to be shown whole (${TOOL_INPUT_MAX_CHARS} characters, as JSON). Do it in smaller parts.`,
+  isError: true,
+};
 const pinOf = (scripts: ApprovalScript[]) => JSON.stringify(scripts.map((script) => [script.path, script.sha256]));
 /** A look that fails is a refusal: when in doubt the call does not run. The reason could name a path, so it is not passed on. */
 async function look(target: { inspect(args: unknown): Promise<Inspection> }, args: unknown): Promise<Inspection> {
@@ -253,8 +258,12 @@ export class Gateway {
     const ctx: EventContext = { threadId: grant.threadId, turnId: grant.turnId, botId: grant.botId };
     const toolId = randomUUID();
     let input = '{}';
+    // Whether the card can show the call whole. A call that cannot be written out cannot be shown either.
+    let fitsCard = false;
     try {
-      input = (JSON.stringify(args ?? {}) ?? '{}').slice(0, TOOL_INPUT_MAX_CHARS);
+      const whole = JSON.stringify(args ?? {}) ?? '{}';
+      fitsCard = whole.length <= TOOL_INPUT_MAX_CHARS;
+      input = whole.slice(0, TOOL_INPUT_MAX_CHARS);
     } catch {
       // Arguments that cannot be shown are still passed to the tool as they came.
     }
@@ -267,7 +276,8 @@ export class Gateway {
     }
 
     let outcome: ToolOutcome | null = null;
-    if (target.sensitive) {
+    if (target.sensitive && !fitsCard) outcome = TOO_LONG_FOR_CARD;
+    else if (target.sensitive) {
       const shown = await look(target, args);
       if ('refuse' in shown) outcome = { text: shown.refuse, isError: true };
       else {

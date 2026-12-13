@@ -452,6 +452,25 @@ describe('a sensitive tool waits for a person', () => {
     expect(types()).toEqual(['tool.requested', 'tool.result']);
   });
 
+  test('a call too long for the card is refused before anybody is asked: what cannot be shown whole is not approved', async () => {
+    sensitive(['notes']);
+    const outcome = await build().callTool(grant(), 'notes__read_note', { name: 'x'.repeat(2_000) }, never);
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toMatch(/too long to be shown whole/);
+    expect(types()).toEqual(['tool.requested', 'tool.result']);
+    expect(calls).toEqual([]);
+    expect(approvals.pending('dm-a')).toEqual([]);
+  });
+
+  test('a call that just fits the card is asked about', async () => {
+    sensitive(['notes']);
+    const name = 'x'.repeat(2_000 - '{"name":""}'.length);
+    const pending = build().callTool(grant(), 'notes__read_note', { name }, never);
+    approvals.decide('dm-a', await waiting(), 'approve');
+    expect((await pending).isError).toBe(false);
+    expect(events[0]!.type === 'tool.requested' && events[0]!.data.input).toBe(JSON.stringify({ name }));
+  });
+
   describe('what the call would run is shown and pinned', () => {
     const script = (text: string) => ({ path: 'x.py', sha256: text.padEnd(64, '0').slice(0, 64).replace(/[^0-9a-f]/g, 'a'), text });
 

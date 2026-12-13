@@ -55,6 +55,29 @@ export class InvalidTransferError extends Error {
   }
 }
 
+/** What stands where an argument was taken out. The person types the real one again when adding the connector. */
+export const REMOVED_ARG = '<removed: looked like a secret>';
+const SECRET_FLAG = /^--?[\w-]*(key|token|secret|password|passwd|pwd|auth|credential|bearer)(?![a-z])[\w-]*$/i;
+const SECRET_PAIR = /^(--?[\w-]*(?:key|token|secret|password|passwd|pwd|auth|credential|bearer)(?![a-z])[\w-]*=)./i;
+const SECRET_SHAPE = /^(sk-|ghp_|gho_|ghs_|github_pat_|glpat-|xox[abprs]-|AKIA|eyJ)[\w.-]{10,}|^[a-z][a-z0-9+.-]*:\/\/[^/@\s]*:[^/@\s]*@|\b(bearer|basic)\s+\S|^authorization:/i;
+/** Long, one piece, letters and digits mixed, not a path or a package: more likely a key than a word. */
+const OPAQUE = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9+_=-]{40,}$/;
+
+/**
+ * A connector's arguments for the export file, without the ones that look
+ * like a secret. A guess, on purpose wide: a variable is the place for a
+ * secret, and a variable's value never goes in the file.
+ */
+function withoutSecrets(args: string[]): string[] {
+  return args.map((arg, index) => {
+    const pair = SECRET_PAIR.exec(arg);
+    if (pair) return `${pair[1]}${REMOVED_ARG}`;
+    if (SECRET_SHAPE.test(arg) || OPAQUE.test(arg)) return REMOVED_ARG;
+    const before = index > 0 ? args[index - 1]! : '';
+    return SECRET_FLAG.test(before) && !arg.startsWith('-') ? REMOVED_ARG : arg;
+  });
+}
+
 export function exportOf(source: { bots: BotConfig[]; servers: McpServerInfo[]; now: Date }): TransferFile {
   return {
     format: 'trama-export',
@@ -72,7 +95,7 @@ export function exportOf(source: { bots: BotConfig[]; servers: McpServerInfo[]; 
       ...(bot.avatar === undefined ? {} : { avatar: bot.avatar }),
     })),
     connectors: source.servers.flatMap((server) =>
-      server.builtIn ? [] : [{ name: server.name, description: server.description.pt, command: server.command, args: [...server.args], envNames: [...server.envNames] }],
+      server.builtIn ? [] : [{ name: server.name, description: server.description.pt, command: server.command, args: withoutSecrets(server.args), envNames: [...server.envNames] }],
     ),
   };
 }
@@ -92,14 +115,31 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 
 export type TransferPreview = {
   /** `missingConnectors`: what the bot names that this computer does not have. It would come in without them. */
-  bots: { name: string; exists: boolean; model: string; missingConnectors: string[] }[];
+  bots: {
+    name: string;
+    exists: boolean;
+    model: string;
+    missingConnectors: string[];
+    /** What the person would be creating: importing a bot is taking in instructions someone else wrote. */
+    instructions: string;
+    connectors: string[];
+    internalTools: string[];
+    /** The file's approval marks. Empty means the bot asks only where a connector always asks. */
+    asksFirst: string[];
+  }[];
   connectors: (TransferConnector & { present: boolean })[];
 };
 
 /** What importing the file would meet here. Changes nothing. */
 export function previewTransfer(file: TransferFile, here: { bots: BotConfig[]; servers: McpServerInfo[] }): TransferPreview {
   return {
-    bots: file.bots.map((bot) => ({ name: bot.name, exists: here.bots.some((mine) => sameName(mine.name, bot.name)), model: bot.model, missingConnectors: [...new Set(bot.mcpServers)].filter((name) => !here.servers.some((mine) => mine.name === name)) })),
+    bots: file.bots.map((bot) => ({ name: bot.name, exists: here.bots.some((mine) => sameName(mine.name, bot.name)), model: bot.model,
+      missingConnectors: [...new Set(bot.mcpServers)].filter((name) => !here.servers.some((mine) => mine.name === name)),
+      instructions: bot.instructions,
+      connectors: [...new Set(bot.mcpServers)],
+      internalTools: [...bot.internalTools],
+      asksFirst: [...new Set(bot.sensitiveTools)],
+    })),
     connectors: file.connectors.map((connector) => ({ ...connector, present: here.servers.some((mine) => mine.name === connector.name) })),
   };
 }

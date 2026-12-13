@@ -125,12 +125,15 @@
   },
   "web": {
     "description": {
-      "pt": "Lê uma página pública da internet como texto e busca na Wikipédia. Recusa endereços deste computador e da rede local.",
-      "en": "Reads a public web page as text and searches Wikipedia. Refuses addresses of this computer and of the local network."
+      "pt": "Lê páginas públicas da internet e busca na Wikipedia. Ler uma página sempre pede aprovação, mostrando o endereço exato; a busca na Wikipedia não pede.",
+      "en": "Reads public pages on the internet and searches Wikipedia. Reading a page always asks first, showing the exact address; the Wikipedia search does not ask."
     },
     "command": "node",
     "args": [
       "mcp-servers/web.mjs"
+    ],
+    "alwaysAsk": [
+      "fetch_page"
     ]
   },
   "files": {

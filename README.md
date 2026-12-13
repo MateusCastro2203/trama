@@ -53,7 +53,7 @@ A bot only acts through connectors. With none, it can only write text.
 | `notify` | show a system notification with a short text | nothing |
 | `open` | open an http(s) link, a file or a folder in its usual program | always |
 | `git` | status, log and diff of a repository; changes nothing; refuses a repository whose own configuration names a filter, a signature program, another work folder or an included file | all three |
-| `web` | read a public page as text; search Wikipedia | nothing |
+| `web` | read a public page as text; search Wikipedia | reading a page |
 | `files` | list, read, write, edit and delete files in the workspace folder | deleting |
 | `shell` | run a command line in the terminal, as you | always |
 | `notes` | read the sample notes (the example team uses it) | nothing |
@@ -79,9 +79,11 @@ A bot only acts through connectors. With none, it can only write text.
   where you would see the import. Files outside the workspace are not read: a
   bot cannot write there without a command you approved.
 - **`web` refuses addresses of this computer and of local networks**, at every
-  redirect. It cannot stop a bot from putting something it knows into an
-  address it asks for: on a bot that also holds private data, mark `fetch_page`
-  to ask first. The search is Wikipedia only, not a general web search.
+  redirect. A bot can put something it knows into an address it asks for, so
+  `fetch_page` always asks first and the card shows the exact address. The
+  Wikipedia search does not ask: what a bot searches for reaches Wikipedia
+  only (a bot could still put private text in a search). Not there yet: a
+  list of sites per bot, chosen by you, that would need no card.
 - **`files` reaches nothing outside the workspace**: relative paths, plain
   names, no link followed. That is why reading and writing there do not ask.
 - `clipboard`, `notify` and `open` use macOS programs (`pbcopy`, `osascript`,
@@ -483,16 +485,15 @@ src/core           events, bus, NDJSON store, fold (events → screen state)
   with no part in writing them (connectors; approval path, import, window).
   What they found and judged important was fixed, each with a test. Left as
   it is, by choice or for later:
-  - `web · fetch_page` asks for no approval: a bot that reads your notes and
-    a hostile page can send text out in an address. Tick "ask first" for
-    `web` on a bot that also reads private things.
   - `files` writes and replaces in the workspace with no approval, and has no
     limit on how many files.
-  - A call too long for the card (`write_table`, `write_clipboard`) is shown
-    cut, with a warning, not refused.
-  - The import preview does not show a bot's instructions.
-  - An export holds a connector's arguments whole: a secret given as an
-    argument, not as a variable, goes into the file.
+  - A call that needs approval and does not fit the card (2000 characters as
+    JSON) is refused: a long table or a long text for the clipboard goes in
+    parts.
+  - An export leaves out a connector's argument that looks like a secret. It
+    is a guess: put secrets in variables, whose values never go in the file.
+  - The approval of a script counts for the moment the command starts:
+    `sleep 60; python3 x.py` reads the file a minute later.
   - `open` will open an `.html` a bot wrote, after you approve.
 
 What was tried for real, on the `claude` CLI with the cheapest model, in an

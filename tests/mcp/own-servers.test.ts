@@ -71,6 +71,8 @@ describe('the built-in catalog', () => {
     // What can destroy, leave the app or expose what was copied is never left to a bot's own marks.
     expect(catalog.clipboard!.alwaysAsk).toEqual(['read_clipboard', 'write_clipboard']);
     expect(catalog.open!.alwaysAsk).toEqual(['open_in_system']);
+    // Any address a bot chooses leaves the app; the Wikipedia search goes to one fixed place.
+    expect(catalog.web!.alwaysAsk).toEqual(['fetch_page']);
     expect(catalog.notebook!.alwaysAsk).toEqual(['replace_note', 'delete_note']);
     expect(catalog.tasks!.alwaysAsk).toEqual(['remove_task']);
     expect(catalog.tables!.alwaysAsk).toEqual(['write_table']);

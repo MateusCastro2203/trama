@@ -217,6 +217,20 @@ export function Transfer(props: {
                   <li key={bot.name}>
                     <strong>{bot.name}</strong>
                     <span>{bot.exists ? tt.botExists : missingOf(bot).length > 0 ? tt.botMissing(missingOf(bot).join(', '), missingOf(bot).length) : tt.botNew}</span>
+                    {!bot.exists && (
+                      <>
+                        <span>{[...bot.connectors, ...bot.internalTools].length > 0 ? tt.botUses([...bot.connectors, ...bot.internalTools].join(', ')) : tt.botUsesNothing}</span>
+                        <span>{bot.asksFirst.length > 0 ? tt.botAsks(bot.asksFirst.join(', ')) : tt.botAsksNothing}</span>
+                        {bot.instructions === '' ? (
+                          <span>{tt.botNoInstructions}</span>
+                        ) : (
+                          <>
+                            <span>{tt.botInstructions}</span>
+                            <pre className="transfer-instructions">{bot.instructions}</pre>
+                          </>
+                        )}
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>

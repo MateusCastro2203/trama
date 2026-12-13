@@ -331,6 +331,7 @@ label.settings-row-text { margin: 0; font-weight: 400; }
 .transfer-list { list-style: none; margin: 0; padding: 0; }
 .transfer-list li { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; border-top: 1px solid var(--line); }
 .transfer-list li:first-child { border-top: 0; }
+.transfer-instructions { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--bg); color: var(--ink); font: 13px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .transfer-list li > span { color: var(--muted); font-size: 14px; }
 .transfer-list .transfer-env { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center; }
 .transfer-list .transfer-env label { margin: 0; font-family: var(--mono, ui-monospace, monospace); font-size: 13px; font-weight: 400; }
