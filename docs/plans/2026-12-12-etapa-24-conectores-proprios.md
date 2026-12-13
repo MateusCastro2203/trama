@@ -55,3 +55,20 @@ E duas peças no núcleo:
 ## Fica para depois
 
 Arquivos numa pasta escolhida, Web (ler página e buscar), agendamento.
+
+## Acréscimo: conector `web`
+
+- `fetch_page(url, start?)`: página pública (http/https) como texto, em partes de 20.000 caracteres. `search_wikipedia(query, language?)`: até 5 artigos com endereço e trecho. Não é busca geral na web.
+- **Endereços recusados**: o nome é resolvido antes; todos os endereços dele precisam ser públicos (nada de `127.0.0.1`, rede local, `169.254.169.254`, IPv6 local ou que embute IPv4); o pedido é feito para o endereço conferido, não para o nome de novo; cada redirecionamento passa pela mesma conferência (no máximo 5). Só portas padrão, sem usuário no endereço.
+- Limites: 2 MB por página, 15 s, só conteúdo de texto.
+- A resposta começa com uma linha dizendo que é conteúdo da web e não instrução.
+- As regras ficam em `mcp-servers/lib/web.mjs`, testadas com rede de mentira; `web.mjs` só tem a rede de verdade.
+- Nenhuma ferramenta dele pede aprovação por padrão.
+
+### Ressalvas do `web`
+
+- **Vazamento pelo endereço**: um bot com `web` e com dados privados (notas, área de transferência) pode colocá-los num endereço que pede. O conector não tem como impedir; o texto de privacidade diz isso e sugere marcar a ferramenta para pedir aprovação.
+- A linha "não é instrução" é um aviso ao modelo, não uma barreira.
+- O código da rede de verdade (`request` em `web.mjs`: endereço fixado, descompressão, limite de tamanho) não tem teste automático. Foi conferido à mão nesta máquina: `example.com`, busca na Wikipédia em português, um redirecionamento http→https e um artigo longo cortado em 20.000 caracteres.
+- Páginas que dependem de JavaScript vêm vazias ou só com o menu. O texto traz menus e rodapés junto com o conteúdo.
+- Testes escritos antes do código e vistos falhar. Suíte: 1784 passam, 22 pulados.

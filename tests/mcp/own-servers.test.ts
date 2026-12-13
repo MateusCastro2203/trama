@@ -23,6 +23,7 @@ describe('every own server', () => {
     ['open.mjs', {}],
     ['tables.mjs', { TABLES_DIR: 'tables' }],
     ['git.mjs', {}],
+    ['web.mjs', {}],
   ];
   test.each(servers)('%s answers initialize, lists tools with a schema each, and refuses an unknown tool as an error result', async (file, env) => {
     const server = startServer(file, Object.fromEntries(Object.entries(env).map(([key, value]) => [key, join(dir, value)])));
@@ -49,7 +50,7 @@ describe('the built-in catalog', () => {
     await mkdir(home);
     const root = join(import.meta.dirname, '../..');
     const catalog = await loadMcpCatalog(join(root, 'config/mcp-servers.json'), root, undefined, home);
-    expect(Object.keys(catalog)).toEqual(['notes', 'notebook', 'tasks', 'clock', 'clipboard', 'notify', 'open', 'tables', 'git']);
+    expect(Object.keys(catalog)).toEqual(['notes', 'notebook', 'tasks', 'clock', 'clipboard', 'notify', 'open', 'tables', 'git', 'web']);
     for (const entry of Object.values(catalog)) {
       for (const [key, value] of Object.entries(entry.env)) {
         if (key !== 'NOTES_DIR') expect(value.startsWith(home + '/'), `${entry.name} ${key}`).toBe(true);

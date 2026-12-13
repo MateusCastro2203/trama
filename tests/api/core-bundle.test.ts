@@ -60,7 +60,7 @@ test('the bundled core starts with only config/ and mcp-servers/ beside it', asy
   const bots = (await (await fetch(`${base}/bots`, { headers })).json()) as { bots: { id: string }[] };
   expect(bots.bots.map((bot) => bot.id)).toEqual(['tars']);
   const servers = (await (await fetch(`${base}/mcp-servers`, { headers })).json()) as { servers: { name: string }[] };
-  expect(servers.servers.map((server) => server.name)).toEqual(['notes', 'notebook', 'tasks', 'clock', 'clipboard', 'notify', 'open', 'tables', 'git']);
+  expect(servers.servers.map((server) => server.name)).toEqual(['notes', 'notebook', 'tasks', 'clock', 'clipboard', 'notify', 'open', 'tables', 'git', 'web']);
   // The catalog entry is real: the server starts from the laid-out folder and lists its tools.
   const tools = (await (await fetch(`${base}/mcp-servers/notes/tools`, { headers })).json()) as { tools: { name: string }[] };
   expect(tools.tools.map((tool) => tool.name).sort()).toEqual(['list_notes', 'read_note']);
