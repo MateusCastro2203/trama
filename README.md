@@ -11,8 +11,19 @@ model of your choice (subscription CLIs such as `claude`, `codex`, `grok`).
 Built in stages to learn the architecture; see the design in
 [`docs/specs`](docs/specs/2026-12-10-bots-plataforma-design.md).
 
-**Current state: stages 1 to 13** (stage 5, a second engine, is on hold). The app
-runs from the repository or as an installed `Trama.app`.
+**Current state: stages 1 to 24** (stage 5, a second engine, is on hold). The app
+runs from the repository or as an installed `Trama.app`. It is not a v1 yet:
+see [What is not there yet](#what-is-not-there-yet).
+
+What it does today:
+
+- Bots with their own instructions, model and tools, alone or in a group conversation.
+- A bot that coordinates hands tasks to the others (`delegate`).
+- Twelve connectors come with the app: notebook, tasks, tables, clock,
+  clipboard, notices, open, git, web, files, shell and the sample `notes`. You
+  can add your own.
+- Anything that deletes, leaves the app, or runs a command waits for your approval.
+- Everything stays in files on this computer. No server, no telemetry.
 
 ## Run
 
@@ -28,22 +39,87 @@ pnpm typecheck
 
 ## Connectors (MCP servers)
 
-Settings, at the bottom of the bot list, shows the connectors: the one that
-comes with the app (`notes`) and the ones you add. A connector is a command that
-runs on this computer, so adding one takes two steps: you fill the form (name,
-command, one argument per line, `NAME=value` variables), and the app shows the
-exact command in a system box. Only "Add" in that box adds it. The page itself
-cannot: the core refuses an addition that does not carry a secret only the app's
-shell has.
+A bot only acts through connectors. With none, it can only write text.
+
+### The ones that come with the app
+
+| Connector | What a bot can do | Always asks first |
+|---|---|---|
+| `notebook` | list, read, write and delete Markdown notes | deleting |
+| `tasks` | add, complete, list and remove to-dos | removing |
+| `tables` | read, filter and sum CSV files; write a new one | writing |
+| `clock` | date, time and zone; add days; count working days (Monday to Friday, no holidays) | nothing |
+| `clipboard` | read and write the Mac clipboard | both |
+| `notify` | show a system notification with a short text | nothing |
+| `open` | open an http(s) link, a file or a folder in its usual program | always |
+| `git` | status, log and diff of a repository; changes nothing | all three |
+| `web` | read a public page as text; search Wikipedia | nothing |
+| `files` | list, read, write, edit and delete files in the workspace folder | deleting |
+| `shell` | run a command line in the terminal, as you | always |
+| `notes` | read the sample notes (the example team uses it) | nothing |
+
+- **Where they keep things.** In the data folder (`~/.trama`): `notebook/`,
+  `tasks.json`, `tables/` and `workspace/` (shared by `files` and `shell`).
+- **"Always asks first" is fixed by the app**, not by the bot: in the bot editor
+  those tools show ticked and locked. The other tools can be marked per bot.
+- **`shell` has no fence.** An approved command can read, change or delete
+  anything you can, and use the internet. There is no filter of "dangerous
+  commands": the guard is your approval, with the exact command on the card.
+  A call too long to be shown whole on the card is refused.
+- **The card shows the command, not the script it runs.** A bot can write
+  `x.py` in the workspace with no approval and then ask for `python3 x.py`.
+  Have it show the file first, or open the folder.
+- **`web` refuses addresses of this computer and of local networks**, at every
+  redirect. It cannot stop a bot from putting something it knows into an
+  address it asks for: on a bot that also holds private data, mark `fetch_page`
+  to ask first. The search is Wikipedia only, not a general web search.
+- **`files` reaches nothing outside the workspace**: relative paths, plain
+  names, no link followed. That is why reading and writing there do not ask.
+- `clipboard`, `notify` and `open` use macOS programs (`pbcopy`, `osascript`,
+  `open`). A notice from `notify` is shown by the system's Script Editor, with
+  its icon.
+- They are plain files in `mcp-servers/`, written here with no outside package.
+  `notes.mjs` is the one to read to see the protocol with nothing hidden.
+
+### Adding your own
+
+Settings → Connectors lists the built-in ones and the ones you add. A connector
+is a command that runs on this computer, so adding one takes two steps: you
+fill the form (or paste a command line or an `mcpServers` JSON), and the app
+shows the exact command in a system box. Only "Add" in that box adds it. The
+page itself cannot: the core refuses an addition that does not carry a secret
+only the app's shell has.
 
 - Added connectors are kept in `~/.trama/mcp-servers.json` (readable by you
   only). The value of a variable is not shown again after saving.
 - "Test" starts the connector and lists its tools, or says it did not answer.
-- After adding, turn the connector on in each bot (Edit).
+- After adding, turn the connector on in each bot (Edit). No restart is needed.
 - To change a connector, remove it and add it again.
 - `node` as the command means the Node inside the app; any other command is
   looked for in the same folders as the engine CLIs (see below).
+- A pasted command line is not read the way a shell would: pipes, `$VAR`, `~`
+  and wildcards are refused, because the core starts the program with no shell.
 - Only local commands for now; a remote server by URL is not supported.
+
+## Settings
+
+| Section | What is there |
+|---|---|
+| Connectors | the list above, add, test, remove |
+| AI | the engines: installed or not, logged in or not, how to install |
+| You and your bots | who you are and rules for every bot, added to each bot's instructions; limits |
+| Spending | tokens and weighted tokens per bot and per model, by period. Never money |
+| Data | where the files are, their size, conversations no bot owns, open the folder |
+| Import and export | a file with your bots and connectors (no conversation, no variable value) |
+| Appearance | text size, conversation width, show or hide tool calls |
+| General | language, send key, system notices, open at login (installed app only) |
+| Privacy and about | what leaves this computer and what stays; the version |
+
+- Changing "You and your bots" changes every bot's instructions, so every bot
+  starts a new engine session.
+- Importing creates bots only. A connector in the file is added by you, one at
+  a time, through the same system box.
+- A call that waits for approval is shown even with tool calls hidden.
 
 ## Install on the Mac
 
@@ -85,8 +161,10 @@ A new install starts with one bot, **Tars**, on `claude` with the model chosen
 by the router. Every other bot is made in the window.
 
 A Claude bot runs as `claude -p` with no native tools and none of your settings, hooks
-or `CLAUDE.md`. The only tools it can have are the MCP servers its
-configuration names (see below); without any, it can only write text. File reads are
+or `CLAUDE.md`. The only tools it can have are the connectors its
+configuration names; without any, it can only write text. A shell and files
+come from the `shell` and `files` connectors, not from the engine's own Bash,
+Read and Edit: only a call that crosses the gateway can be shown and approved. File reads are
 denied as well, because the CLI would otherwise attach any file written as
 `@/path` in a message. It never uses an API key or another provider: the
 driver strips `ANTHROPIC_*` and `CLAUDE_CODE_USE_*` from the CLI's environment. The
@@ -127,8 +205,9 @@ giant, which is Tars's).
 
 ## MCP servers
 
-`config/mcp-servers.json` is the catalog of MCP servers a bot may be given. The
-window lists them by name and a bot picks from that list.
+`config/mcp-servers.json` is the catalog of the servers that come with the app.
+Together with the ones you added, the window lists them by name and a bot picks
+from that list.
 
 ```json
 {
@@ -137,19 +216,29 @@ window lists them by name and a bot picks from that list.
     "command": "node",
     "args": ["mcp-servers/notes.mjs"],
     "env": { "NOTES_DIR": "config/notes-sample" }
+  },
+  "tasks": {
+    "description": { "pt": "…", "en": "…" },
+    "command": "node",
+    "args": ["mcp-servers/tasks.mjs"],
+    "env": { "TASKS_FILE": "home:tasks.json" },
+    "alwaysAsk": ["remove_task"]
   }
 }
 ```
 
+- `home:<name>` is a path inside the data folder. Only this file may use it.
+- `alwaysAsk` names the tools that wait for approval whatever a bot's marks say.
+
 **An MCP server is a command that runs on your machine, with your user's
-permissions.** That is why the catalog is a file in the repository and the API
-has no way to add or change a server: a web page, or anything else that reached
-the API, could otherwise make the app run a command of its choice. Add only
-servers you trust, and restart the app after editing the file.
+permissions.** That is why a server comes either from this file or from you,
+confirmed in a system box of the app's shell: the page and its token alone can
+never add one. A web page, or anything else that reached the API, could
+otherwise make the app run a command of its choice. Add only servers you trust.
 
 `mcp-servers/notes.mjs` is a small read-only server written by hand, with no
 SDK, to show the protocol. It serves the sample notes in `config/notes-sample`.
-The bot Arquivista uses it.
+The example team uses it.
 
 The core starts a server the first time a bot needs it and keeps it running
 until the app closes. The engine never talks to it directly; see the next
@@ -163,8 +252,8 @@ inside the CLI). Behind it are the servers of the catalog, which the core
 reaches as an MCP client, and the core's own tools.
 
 ```
-claude CLI ──HTTP MCP──► gateway (core) ──stdio MCP──► notes server
-                             └──► internal tools: delegate, read_thread
+claude CLI ──HTTP MCP──► gateway (core) ──stdio MCP──► a connector (notes, files, shell…)
+                             └──► internal tools: delegate, read_thread, post_to_thread
 ```
 
 - **What a bot sees.** The tools of every server configured on that bot, named
@@ -204,6 +293,8 @@ tool.requested → tool.approval_needed → tool.approved → (the tool runs) �
                                       └→ tool.denied  → tool.result (failed; the tool never ran)
 ```
 
+- **Fixed by the app.** Some tools of the built-in connectors always ask, on
+  every bot (see the table in Connectors). No mark can switch that off.
 - **Marking.** In the bot editor, under each ticked connector: one box per tool
   and one for the whole connector (which also covers tools the connector gains
   later). Internal tools such as `delegate` have the box too. The same tool can
@@ -354,7 +445,8 @@ desktop/main.mjs   Electron shell: starts the core, opens the window, stops both
 src/api            HTTP API + SSE stream            ◄── web/ (React window)
 src/harness        runs one turn: prompt → driver → events
 src/gateway        the one MCP server engines see: connectors, internal tools, turn tokens
-src/registry       the bots (bots.json), the group threads (threads.json) and the MCP server catalog
+src/registry       the bots (bots.json), the group threads (threads.json), the MCP server catalog, your profile
+mcp-servers        the connectors that come with the app, one file each
 src/drivers        one driver per engine, all emit the same events
 src/core           events, bus, NDJSON store, fold (events → screen state)
 ```
@@ -368,3 +460,24 @@ src/core           events, bus, NDJSON store, fold (events → screen state)
   requires a token generated at launch.
 - **Two languages.** Code is in English. Interface text comes from
   `web/src/i18n` (Portuguese and English).
+
+## What is not there yet
+
+- **A second engine.** Everything runs on the `claude` CLI.
+- **Scheduling.** Bots act only when you write to them.
+- **An installer.** The app is built on your machine, for macOS, with no Apple
+  signature.
+- **A general web search.** `web` reads pages and searches Wikipedia.
+- **A chosen folder for `files`.** It works in the workspace only; anything
+  else goes through `shell`, with approval.
+- **An independent review.** The settings and the built-in connectors
+  (stages 15 to 24) were not reviewed by anyone but their author.
+
+What was tried for real, on the `claude` CLI with the cheapest model, in an
+isolated data folder: a bot wrote a script and ran it after approval; a
+coordinator had one bot search and read the web, another save a note and add a
+task with a date counted in working days, and showed a system notice. That run
+found one defect, fixed since (`web` did not accept the certificate of a
+network that inspects traffic). `clipboard`, `open`, `git`, `tables` and the
+deleting tools were not part of it.
+
