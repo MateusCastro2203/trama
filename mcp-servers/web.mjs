@@ -14,11 +14,28 @@ import { lookup } from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import { isIP } from 'node:net';
+import tls from 'node:tls';
 import { brotliDecompressSync, gunzipSync, inflateSync } from 'node:zlib';
 import { schema, serve, ToolError } from './lib/serve.mjs';
 import { createWeb, MAX_BODY_BYTES } from './lib/web.mjs';
 
 const TIMEOUT_MS = 15_000;
+
+// The certificates this computer trusts, added to Node's own list. A browser and curl already use the
+// system's list; Node alone does not. On a network that inspects traffic (a company's, an antivirus's)
+// the system list holds that network's certificate, and without it every https page fails here while
+// it opens in the browser. Where this Node cannot read the system list, Node's own list is used.
+let trusted;
+function trustedCertificates() {
+  if (trusted !== undefined) return trusted;
+  try {
+    trusted = typeof tls.getCACertificates === 'function' ? [...new Set([...tls.rootCertificates, ...tls.getCACertificates('system')])] : null;
+  } catch {
+    trusted = null;
+  }
+  return trusted;
+}
+const CERTIFICATE_ERRORS = /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER|ALTNAME/;
 
 async function resolve(hostname) {
   if (isIP(hostname) !== 0) return [hostname];
@@ -31,7 +48,8 @@ function request(url, address) {
     // The connection goes to the address that was checked, whatever the name answers a moment later.
     const pinned = (_hostname, options, callback) => (options?.all ? callback(null, [{ address, family }]) : callback(null, address, family));
     const client = url.protocol === 'https:' ? https : http;
-    const req = client.get(url, { lookup: pinned, agent: false, timeout: TIMEOUT_MS, headers: { 'user-agent': 'Trama (local app)', accept: 'text/html,text/plain,application/json;q=0.9,*/*;q=0.5', 'accept-encoding': 'gzip, br' } }, (res) => {
+    const ca = trustedCertificates();
+    const req = client.get(url, { lookup: pinned, agent: false, timeout: TIMEOUT_MS, ...(ca ? { ca } : {}), headers: { 'user-agent': 'Trama (local app)', accept: 'text/html,text/plain,application/json;q=0.9,*/*;q=0.5', 'accept-encoding': 'gzip, br' } }, (res) => {
       const chunks = [];
       let size = 0;
       res.on('data', (chunk) => {
@@ -59,7 +77,7 @@ function request(url, address) {
     });
     const whole = setTimeout(() => req.destroy(new Error('timeout')), TIMEOUT_MS);
     req.on('timeout', () => req.destroy(new Error('timeout')));
-    req.on('error', () => reject(new ToolError('the page could not be fetched')));
+    req.on('error', (error) => reject(new ToolError(CERTIFICATE_ERRORS.test(String(error?.code)) ? "the site's certificate was not accepted on this computer" : 'the page could not be fetched')));
     req.on('close', () => clearTimeout(whole));
   });
 }

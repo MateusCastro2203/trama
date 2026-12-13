@@ -97,3 +97,25 @@ Pedido: os bots poderem rodar scripts, como o Bash, Read e Edit de um engine. Fe
 - Nenhum turno com o `claude` real. Os testes rodam `zsh` de verdade em pastas temporárias.
 - Os testes destes dois foram escritos antes do código, mas só o da regra do cartão foi visto falhar antes; os demais não rodei contra o vazio.
 - Suíte: 1820 passam, 22 pulados.
+
+## Teste real (claude CLI, haiku, núcleo isolado em pasta temporária)
+
+Time importado pela rota real de importação; quatro pedidos.
+
+| Pedido | Resultado |
+|---|---|
+| Programador: escrever `primos.py` e rodar | `write_file` sem aprovação; `run_command` ficou esperando; aprovado, rodou; `primos.txt` com os 15 primos. |
+| Maestro: pesquisar, nota, tarefa, aviso | Tarefa criada para 2026-12-15 pelo `clock` (2 dias úteis a partir de sábado 12). **Todas as chamadas do `web` falharam.** |
+| Maestro, depois da correção do `web` | Busca e 4 páginas lidas. O Maestro mandou a nota ao Programador, com um caminho da pasta do engine; neguei o comando. |
+| Maestro, com instruções ajustadas | Pesquisador → Escriba → `notebook/buraco-negro.md` com 5 linhas e fontes → `show_notice` ok. |
+
+### Defeitos achados
+
+- **`web` não aceitava o certificado da rede desta máquina** quando iniciado pelo núcleo (sem `NODE_EXTRA_CA_CERTS`, que só existia no meu terminal). Corrigido: o conector soma os certificados do sistema aos do Node (`tls.getCACertificates('system')`), como navegador e curl fazem. Conferido com ambiente vazio, no Node e no runtime do app. O erro agora diz quando foi certificado.
+- **O engine conhece a própria pasta de trabalho** e um modelo pequeno a tratou como lugar de salvar arquivo. Contornado nas instruções do Maestro do time de teste; não há nada no app que impeça.
+
+### Ainda não visto
+
+- O aviso do sistema respondeu "shown" três vezes, mas eu não vejo a tela: não sei como apareceu.
+- `clipboard`, `open`, `git`, `tables` e `delete_*` não entraram no teste real.
+- Tudo pelo núcleo via HTTP; o app instalado e o cartão de aprovação na janela não foram usados neste teste.
