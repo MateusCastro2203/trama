@@ -13,7 +13,8 @@ import { nextAfter, whenSchema, type When } from './when.ts';
 export const PROMPT_MAX_CHARS = 1500;
 export const RUNS_KEPT = 50;
 
-export const RUN_OUTCOMES = ['done', 'failed', 'cancelled', 'expired', 'skipped', 'lost'] as const;
+/** `running` is a run that started and has not ended yet. */
+export const RUN_OUTCOMES = ['running', 'done', 'failed', 'cancelled', 'expired', 'skipped', 'lost'] as const;
 export type RunOutcome = (typeof RUN_OUTCOMES)[number];
 
 const runSchema = z.strictObject({
