@@ -17,5 +17,23 @@ export function noticeFor(event: CanonicalEvent, before: ThreadState, after: Thr
   if (event.type === 'tool.approval_needed') return { kind: 'approval', ...about };
   if (event.type !== 'turn.completed' && event.type !== 'turn.failed') return null;
   if (before.activeTurnId === null || before.activeTurnId !== event.turnId || after.activeTurnId !== null) return null;
+  // A scheduled run's end is told by the schedule's own frame, which names it.
+  if (before.messages.some((m) => m.id === event.turnId && m.scheduleId !== undefined)) return null;
   return { kind: event.type === 'turn.completed' ? 'done' : 'failed', ...about };
+}
+
+const TOLD = ['done', 'failed', 'expired', 'skipped', 'lost'] as const;
+export type ScheduleNotice = { outcome: (typeof TOLD)[number]; botId: string; name: string };
+
+/**
+ * The data of a `schedule.run` frame, as a notice: only the bot and the
+ * schedule's name are kept. A run that starts, or that the person stopped,
+ * says nothing.
+ */
+export function scheduleNoticeOf(data: unknown): ScheduleNotice | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const { outcome, botId, name } = data as { outcome?: unknown; botId?: unknown; name?: unknown };
+  if (typeof botId !== 'string' || typeof name !== 'string') return null;
+  const told = TOLD.find((item) => item === outcome);
+  return told === undefined ? null : { outcome: told, botId, name };
 }

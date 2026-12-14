@@ -262,7 +262,6 @@ export const en: Dict = {
       scheduled: {
         done: (bot: string, name: string) => `${bot} finished the schedule "${name}".`,
         failed: (bot: string, name: string) => `${bot} could not run the schedule "${name}".`,
-        cancelled: (bot: string, name: string) => `The schedule "${name}" of ${bot} was cancelled.`,
         expired: (bot: string, name: string) => `The schedule "${name}" of ${bot} waited for an approval that did not come.`,
         skipped: (bot: string, name: string) => `The schedule "${name}" of ${bot} was skipped.`,
         lost: (bot: string, name: string) => `The schedule "${name}" of ${bot} did not run: Trama was closed.`,

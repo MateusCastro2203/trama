@@ -43,6 +43,8 @@ export type Message = {
   to: string | null;
   /** For a request no person typed: the schedule that sent it. */
   schedule?: { id: string; name: string };
+  /** For a bot's root turn that a schedule started: that schedule. */
+  scheduleId?: string;
   /** Notes the bot posted to the thread during this turn, in order. */
   posts: { id: string; text: string }[];
   /** For a bot in `auto`: the model picked for this turn and why. */
@@ -158,6 +160,7 @@ export function foldEvent(state: ThreadState, e: CanonicalEvent): ThreadState {
           model: e.data.engine === 'auto' ? null : `${e.data.engine}/${e.data.model}`,
           to: null,
           posts: [],
+          ...(e.data.scheduleId === undefined ? {} : { scheduleId: e.data.scheduleId }),
         },
       ];
       // The thread's active turn is the root one: a child runs inside it.

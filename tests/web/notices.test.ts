@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { CanonicalEvent } from '../../src/core/events.ts';
 import { emptyThread, foldEvent, type ThreadState } from '../../src/core/fold.ts';
-import { noticeFor } from '../../web/src/notices.ts';
+import { noticeFor, scheduleNoticeOf } from '../../web/src/notices.ts';
 
 let n = 0;
 const ev = (type: string, turnId: string | null, data: unknown = {}, botId: string | null = 'tars'): CanonicalEvent => ({ id: `e${(n += 1)}`, threadId: 'dm-tars', turnId, botId, at: '2026-12-12T10:00:00.000Z', type, data }) as unknown as CanonicalEvent;
@@ -39,8 +39,39 @@ describe('noticeFor', () => {
     expect(noticeFor(done, ended, foldEvent(ended, done))).toBeNull();
   });
 
+  test('a turn a schedule started says nothing when it ends: the schedule frame tells it, with its name', () => {
+    const scheduled = foldEvent(emptyThread('dm-tars'), ev('turn.started', 't9', { engine: 'claude', model: 'haiku', scheduleId: 's-1' }));
+    expect(scheduled.messages[0]!.scheduleId).toBe('s-1');
+    const { before, after, event } = apply(scheduled, ev('turn.completed', 't9'));
+    expect(noticeFor(event, before, after)).toBeNull();
+    const asked = foldEvent(scheduled, ev('tool.requested', 't9', { toolId: 'x9', name: 'shell__run_command', input: '{}' }));
+    const waiting = apply(asked, ev('tool.approval_needed', 't9', { toolId: 'x9' }));
+    expect(noticeFor(waiting.event, waiting.before, waiting.after)?.kind).toBe('approval');
+  });
+
   test('text and the rest say nothing', () => {
     const { before, after, event } = apply(running(), ev('text.delta', 't1', { text: 'hi' }));
     expect(noticeFor(event, before, after)).toBeNull();
+  });
+});
+
+describe('scheduleNoticeOf', () => {
+  const frame = (outcome: string, extra: object = {}) => ({ scheduleId: 's-1', name: 'Morning', botId: 'tars', outcome, ...extra });
+
+  test('each way a run ends is told, with the bot and the schedule', () => {
+    for (const outcome of ['done', 'failed', 'expired', 'skipped', 'lost'] as const) {
+      expect(scheduleNoticeOf(frame(outcome))).toEqual({ outcome, botId: 'tars', name: 'Morning' });
+    }
+  });
+
+  test('a run that starts, or one the person stopped, says nothing', () => {
+    expect(scheduleNoticeOf(frame('started'))).toBeNull();
+    expect(scheduleNoticeOf(frame('cancelled'))).toBeNull();
+  });
+
+  test('what is not a schedule frame says nothing, and only the names are kept', () => {
+    expect(scheduleNoticeOf(null)).toBeNull();
+    expect(scheduleNoticeOf({ outcome: 'done' })).toBeNull();
+    expect(scheduleNoticeOf(frame('done', { text: 'secret answer' }))).toEqual({ outcome: 'done', botId: 'tars', name: 'Morning' });
   });
 });

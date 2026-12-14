@@ -267,7 +267,6 @@ export const pt = {
       scheduled: {
         done: (bot: string, name: string) => `${bot} terminou o agendamento "${name}".`,
         failed: (bot: string, name: string) => `${bot} não conseguiu rodar o agendamento "${name}".`,
-        cancelled: (bot: string, name: string) => `O agendamento "${name}" de ${bot} foi cancelado.`,
         expired: (bot: string, name: string) => `O agendamento "${name}" de ${bot} esperou uma aprovação que não veio.`,
         skipped: (bot: string, name: string) => `O agendamento "${name}" de ${bot} foi pulado.`,
         lost: (bot: string, name: string) => `O agendamento "${name}" de ${bot} não rodou: o Trama estava fechado.`,

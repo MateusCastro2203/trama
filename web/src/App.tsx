@@ -13,7 +13,7 @@ import { Sidebar } from './components/Sidebar.tsx';
 import { Thread } from './components/Thread.tsx';
 import { ThreadEditor } from './components/ThreadEditor.tsx';
 import { readAddMcpServer, readConfig, readShellExtras } from './config.ts';
-import { noticeFor } from './notices.ts';
+import { noticeFor, scheduleNoticeOf } from './notices.ts';
 import { lookOf, usePrefs } from './prefs.ts';
 import { useT } from './i18n/index.ts';
 import { threadIdFor, useThreads } from './useThreads.ts';
@@ -47,9 +47,18 @@ function Chat(props: { apiBase: string; token: string }) {
   );
   /** Goes up when the core says the schedules changed, or one of them ran: the Schedule section reads them again. */
   const [schedulesVersion, setSchedulesVersion] = useState(0);
-  const onFrame = useCallback((name: string) => {
-    if (name === 'schedules.changed' || name === 'schedule.run') setSchedulesVersion((version) => version + 1);
-  }, []);
+  const onFrame = useCallback(
+    (name: string, data?: unknown) => {
+      if (name === 'schedules.changed' || name === 'schedule.run') setSchedulesVersion((version) => version + 1);
+      if (name !== 'schedule.run') return;
+      const context = noticeContext.current;
+      const notice = scheduleNoticeOf(data);
+      if (shell === null || !context.notify || notice === null) return;
+      const bot = context.names.get(notice.botId) ?? context.t.settings.notices.aBot;
+      shell.notify({ title: context.t.appName, body: context.t.settings.notices.scheduled[notice.outcome](bot, notice.name) });
+    },
+    [shell],
+  );
   const { bots, groups, threads, status, loaded, reload, send, sendToThread, cancel } = useThreads(api, onLive, onFrame);
   useEffect(() => {
     noticeContext.current = { names: new Map(bots.map((bot) => [bot.id, bot.name])), notify: prefs.notify, t };
