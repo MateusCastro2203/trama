@@ -21,6 +21,8 @@ import { InvalidProfileError, type Profile } from '../registry/profile.ts';
 import type { Approvals } from '../gateway/approvals.ts';
 import type { Gateway, ToolSpec } from '../gateway/gateway.ts';
 import { mountGateway } from '../gateway/http.ts';
+import { DailyCapError, ScheduleBusyError, ScheduleTargetError, type ScheduleNotice, type Scheduler } from '../schedule/scheduler.ts';
+import { InvalidScheduleError, UnknownScheduleError, type Schedules } from '../schedule/schedules.ts';
 import type { TurnTokens } from '../gateway/tokens.ts';
 import {
   BotNotInThreadError,
@@ -76,6 +78,13 @@ const threadBody = z.strictObject({ title: z.string(), botIds: z.array(z.string(
 
 /** Sent on the event stream when the list of threads changed. Not an event of any thread: nothing is stored. */
 const THREADS_CHANGED = 'threads.changed';
+/** Sent when a schedule was made, changed, removed or ran. Nothing is stored. */
+const SCHEDULES_CHANGED = 'schedules.changed';
+/** How a scheduled run went: names and an outcome, never text of a conversation. */
+const SCHEDULE_RUN = 'schedule.run';
+
+/** A named frame on the event stream, next to the plain events. */
+type Frame = { frame: string; data: string };
 
 const decisionBody = z.strictObject({ decision: z.enum(['approve', 'deny']) });
 
@@ -121,6 +130,15 @@ export type AppDeps = {
     shellToken: string | null;
     /** Ends the process of a server that was removed. */
     forget(name: string): Promise<void>;
+  };
+  /** The schedules and the scheduler that runs them. */
+  schedules?: {
+    store: Pick<Schedules, 'list' | 'get' | 'create' | 'update' | 'remove' | 'onChange'>;
+    scheduler: Pick<Scheduler, 'runNow' | 'startedToday'>;
+    cap: () => number;
+    /** The field that does not fit when this bot cannot be reached in this conversation, or null. */
+    refuses(botId: string, threadId: string): 'botId' | 'threadId' | null;
+    onRun(listener: (notice: ScheduleNotice) => void): () => void;
   };
   /** The MCP endpoint for engines. Optional so the API can be tested without it. */
   gateway?: { gateway: Pick<Gateway, 'listTools' | 'callTool'>; tokens: TurnTokens };
@@ -365,6 +383,67 @@ export function createApp(deps: AppDeps): Hono {
 
   app.get('/models/file', (c) => (deps.modelsFile ? c.json({ file: deps.modelsFile }) : c.json({ error: 'not_found' }, 404)));
 
+  // The window token is enough for all of these: a schedule only sends a request,
+  // and a scheduled turn waits for approval like any other.
+  async function jsonBody(c: { req: { json(): Promise<unknown> } }): Promise<{ ok: true; value: unknown } | { ok: false }> {
+    try {
+      return { ok: true, value: await c.req.json() };
+    } catch {
+      return { ok: false };
+    }
+  }
+  const stringField = (value: unknown, key: string) => (typeof value === 'object' && value !== null && typeof (value as Record<string, unknown>)[key] === 'string' ? ((value as Record<string, unknown>)[key] as string) : undefined);
+
+  app.get('/schedules', (c) => {
+    const s = deps.schedules;
+    if (!s) return c.json({ error: 'not_found' }, 404);
+    return c.json({ schedules: s.store.list(), today: { started: s.scheduler.startedToday(), cap: s.cap() } });
+  });
+
+  app.post('/schedules', async (c) => {
+    const s = deps.schedules;
+    if (!s) return c.json({ error: 'not_found' }, 404);
+    const body = await jsonBody(c);
+    if (!body.ok) return c.json({ error: 'invalid_body' }, 400);
+    const botId = stringField(body.value, 'botId');
+    const threadId = stringField(body.value, 'threadId');
+    if (botId !== undefined && threadId !== undefined) {
+      const field = s.refuses(botId, threadId);
+      if (field !== null) throw new InvalidScheduleError(field);
+    }
+    return c.json({ schedule: await s.store.create(body.value, 'person') }, 201);
+  });
+
+  app.put('/schedules/:id', async (c) => {
+    const s = deps.schedules;
+    if (!s) return c.json({ error: 'not_found' }, 404);
+    const body = await jsonBody(c);
+    if (!body.ok) return c.json({ error: 'invalid_body' }, 400);
+    const id = c.req.param('id');
+    const old = s.store.get(id);
+    if (!old) throw new UnknownScheduleError(id);
+    const botId = stringField(body.value, 'botId');
+    const threadId = stringField(body.value, 'threadId');
+    if (botId !== undefined || threadId !== undefined) {
+      const field = s.refuses(botId ?? old.botId, threadId ?? old.threadId);
+      if (field !== null) throw new InvalidScheduleError(field);
+    }
+    return c.json({ schedule: await s.store.update(id, body.value) });
+  });
+
+  app.delete('/schedules/:id', async (c) => {
+    const s = deps.schedules;
+    if (!s) return c.json({ error: 'not_found' }, 404);
+    await s.store.remove(c.req.param('id'));
+    return c.json({ deleted: true });
+  });
+
+  app.post('/schedules/:id/run', async (c) => {
+    const s = deps.schedules;
+    if (!s) return c.json({ error: 'not_found' }, 404);
+    return c.json(await s.scheduler.runNow(c.req.param('id')), 202);
+  });
+
   app.get('/threads', (c) => c.json({ threads: deps.threads?.list() ?? [] }));
 
   // Runs inside the registry's queue, right before the change: a thread is not
@@ -438,7 +517,7 @@ export function createApp(deps: AppDeps): Hono {
 
   app.get('/events', (c) => {
     return streamSSE(c, async (stream) => {
-      const pending: (CanonicalEvent | typeof THREADS_CHANGED)[] = [];
+      const pending: (CanonicalEvent | Frame)[] = [];
       let closed = false;
       let wake: (() => void) | null = null;
 
@@ -446,15 +525,26 @@ export function createApp(deps: AppDeps): Hono {
         pending.push(event);
         wake?.();
       });
-      const tell = () => {
-        // One notice is enough however many changes are waiting.
-        if (!pending.includes(THREADS_CHANGED)) pending.push(THREADS_CHANGED);
+      const isFrame = (item: CanonicalEvent | Frame): item is Frame => 'frame' in item;
+      /** A list changed. One notice is enough however many changes are waiting. */
+      const changed = (frame: string) => () => {
+        if (!pending.some((item) => isFrame(item) && item.frame === frame)) pending.push({ frame, data: '{}' });
         wake?.();
       };
+      const tell = changed(THREADS_CHANGED);
       threadWatchers.add(tell);
+      const stopSchedules = deps.schedules?.store.onChange(changed(SCHEDULES_CHANGED)) ?? (() => {});
+      const stopRuns =
+        deps.schedules?.onRun((notice) => {
+          const { scheduleId, name, botId, outcome } = notice;
+          pending.push({ frame: SCHEDULE_RUN, data: JSON.stringify({ scheduleId, name, botId, outcome }) });
+          wake?.();
+        }) ?? (() => {});
       stream.onAbort(() => {
         closed = true;
         threadWatchers.delete(tell);
+        stopSchedules();
+        stopRuns();
         unsubscribe();
         wake?.();
       });
@@ -469,9 +559,9 @@ export function createApp(deps: AppDeps): Hono {
               closed = true;
               break;
             }
-            const next = pending.shift();
+            const next = pending.shift()!;
             // A named frame: a client that reads only plain `data:` frames as events is not confused by it.
-            await stream.write(next === THREADS_CHANGED ? `event: ${THREADS_CHANGED}\ndata: {}\n\n` : `data: ${JSON.stringify(next)}\n\n`);
+            await stream.write(isFrame(next) ? `event: ${next.frame}\ndata: ${next.data}\n\n` : `data: ${JSON.stringify(next)}\n\n`);
           }
           if (closed) break;
 
@@ -488,6 +578,8 @@ export function createApp(deps: AppDeps): Hono {
         }
       } finally {
         threadWatchers.delete(tell);
+        stopSchedules();
+        stopRuns();
         unsubscribe();
       }
     });
@@ -513,6 +605,11 @@ export function createApp(deps: AppDeps): Hono {
     if (error instanceof BotNotInThreadError) return c.json({ error: 'bot_not_in_thread' }, 400);
     if (error instanceof EmptyMessageError) return c.json({ error: 'empty_message' }, 400);
     if (error instanceof ThreadHasNoBotsError) return c.json({ error: 'thread_has_no_bots' }, 409);
+    if (error instanceof InvalidScheduleError) return c.json({ error: 'invalid_schedule', field: error.field }, 400);
+    if (error instanceof UnknownScheduleError) return c.json({ error: 'unknown_schedule' }, 404);
+    if (error instanceof ScheduleBusyError) return c.json({ error: 'schedule_busy' }, 409);
+    if (error instanceof DailyCapError) return c.json({ error: 'daily_cap' }, 429);
+    if (error instanceof ScheduleTargetError) return c.json({ error: 'schedule_target', reason: error.reason }, 409);
     console.error('api: unexpected error', error);
     return c.json({ error: 'internal' }, 500);
   });

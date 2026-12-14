@@ -32,6 +32,9 @@ import { RateLimits, type Available } from '../router/router.ts';
 import { installTeam, loadExampleTeam } from '../team/example-team.ts';
 import { ThreadRegistry } from '../registry/threads.ts';
 import { BotRegistry, parseDefaultBots, type BotConfig } from '../registry/registry.ts';
+import { Scheduler, type ScheduleNotice } from '../schedule/scheduler.ts';
+import { Schedules } from '../schedule/schedules.ts';
+import { watchTurnEnds } from '../schedule/turn-ends.ts';
 import { createApp } from './server.ts';
 
 const SHUTDOWN_GRACE_MS = 5_000;
@@ -207,6 +210,26 @@ const gateway: Gateway = new Gateway({
 });
 await harness.recoverInterrupted();
 
+// Requests sent to a bot at a set time. A scheduled turn is started like a
+// person's message and waits for approval like any other.
+const schedules = await Schedules.open({ file: join(home, 'schedules.json'), now: () => new Date() });
+/** The bot can be reached here: its own conversation, or a registered group it is in. */
+const threadAccepts = (threadId: string, botId: string) => threadId === `dm-${botId}` || (threads.get(threadId)?.botIds.includes(botId) ?? false);
+const runWatchers = new Set<(notice: ScheduleNotice) => void>();
+const scheduler = new Scheduler({
+  schedules,
+  now: () => new Date(),
+  send: (input) => harness.sendMessage(input),
+  onTurnEnd: (listener) => watchTurnEnds((each) => bus.subscribe(each), listener),
+  botExists: (botId) => registry.get(botId) !== null,
+  threadAccepts,
+  capPerDay: () => profile.get().scheduledRunsPerDay,
+  notify: (notice) => {
+    for (const watcher of runWatchers) watcher(notice);
+  },
+});
+scheduler.start();
+
 const app = createApp({
   harness,
   bus,
@@ -255,6 +278,16 @@ const app = createApp({
       create: (input) => registry.create(input),
     }),
   gateway: { gateway, tokens },
+  schedules: {
+    store: schedules,
+    scheduler,
+    cap: () => profile.get().scheduledRunsPerDay,
+    refuses: (botId, threadId) => (registry.get(botId) === null ? 'botId' : threadAccepts(threadId, botId) ? null : 'threadId'),
+    onRun: (listener) => {
+      runWatchers.add(listener);
+      return () => runWatchers.delete(listener);
+    },
+  },
 });
 
 // Loopback only: the core must never be reachable from another machine.
@@ -293,6 +326,8 @@ async function shutdown(): Promise<void> {
   force.unref();
 
   server.close();
+  // Nothing new starts while the core stops.
+  scheduler.stop();
   harness.cancelAll();
   // Wait for the cancelled turns to write their turn.failed before leaving.
   await harness.idle();

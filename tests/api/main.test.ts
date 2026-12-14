@@ -43,6 +43,36 @@ afterEach(async () => {
 });
 
 describe('core process', () => {
+  test('a schedule made through the API runs on request: its message is marked, the bot answers, the run is done', async () => {
+    const core = start({ TRAMA_TOKEN: 'secret', TRAMA_PORT: '0' });
+    const base = `http://127.0.0.1:${await core.port}`;
+    const headers = { Authorization: 'Bearer secret', 'content-type': 'application/json' };
+    const made = await fetch(`${base}/schedules`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ name: 'Bom dia', botId: 'farelo', threadId: 'dm-farelo', prompt: 'oi', when: { kind: 'every', minutes: 60, from: '2026-01-01T00:00:00Z' } }),
+    });
+    expect(made.status).toBe(201);
+    const { schedule } = (await made.json()) as { schedule: { id: string } };
+    expect((await fetch(`${base}/schedules`, { method: 'POST', headers, body: JSON.stringify({ name: 'x', botId: 'farelo', threadId: 'dm-migalha', prompt: 'oi', when: { kind: 'every', minutes: 60, from: '2026-01-01T00:00:00Z' } }) })).status).toBe(400);
+    expect((await fetch(`${base}/schedules/${schedule.id}/run`, { method: 'POST', headers })).status).toBe(202);
+
+    let runs: { outcome: string }[] = [];
+    for (let attempt = 0; attempt < 100 && runs[0]?.outcome !== 'done'; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const listed = (await (await fetch(`${base}/schedules`, { headers })).json()) as { schedules: { runs: { outcome: string }[] }[]; today: { started: number } };
+      runs = listed.schedules[0]!.runs;
+    }
+    expect(runs[0]?.outcome).toBe('done');
+    const history = (await (await fetch(`${base}/threads/dm-farelo/events`, { headers })).json()) as { events: { type: string; data: Record<string, unknown> }[] };
+    expect(history.events[0]).toMatchObject({ type: 'user.message', data: { text: 'oi', schedule: { id: schedule.id, name: 'Bom dia' } } });
+    expect(history.events.at(-1)!.type).toBe('turn.completed');
+    expect(JSON.parse(await readFile(join(home, 'schedules.json'), 'utf8')).schedules[0].id).toBe(schedule.id);
+
+    core.proc.kill('SIGTERM');
+    expect(await core.exited).toBe(0);
+  }, 20_000);
+
   test('without TRAMA_TOKEN it exits with code 1 and says why', async () => {
     const core = start({});
     expect(await core.exited).toBe(1);
