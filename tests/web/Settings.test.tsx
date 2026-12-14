@@ -83,6 +83,16 @@ describe('Settings: the frame', () => {
     expect(screen.queryByText('notes', { selector: '.connector-name' })).toBeNull();
   });
 
+  test('the Schedule section comes right after connectors', async () => {
+    show({ change: { listSchedules: vi.fn(async () => ({ schedules: [], today: { started: 0, cap: 48 } })), listThreads: vi.fn(async () => []) } });
+    await row('notes');
+    const nav = screen.getByRole('navigation', { name: ts.sections });
+    const names = within(nav).getAllByRole('button').map((button) => button.textContent);
+    expect(names.slice(0, 3)).toEqual([ts.sectionNames.connectors, ts.sectionNames.schedules, ts.sectionNames.engines]);
+    fireEvent.click(within(nav).getByRole('button', { name: ts.sectionNames.schedules }));
+    expect(await screen.findByText(ts.schedules.empty)).toBeTruthy();
+  });
+
   test('Close goes back', async () => {
     const { onClose } = show();
     await row('notes');

@@ -298,4 +298,35 @@ describe('createApi: conversations with several bots', () => {
     expect(opened).toBe(1);
     stop();
   });
+
+  test('a named frame passes on its data when it has some', () => {
+    expect(parseSseChunk('event: schedule.run\ndata: {"name":"Job","outcome":"done"}\n\nevent: schedules.changed\ndata: {}\n\n').events).toEqual([
+      { notice: 'schedule.run', data: { name: 'Job', outcome: 'done' } },
+      { notice: 'schedules.changed' },
+    ]);
+  });
+
+  test('the schedule routes', async () => {
+    const calls: [string, string, unknown][] = [];
+    const fetchMock = (async (url: string, init: RequestInit = {}) => {
+      calls.push([init.method ?? 'GET', url.replace(cfg.apiBase, ''), init.body === undefined ? undefined : JSON.parse(String(init.body))]);
+      const path = url.replace(cfg.apiBase, '');
+      const json = path === '/schedules' && (init.method ?? 'GET') === 'GET' ? { schedules: [], today: { started: 0, cap: 48 } } : path.endsWith('/run') ? { turnId: 't1' } : { schedule: { id: 's-1' }, deleted: true };
+      return new Response(JSON.stringify(json), { status: 200 });
+    }) as unknown as typeof fetch;
+    const api = createApi(cfg, fetchMock);
+    expect(await api.listSchedules()).toEqual({ schedules: [], today: { started: 0, cap: 48 } });
+    const input = { name: 'J', botId: 'a', threadId: 'dm-a', prompt: 'p', when: { kind: 'once' as const, at: '2026-12-14T09:00:00Z' } };
+    expect(await api.createSchedule(input)).toEqual({ id: 's-1' });
+    expect(await api.updateSchedule('s-1', { enabled: false })).toEqual({ id: 's-1' });
+    await api.deleteSchedule('s-1');
+    expect(await api.runSchedule('s-1')).toEqual({ turnId: 't1' });
+    expect(calls).toEqual([
+      ['GET', '/schedules', undefined],
+      ['POST', '/schedules', input],
+      ['PUT', '/schedules/s-1', { enabled: false }],
+      ['DELETE', '/schedules/s-1', undefined],
+      ['POST', '/schedules/s-1/run', undefined],
+    ]);
+  });
 });

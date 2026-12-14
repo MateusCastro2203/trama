@@ -12,6 +12,8 @@ import type { Spending as SpendingSums } from '../../src/team/spending.ts';
 import type { TransferFile, TransferImport, TransferPreview } from '../../src/team/transfer.ts';
 import type { ProfileData } from '../../src/registry/profile.ts';
 import type { TeamInstall } from '../../src/team/example-team.ts';
+import type { Schedule, ScheduleInput } from '../../src/schedule/schedules.ts';
+import type { When } from '../../src/schedule/when.ts';
 
 export type { ProfileData, TransferImport, TransferPreview };
 /** What each bot used. `days` and `since` are null for the whole history. */
@@ -27,6 +29,10 @@ export type McpServerInfo =
 export type ConnectorTool = { name: string; description: string; alwaysAsks?: boolean };
 export type { ModelTable, TeamInstall, ThreadConfig, ThreadInput };
 export type Decision = 'approve' | 'deny';
+export type ScheduleInfo = Schedule;
+export type { ScheduleInput, When };
+/** What a scheduled run's frame on the event stream says: names and an outcome, no conversation text. */
+export type ScheduleRunNotice = { scheduleId: string; name: string; botId: string; outcome: string };
 
 export type ApiConfig = { apiBase: string; token: string };
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting';
@@ -89,6 +95,14 @@ export type Api = {
   getProfile(): Promise<ProfileData>;
   /** Changes the fields given and keeps the rest. */
   saveProfile(change: Partial<ProfileData>): Promise<ProfileData>;
+  /** The schedules, and how many runs started today against the cap. */
+  listSchedules(): Promise<{ schedules: ScheduleInfo[]; today: { started: number; cap: number } }>;
+  createSchedule(input: ScheduleInput): Promise<ScheduleInfo>;
+  /** Changes the fields given and keeps the rest. */
+  updateSchedule(id: string, change: Partial<ScheduleInput>): Promise<ScheduleInfo>;
+  deleteSchedule(id: string): Promise<void>;
+  /** Starts a schedule's request now, whether it is on or off. */
+  runSchedule(id: string): Promise<{ turnId: string }>;
   /** Answers a tool call that is waiting for a person. */
   decideApproval(threadId: string, toolId: string, decision: Decision): Promise<void>;
   history(threadId: string): Promise<CanonicalEvent[]>;
@@ -101,8 +115,8 @@ export type Api = {
   send(threadId: string, botId: string | null, text: string): Promise<{ turnId: string; botId?: string }>;
   cancel(turnId: string): Promise<boolean>;
   /** Opens the event stream and keeps it open, reconnecting as needed. Returns the stop function. */
-  /** `onNotice` gets the name of a frame that is not an event of a conversation, such as `threads.changed`. */
-  subscribe(onEvent: (e: CanonicalEvent) => void, onStatus: (s: ConnectionStatus) => void, onNotice?: (name: string) => void): () => void;
+  /** `onNotice` gets the name of a frame that is not an event of a conversation, such as `threads.changed`, and its data when it has some. */
+  subscribe(onEvent: (e: CanonicalEvent) => void, onStatus: (s: ConnectionStatus) => void, onNotice?: (name: string, data?: unknown) => void): () => void;
 };
 
 /** Splits what arrived so far into complete SSE events, returning the unfinished tail. */
@@ -113,7 +127,17 @@ export function parseSseChunk(buffer: string): { events: unknown[]; rest: string
   for (const frame of frames) {
     // A named frame carries no event: it tells the window something changed.
     if (frame.startsWith('event: ')) {
-      events.push({ notice: frame.slice('event: '.length).split('\n')[0]!.trim() });
+      const [head, ...lines] = frame.split('\n');
+      const notice = head!.slice('event: '.length).trim();
+      const raw = lines.find((line) => line.startsWith('data: '))?.slice('data: '.length) ?? '{}';
+      let data: unknown = null;
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        // A frame with data the window cannot read is still a notice.
+      }
+      const empty = data === null || (typeof data === 'object' && !Array.isArray(data) && Object.keys(data as object).length === 0);
+      events.push(empty ? { notice } : { notice, data });
       continue;
     }
     if (!frame.startsWith('data: ')) continue;
@@ -135,9 +159,9 @@ function looksLikeEvent(value: unknown): value is CanonicalEvent {
   );
 }
 
-function noticeOf(value: unknown): string | null {
-  const notice = typeof value === 'object' && value !== null ? (value as { notice?: unknown }).notice : null;
-  return typeof notice === 'string' ? notice : null;
+function noticeOf(value: unknown): { name: string; data?: unknown } | null {
+  const notice = typeof value === 'object' && value !== null ? (value as { notice?: unknown; data?: unknown }) : null;
+  return typeof notice?.notice === 'string' ? { name: notice.notice, ...('data' in notice ? { data: notice.data } : {}) } : null;
 }
 
 export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api {
@@ -297,6 +321,26 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
       return (await request<{ cancelled: boolean }>(path, { method: 'POST', body: '{}' })).cancelled;
     },
 
+    async listSchedules() {
+      return request<{ schedules: ScheduleInfo[]; today: { started: number; cap: number } }>('/schedules');
+    },
+
+    async createSchedule(input) {
+      return (await request<{ schedule: ScheduleInfo }>('/schedules', { method: 'POST', body: JSON.stringify(input) })).schedule;
+    },
+
+    async updateSchedule(id, change) {
+      return (await request<{ schedule: ScheduleInfo }>(`/schedules/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(change) })).schedule;
+    },
+
+    async deleteSchedule(id) {
+      await request(`/schedules/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    },
+
+    async runSchedule(id) {
+      return request<{ turnId: string }>(`/schedules/${encodeURIComponent(id)}/run`, { method: 'POST' });
+    },
+
     subscribe(onEvent, onStatus, onNotice) {
       // fetch + stream reader instead of EventSource: EventSource cannot send
       // the Authorization header.
@@ -330,7 +374,10 @@ export function createApi(cfg: ApiConfig, fetchImpl: typeof fetch = fetch): Api 
             buffer = parsed.rest;
             for (const event of parsed.events) {
               const notice = noticeOf(event);
-              if (notice !== null) onNotice?.(notice);
+              if (notice !== null) {
+                if ('data' in notice) onNotice?.(notice.name, notice.data);
+                else onNotice?.(notice.name);
+              }
               else if (looksLikeEvent(event)) onEvent(event);
             }
           }

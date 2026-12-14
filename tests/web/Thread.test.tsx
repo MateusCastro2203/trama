@@ -125,6 +125,12 @@ describe('Thread', () => {
       expect(authors).toEqual([en.you, 'Maestro', 'Arquivista', 'gone-bot']);
     });
 
+    test('a message a schedule sent is signed by the schedule, not by the person', () => {
+      const scheduled: ThreadState = { ...thread, messages: [{ ...base, id: 'u2', role: 'user', botId: null, text: 'Summarise.', schedule: { id: 's-1', name: 'Morning' } }] };
+      render(<Thread onDecide={noDecision} bot={maestro} bots={[maestro]} thread={scheduled} />);
+      expect(document.querySelector('.message .author')!.textContent).toBe(en.scheduleAuthor('Morning'));
+    });
+
     test('a delegated turn is marked as a child and shows who asked and what for', () => {
       render(<Thread onDecide={noDecision} bot={maestro} bots={[maestro, arquivista]} thread={thread} />);
       const items = [...document.querySelectorAll('li.message')];

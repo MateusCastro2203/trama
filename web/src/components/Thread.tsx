@@ -220,7 +220,7 @@ export function Thread(props: {
                   // A bot that was deleted keeps the face its id gives it.
                   <Avatar kind={avatarOf(props.bots.find((bot) => bot.id === message.botId) ?? { id: message.botId })} size="sm" />
                 )}
-                <span className="author">{message.role === 'user' ? t.you : nameOf(message.botId)}</span>
+                <span className="author">{message.role === 'user' ? (message.schedule ? t.scheduleAuthor(message.schedule.name) : t.you) : nameOf(message.botId)}</span>
               </span>
               {props.group && message.role === 'user' && message.to !== null && <span className="sent-to">{t.sentTo(nameOf(message.to))}</span>}
               {message.task !== null && (

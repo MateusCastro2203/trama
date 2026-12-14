@@ -33,7 +33,7 @@ function fakeApi(histories: Record<string, CanonicalEvent[]> = {}) {
     updateBot: unused,
     deleteBot: unused,
     listEngines: unused,
-    listMcpServers: unused,
+    listMcpServers: unused, listSchedules: unused, createSchedule: unused, updateSchedule: unused, deleteSchedule: unused, runSchedule: unused,
     listMcpCatalog: unused,
     deleteMcpServer: unused,
     listInternalTools: unused,

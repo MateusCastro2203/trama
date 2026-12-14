@@ -45,7 +45,12 @@ function Chat(props: { apiBase: string; token: string }) {
     },
     [shell],
   );
-  const { bots, groups, threads, status, loaded, reload, send, sendToThread, cancel } = useThreads(api, onLive);
+  /** Goes up when the core says the schedules changed, or one of them ran: the Schedule section reads them again. */
+  const [schedulesVersion, setSchedulesVersion] = useState(0);
+  const onFrame = useCallback((name: string) => {
+    if (name === 'schedules.changed' || name === 'schedule.run') setSchedulesVersion((version) => version + 1);
+  }, []);
+  const { bots, groups, threads, status, loaded, reload, send, sendToThread, cancel } = useThreads(api, onLive, onFrame);
   useEffect(() => {
     noticeContext.current = { names: new Map(bots.map((bot) => [bot.id, bot.name])), notify: prefs.notify, t };
   });
@@ -120,7 +125,7 @@ function Chat(props: { apiBase: string; token: string }) {
       />
       <main className="conversation">
         {editing && 'settings' in editing ? (
-          <Settings api={api} addMcpServer={addMcpServer} shell={shell} bots={bots} onBotsChanged={reload} onClose={() => setEditing(null)} />
+          <Settings api={api} addMcpServer={addMcpServer} shell={shell} bots={bots} onBotsChanged={reload} onClose={() => setEditing(null)} schedulesVersion={schedulesVersion} />
         ) : editing && 'threadId' in editing ? (
           <ThreadEditor
             key={editing.threadId ?? 'new-thread'}

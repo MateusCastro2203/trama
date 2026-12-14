@@ -31,6 +31,8 @@ export function useThreads(
   api: Api,
   /** Told of each event as it arrives live, with the thread before and after it. History read again is not live. */
   onLive?: (event: CanonicalEvent, before: ThreadState, after: ThreadState) => void,
+  /** Told of each named frame other than `threads.changed`, with its data when it has some. */
+  onFrame?: (name: string, data?: unknown) => void,
 ): {
   bots: BotConfig[];
   /** The conversations with several bots. */
@@ -55,9 +57,11 @@ export function useThreads(
   /** The threads as of the last event, for the live callback. */
   const latest = useRef<Threads>(threads);
   const live = useRef(onLive);
+  const frame = useRef(onFrame);
   useEffect(() => {
     latest.current = threads;
     live.current = onLive;
+    frame.current = onFrame;
   });
 
   const reload = useCallback(async () => {
@@ -95,8 +99,9 @@ export function useThreads(
         if (next === 'connected') void reload();
       },
       // Another window, or the core itself after a bot was deleted, changed the list.
-      (notice) => {
+      (notice, data) => {
         if (notice === 'threads.changed') void reload();
+        else frame.current?.(notice, data);
       },
     );
 

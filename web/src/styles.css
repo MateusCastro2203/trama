@@ -377,3 +377,25 @@ label.settings-row-text { margin: 0; font-weight: 400; }
   .settings-body { padding: 6px 16px 24px; }
   .settings-steps { flex-direction: column; }
 }
+
+/* Schedule section */
+.schedule-open { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 0; text-align: left; background: none; color: var(--ink); }
+.schedule-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.schedule-name { font-weight: 600; font-size: 15px; }
+.schedule-meta { font-size: 13px; color: var(--muted); }
+.chip.chip-off { color: var(--faint); background: var(--surface); border: 1px solid var(--line); }
+.schedule-actions { margin-top: 0; margin-bottom: 12px; }
+.schedule-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.schedule-pair > div { display: flex; flex-direction: column; gap: 6px; }
+.schedule-label { font-size: 14px; color: var(--muted); margin-top: 6px; }
+.segmented { display: inline-flex; gap: 4px; padding: 3px; border-radius: 99px; background: var(--surface-2); align-self: flex-start; }
+.segmented button { height: 30px; padding: 0 14px; border-radius: 99px; background: none; color: var(--muted); font-size: 13.5px; }
+.segmented button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.schedule-days { display: flex; gap: 6px; }
+.schedule-days button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--faint); font-size: 13px; }
+.schedule-days button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.schedule-run { display: grid; grid-template-columns: 9em 10em 1fr; gap: 10px; padding: 9px 0; font-size: 13.5px; }
+.schedule-run-at { color: var(--muted); font-family: var(--mono); font-size: 12.5px; }
+.schedule-run-reason { color: var(--muted); }
+.schedule-run.outcome-failed .schedule-run-outcome, .schedule-run.outcome-expired .schedule-run-outcome { color: var(--danger); }
+.schedule-run.outcome-lost .schedule-run-outcome, .schedule-run.outcome-skipped .schedule-run-outcome { color: var(--faint); }
