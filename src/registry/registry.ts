@@ -34,8 +34,13 @@ export type BotConfig = {
 
 export const AUTO_MODEL = 'auto';
 
-export const INTERNAL_TOOLS = ['delegate', 'read_thread', 'post_to_thread'] as const;
+export const INTERNAL_TOOLS = ['delegate', 'read_thread', 'post_to_thread', 'schedule_task', 'list_schedules', 'cancel_schedule'] as const;
 export type InternalTool = (typeof INTERNAL_TOOLS)[number];
+/**
+ * Internal tools that wait for the person whatever the bot's marks say.
+ * A schedule goes on spending the subscription after the conversation is over.
+ */
+export const INTERNAL_ALWAYS_ASK: readonly InternalTool[] = ['schedule_task'];
 
 export type BotInput = Omit<BotConfig, 'id' | 'internalTools' | 'sensitiveTools' | 'allowedEngines' | 'avatar'> & {
   avatar?: Avatar | undefined;

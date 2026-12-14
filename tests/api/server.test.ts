@@ -541,7 +541,7 @@ describe('internal tools of a bot', () => {
 
   test('GET /internal-tools lists what a bot can be given', async () => {
     const res = await app.request('/internal-tools', { headers: auth });
-    expect(await res.json()).toEqual({ tools: ['delegate', 'read_thread', 'post_to_thread'] });
+    expect(await res.json()).toEqual({ tools: ['delegate', 'read_thread', 'post_to_thread', 'schedule_task', 'list_schedules', 'cancel_schedule'] });
     expect((await app.request('/internal-tools')).status).toBe(401);
   });
 

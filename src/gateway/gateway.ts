@@ -17,7 +17,7 @@ import {
 } from '../core/events.ts';
 import type { ApprovalScript } from '../core/events.ts';
 import type { Inspection, Inspector } from './shell-scripts.ts';
-import { INTERNAL_TOOLS, isSensitive, type BotConfig, type BotSource, type InternalTool } from '../registry/registry.ts';
+import { INTERNAL_ALWAYS_ASK, INTERNAL_TOOLS, isSensitive, type BotConfig, type BotSource, type InternalTool } from '../registry/registry.ts';
 import type { Approvals, ApprovalVerdict } from './approvals.ts';
 import type { TurnGrant } from './tokens.ts';
 
@@ -36,6 +36,8 @@ export type InternalToolHandler = {
   /** Built per turn: a description may depend on who is asking. */
   spec(grant: TurnGrant): Promise<ToolSpec>;
   run(grant: TurnGrant, args: unknown, signal: AbortSignal): Promise<ToolOutcome>;
+  /** For a tool that asks first: why this call is refused before anybody is asked, or null. Asked again after the approval. */
+  refuse?(grant: TurnGrant, args: unknown): Promise<string | null>;
 };
 
 /** Longest text handed back to the model from one call. */
@@ -371,9 +373,12 @@ export class Gateway {
       // No time limit here: an internal tool such as delegate sets its own.
       return {
         display: tool,
-        sensitive: isSensitive(bot, name),
+        sensitive: isSensitive(bot, name) || INTERNAL_ALWAYS_ASK.includes(tool),
         run: (args, signal) => limited(signal, null, (inner) => this.internal[tool].run(grant, args, inner)),
-        inspect: async () => ({ scripts: [] }),
+        inspect: async (args) => {
+          const refused = (await this.internal[tool].refuse?.(grant, args)) ?? null;
+          return refused === null ? { scripts: [] } : { refuse: refused };
+        },
       };
     }
 

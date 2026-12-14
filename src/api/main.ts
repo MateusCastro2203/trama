@@ -176,6 +176,9 @@ const tokens = new TurnTokens();
 const connectors = new Connectors(mcpCatalog);
 /** Known only once the server is listening; until then a turn would get no tools. */
 let gatewayUrl: string | null = null;
+// Requests sent to a bot at a set time, made by the person or by a bot.
+const schedules = await Schedules.open({ file: join(home, 'schedules.json'), now: () => new Date() });
+
 // About the person, rules for every bot and the limits: read at each turn and each call.
 const profile = await Profile.open({ file: join(home, 'settings.json') });
 
@@ -199,7 +202,7 @@ const gateway: Gateway = new Gateway({
   approvals,
   bots: registry,
   connectors,
-  internal: internalTools({ harness, bots: registry, threads }),
+  internal: internalTools({ harness, bots: registry, threads, schedules }),
   threads,
   catalog: userMcp,
   // The folder the files connector writes in and the shell connector starts in (config/mcp-servers.json).
@@ -212,7 +215,6 @@ await harness.recoverInterrupted();
 
 // Requests sent to a bot at a set time. A scheduled turn is started like a
 // person's message and waits for approval like any other.
-const schedules = await Schedules.open({ file: join(home, 'schedules.json'), now: () => new Date() });
 /** The bot can be reached here: its own conversation, or a registered group it is in. */
 const threadAccepts = (threadId: string, botId: string) => threadId === `dm-${botId}` || (threads.get(threadId)?.botIds.includes(botId) ?? false);
 const runWatchers = new Set<(notice: ScheduleNotice) => void>();
