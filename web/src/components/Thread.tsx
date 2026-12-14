@@ -214,6 +214,7 @@ export function Thread(props: {
               data-role={message.role}
               data-status={message.status}
               data-child={message.parentTurnId !== null ? 'true' : undefined}
+              data-scheduled={message.schedule ? 'true' : undefined}
             >
               <span className="who">
                 {message.role === 'bot' && message.botId !== null && (

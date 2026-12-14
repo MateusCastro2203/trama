@@ -103,6 +103,8 @@ code { font: 0.86em var(--mono); color: var(--muted); }
 .who { display: flex; gap: 8px; align-items: center; padding: 0 4px; }
 .author { font-size: 13.5px; color: var(--muted); }
 .message[data-role="user"] .who { display: none; }
+/* A request no person typed says which schedule sent it. */
+.message[data-role="user"][data-scheduled="true"] .who { display: flex; color: var(--muted); font-size: 13px; }
 .sent-to { font-size: 12.5px; color: var(--faint); padding: 0 6px; order: 5; }
 .bubble { max-width: min(82%, var(--bubble-width)); padding: 12px 18px; border-radius: 20px; background: var(--surface); font-size: var(--chat-text); white-space: pre-wrap; overflow-wrap: anywhere; min-height: 2.6em; }
 .message[data-role="user"] .bubble { background: var(--surface-2); }
@@ -299,7 +301,7 @@ code { font: 0.86em var(--mono); color: var(--muted); }
 .settings-row-actions button:disabled, .transfer-list button:disabled { opacity: 0.4; }
 .settings button.ghost { align-self: flex-start; }
 .settings-label, .settings-section label { margin: 10px 0 0; font-size: 14px; font-weight: 600; color: var(--ink); }
-.settings-section input[type="text"], .settings-section input[type="password"], .settings-section textarea, .settings-section select { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14.5px; }
+.settings-section input[type="text"], .settings-section input[type="password"], .settings-section input[type="datetime-local"], .settings-section input[type="time"], .settings-section textarea, .settings-section select { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14.5px; }
 .settings-section textarea { min-height: 120px; resize: vertical; }
 .settings-section textarea.short { min-height: 68px; }
 .settings-section .mono { font-family: var(--mono); font-size: 13.5px; }
@@ -394,7 +396,7 @@ label.settings-row-text { margin: 0; font-weight: 400; }
 .schedule-days { display: flex; gap: 6px; }
 .schedule-days button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--faint); font-size: 13px; }
 .schedule-days button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.schedule-run { display: grid; grid-template-columns: 9em 10em 1fr; gap: 10px; padding: 9px 0; font-size: 13.5px; }
+.schedule-run { display: grid; grid-template-columns: 12em 10em 1fr; gap: 10px; padding: 9px 0; font-size: 13.5px; }
 .schedule-run-at { color: var(--muted); font-family: var(--mono); font-size: 12.5px; }
 .schedule-run-reason { color: var(--muted); }
 .schedule-run.outcome-failed .schedule-run-outcome, .schedule-run.outcome-expired .schedule-run-outcome { color: var(--danger); }

@@ -129,6 +129,8 @@ describe('Thread', () => {
       const scheduled: ThreadState = { ...thread, messages: [{ ...base, id: 'u2', role: 'user', botId: null, text: 'Summarise.', schedule: { id: 's-1', name: 'Morning' } }] };
       render(<Thread onDecide={noDecision} bot={maestro} bots={[maestro]} thread={scheduled} />);
       expect(document.querySelector('.message .author')!.textContent).toBe(en.scheduleAuthor('Morning'));
+      // The person's own author line is hidden; this one is shown.
+      expect(document.querySelector('.message')!.getAttribute('data-scheduled')).toBe('true');
     });
 
     test('a delegated turn is marked as a child and shows who asked and what for', () => {
