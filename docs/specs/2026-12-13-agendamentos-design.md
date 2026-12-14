@@ -184,9 +184,10 @@ Um turno agendado não pode chamar `schedule_task` (um agendamento não cria out
 - **Depois de dormir:** uma linha de histórico por intervalo perdido, com a contagem, não uma
   por ocorrência. O núcleo percebe sozinho comparando o relógio a cada verificação.
 - **Agendamento de uma vez só:** depois de rodar ou de ser perdido, fica desligado, não some.
-- **Avisos com a janela fechada:** os avisos da agenda saem do shell, a partir de um frame
-  nomeado do núcleo, porque a página pode não existir. Com a janela na frente, nenhum aviso,
-  como hoje.
+- **Avisos com a janela fechada:** não existe esse caso. Fechar a janela encerra o app
+  (`window-all-closed`), então nenhum agendamento roda sem a página. Os avisos da agenda saem da
+  página, a partir do frame `schedule.run`; com a janela na frente, nenhum aviso, como hoje.
+  (Revisto na execução da etapa 26: a primeira versão desta spec mandava o shell avisar.)
 
 ## 6. Textos que mudam junto (etapa 27)
 
