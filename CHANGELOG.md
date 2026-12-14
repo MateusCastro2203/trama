@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 (not released)
+
+- Schedule: a bot gets a request by itself at a set time (once, on weekdays,
+  or every 15 to 1440 minutes), only while Trama is open. A missed time is
+  recorded, never run late. A daily cap, 48 by default.
+- A bot given `schedule_task` can schedule a task for itself, after your
+  approval; `list_schedules` and `cancel_schedule` see only its own.
+- System notices for scheduled runs name the bot and the schedule.
+
 ## 1.0.0
 
 The first release meant for other people. macOS only.

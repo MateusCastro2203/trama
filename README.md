@@ -476,6 +476,41 @@ A change to the list is announced on the event stream as a frame named
 What this stage does not do: several addressees in one message, a bot that
 answers without being called, bots taking turns on their own.
 
+## Schedule
+
+A schedule sends a request to a bot at a set time ("Agenda" in the
+settings): once, on chosen weekdays at a time, or every 15 to 1440 minutes.
+It lives in `<home>/schedules.json` (mode 0600) and holds no permission of
+its own: the turn it starts is an ordinary turn, and a tool that asks still
+waits for you.
+
+- **Only while the app is open.** Closing the window quits the app. A time
+  that passed while it was closed is recorded as `lost`, with how many times;
+  a run is never started late, except within 10 minutes of its time.
+- **Off by default for bots.** A bot given `schedule_task` can make a
+  schedule for itself, in its own conversation or one of its groups, and
+  only after your approval (it always asks, whatever the bot's marks say).
+  It is refused before you are asked in a delegated turn, in a turn a
+  schedule started, and over 20 schedules. `list_schedules` and
+  `cancel_schedule` see only the bot's own.
+- **Skipped, not queued.** A run is skipped when the previous one is still
+  going, when the daily cap is reached (48 by default, in "You and your
+  bots"), or when the conversation stays busy for 10 minutes.
+- **Paused** when its bot is deleted or leaves the group.
+- The message is signed "Schedule · <name>" in the conversation, and the bot
+  is told it came from a schedule. A system notice names the bot and the
+  schedule, never the conversation.
+
+| Route | Answer |
+|---|---|
+| `GET /schedules` | `{ schedules, today: { started, cap } }` |
+| `POST /schedules` | `201 { schedule }` · `400 invalid_schedule` + `field` |
+| `PUT /schedules/:id`, `DELETE /schedules/:id` | `404 unknown_schedule` |
+| `POST /schedules/:id/run` | `202 { turnId }` · `409 schedule_busy`, `schedule_target` · `429 daily_cap` |
+
+Frames on the event stream: `schedules.changed`, and `schedule.run` with the
+schedule's id and name, the bot and the outcome.
+
 ## How it fits together
 
 ```
@@ -504,7 +539,12 @@ src/core           events, bus, NDJSON store, fold (events → screen state)
 ## What is not there yet
 
 - **A second engine.** Everything runs on the `claude` CLI.
-- **Scheduling.** Bots act only when you write to them.
+- **Scheduling with the app closed.** A schedule runs only while Trama is
+  open; a time that passes while it is closed is recorded as missed, never
+  run late.
+- **Shell commands without a card in a scheduled run.** A scheduled run that
+  calls a tool that asks waits for you like any other turn (stage 27 is
+  designed, not built).
 - **An Apple signature and automatic updates.** The download is a disk image
   with no signature from Apple; a new version is a new download. macOS only.
 - **A general web search.** `web` reads pages and searches Wikipedia.

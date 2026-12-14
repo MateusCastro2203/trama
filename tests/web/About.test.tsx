@@ -37,4 +37,9 @@ describe('Settings: Privacy and about', () => {
     for (const word of ['engine', 'conect|connect', 'você e seus bots|you and your bots', 'aviso|notice', 'export', 'api']) expect(all).toMatch(new RegExp(word));
     expect(dict.settings.about.rows.length).toBe(en.settings.about.rows.length);
   });
+
+  test.each([['en', en, /schedule[\s\S]*by itself[\s\S]*open/], ['pt', pt, /agend[\s\S]*sozinho[\s\S]*aberto/]])('%s: says the app starts turns by itself on a schedule, only while open', (_lang, dict, pattern) => {
+    const all = dict.settings.about.rows.map((row) => `${row.title} ${row.text}`).join(' ').toLowerCase();
+    expect(all).toMatch(pattern);
+  });
 });

@@ -25,6 +25,7 @@ Obsidian project note: `Projetos/Trama/Trama.md`.
 | `src/gateway` | the MCP server engines see: turn tokens, connectors, internal tools, approval of sensitive calls |
 | `mcp-servers/` | the connectors that come with the app: `notes` (the sample, self-contained), `notebook`, `tasks`, `clock`, `clipboard`, `notify`, `open`, `tables`, `git`, `web`, `files`, `shell`; `lib/`: the shared loop, the one-folder guard, the workspace tree and the web rules |
 | `src/registry` | bots (`bots.json`), group threads (`threads.json`), the MCP catalog and the servers the person added (`user-mcp.ts`, kept in `<home>/mcp-servers.json`); `profile.ts`: about the person, rules for every bot and limits (`<home>/settings.json`) |
+| `src/schedule` | schedules: `when.ts` (once / weekly / every, next time, missed count), `schedules.ts` (`<home>/schedules.json`), `scheduler.ts` (the tick, skips, pauses, run now), `turn-ends.ts` (how a run ended, from the events) |
 | `src/drivers` | one driver per engine (`claude`, `fake`) |
 | `src/router` | model table (`models.yaml`), task classifier, model choice |
 | `src/team` | the example team: install, cost of a request, rubric, comparison; `spending.ts`: what each bot used, summed from the events; `transfer.ts`: the export file and the import of bots |
@@ -105,4 +106,9 @@ TRAMA_PACKAGE=1 pnpm test tests/package/app.package.test.ts   # builds and opens
 - `web · fetch_page` is in `alwaysAsk`; `search_wikipedia` is not (one fixed destination).
 - The import preview shows each new bot's instructions whole; the export replaces a connector argument that looks like a secret with `REMOVED_ARG` (`src/team/transfer.ts`).
 - The card of `notebook · replace_note` / `delete_note` shows the note as it is now (`src/gateway/lost-notes.ts`, `use: 'lost'` on the approval request), pinned by the same second look as a script. A note that cannot be shown whole is refused: the person does it by hand.
+- A schedule holds no permission: the turn it starts waits for approval like any other. Shell without a card per schedule is stage 27, designed and not built.
+- The scheduler's clock is injected (`now`); tests never wait for real time. A run is started late only within `START_GRACE_MS` (10 min); older times are `lost`, counted with `countBetween`.
+- Closing the window quits the app: no schedule runs without the page, so scheduled notices are the page's (`scheduleNoticeOf`), not the shell's.
+- `schedule_task` is in `INTERNAL_ALWAYS_ASK`, and its `refuse()` runs before the approval card: a call that would be refused is never shown to the person.
+- A run still `running` when the core starts was cut by a quit: it is recorded as failed, `interrupted`.
 - The project was formerly Cookies-Bot. `tests/naming.test.ts` fails if the old name comes back outside old plans, reports and the data-folder migration (`src/core/migrate-home.ts`).
