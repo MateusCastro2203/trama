@@ -48,7 +48,13 @@ const scheduleSchema = z.strictObject({
   nextRun: z.string().nullable(),
   runs: z.array(runSchema).max(RUNS_KEPT),
 });
-const fileSchema = z.strictObject({ version: z.literal(1), schedules: z.array(scheduleSchema) });
+/** The runs started on one local day, all schedules together: the daily cap counts these, not the trimmed history. */
+const startedSchema = z.strictObject({ day: z.string().max(10), count: z.number().int().min(0) });
+type Started = z.infer<typeof startedSchema>;
+const fileSchema = z.strictObject({ version: z.literal(1), schedules: z.array(scheduleSchema), started: startedSchema.optional() });
+
+/** `YYYY-MM-DD` of this computer's calendar. */
+const localDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 export type Schedule = z.infer<typeof scheduleSchema>;
 export type ScheduleInput = z.infer<typeof inputSchema>;
@@ -78,6 +84,7 @@ const copy = (schedule: Schedule): Schedule => structuredClone(schedule);
 
 export class Schedules {
   private items: Schedule[] = [];
+  private started: Started = { day: '', count: 0 };
   /** One write at a time, in the order they were asked for. */
   private writing: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<() => void>();
@@ -99,7 +106,9 @@ export class Schedules {
     }
     if (raw === null) return schedules;
     try {
-      schedules.items = fileSchema.parse(JSON.parse(raw)).schedules;
+      const parsed = fileSchema.parse(JSON.parse(raw));
+      schedules.items = parsed.schedules;
+      if (parsed.started) schedules.started = parsed.started;
     } catch (error) {
       // Never overwrite in silence something a person may have edited by hand.
       const aside = `${options.file}.broken`;
@@ -111,6 +120,11 @@ export class Schedules {
 
   list(): Schedule[] {
     return this.items.map(copy);
+  }
+
+  /** How many runs started on the local day of `date`, all schedules together. */
+  startedOn(date: Date): number {
+    return this.started.day === localDay(date) ? this.started.count : 0;
   }
 
   get(id: string): Schedule | null {
@@ -125,7 +139,10 @@ export class Schedules {
       let id = `s-${randomBytes(4).toString('hex')}`;
       while (items.some((schedule) => schedule.id === id)) id = `s-${randomBytes(4).toString('hex')}`;
       const enabled = parsed.data.enabled ?? true;
-      const made: Schedule = { id, ...parsed.data, enabled, createdBy, lastRun: null, nextRun: enabled ? this.next(parsed.data.when) : null, runs: [] };
+      const nextRun = enabled ? this.next(parsed.data.when) : null;
+      // Switched on with no time left to run: it would show "on" and never run.
+      if (enabled && nextRun === null) throw new InvalidScheduleError('when');
+      const made: Schedule = { id, ...parsed.data, enabled, createdBy, lastRun: null, nextRun, runs: [] };
       return { items: [...items, made], result: made };
     });
   }
@@ -139,6 +156,7 @@ export class Schedules {
       if (!old) throw new UnknownScheduleError(id);
       const next: Schedule = { ...old, ...parsed.data };
       next.nextRun = next.enabled ? this.next(next.when) : null;
+      if (next.enabled && next.nextRun === null) throw new InvalidScheduleError('when');
       // Switched on by a person: whatever paused it has been seen.
       if (next.enabled) delete next.pausedReason;
       return { items: items.map((schedule) => (schedule.id === id ? next : schedule)), result: next };
@@ -165,7 +183,12 @@ export class Schedules {
         ...(times.enabled === undefined ? {} : { enabled: times.enabled }),
         ...(times.pausedReason === undefined ? {} : { pausedReason: times.pausedReason }),
       };
-      return { items: items.map((schedule) => (schedule.id === id ? next : schedule)), result: next };
+      let started: Started | undefined;
+      if (run.turnId !== undefined) {
+        const day = localDay(new Date(run.at));
+        started = { day, count: this.started.day === day ? this.started.count + 1 : 1 };
+      }
+      return { items: items.map((schedule) => (schedule.id === id ? next : schedule)), result: next, started };
     });
   }
 
@@ -191,12 +214,13 @@ export class Schedules {
     return nextAfter(when, this.now())?.toISOString() ?? null;
   }
 
-  private change<T>(work: (items: Schedule[]) => { items: Schedule[]; result: T }): Promise<T extends Schedule ? Schedule : T> {
+  private change<T>(work: (items: Schedule[]) => { items: Schedule[]; result: T; started?: Started }): Promise<T extends Schedule ? Schedule : T> {
     const run = this.writing.then(async () => {
-      const { items, result } = work(this.items);
-      if (items !== this.items) {
-        await this.save(items);
+      const { items, result, started } = work(this.items);
+      if (items !== this.items || started !== undefined) {
+        await this.save(items, started ?? this.started);
         this.items = items;
+        if (started !== undefined) this.started = started;
         for (const listener of this.listeners) listener();
       }
       return (result !== null && typeof result === 'object' && 'runs' in result ? copy(result as unknown as Schedule) : result) as T extends Schedule ? Schedule : T;
@@ -206,10 +230,10 @@ export class Schedules {
   }
 
   /** Written whole to a temporary file first; readable by the owner only: a request can say things about a person. */
-  private async save(items: Schedule[]): Promise<void> {
+  private async save(items: Schedule[], started: Started): Promise<void> {
     await mkdir(dirname(this.file), { recursive: true });
     const temporary = `${this.file}.${process.pid}.tmp`;
-    await writeFile(temporary, `${JSON.stringify({ version: 1, schedules: items }, null, 2)}\n`, { mode: 0o600 });
+    await writeFile(temporary, `${JSON.stringify({ version: 1, schedules: items, started }, null, 2)}\n`, { mode: 0o600 });
     await rename(temporary, this.file);
   }
 }

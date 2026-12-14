@@ -67,8 +67,8 @@ test('a prompt of the longest size is kept whole, with nothing trimmed', async (
   expect((await (await open()).create(input({ prompt }), 'person')).prompt).toBe(prompt);
 });
 
-test('a time that already passed has no next run', async () => {
-  const made = await (await open()).create(input({ when: { kind: 'once', at: '2026-12-13T11:00:00Z' } }), 'person');
+test('a time that already passed, switched off, is kept with no next run', async () => {
+  const made = await (await open()).create(input({ when: { kind: 'once', at: '2026-12-13T11:00:00Z' }, enabled: false }), 'person');
   expect(made.nextRun).toBeNull();
 });
 
@@ -148,4 +148,26 @@ test('what is handed out is a copy: changing it changes nothing', async () => {
   made.name = 'changed outside';
   made.runs.push({ at: 'x', outcome: 'done' });
   expect(schedules.get(made.id)).toMatchObject({ name: 'Notes summary', runs: [] });
+});
+
+test('the runs started each day are counted apart from the history, and kept on disk', async () => {
+  const schedules = await open();
+  const made = await schedules.create(input(), 'person');
+  for (let i = 0; i < 3; i += 1) await schedules.record(made.id, { at: now.toISOString(), outcome: 'running', turnId: `t${i}` }, { nextRun: null });
+  for (let i = 0; i < RUNS_KEPT; i += 1) await schedules.record(made.id, { at: now.toISOString(), outcome: 'skipped', reason: 'daily_cap' }, { nextRun: null });
+  expect(schedules.startedOn(now)).toBe(3);
+  expect((await open()).startedOn(now)).toBe(3);
+  expect(schedules.startedOn(new Date(now.getTime() + 86_400_000))).toBe(0);
+});
+
+test('a time that already passed is refused: a schedule that can never run is not made', async () => {
+  const schedules = await open();
+  expect(await field(schedules.create(input({ when: { kind: 'once', at: '2026-12-13T11:00:00Z' } }), 'person'))).toBe('when');
+  const later = await schedules.create(input({ when: { kind: 'once', at: '2026-12-13T13:00:00Z' } }), 'person');
+  now = new Date('2026-12-13T14:00:00Z');
+  // Switching it back on after its time, or moving it to a past time, is refused too.
+  await schedules.update(later.id, { enabled: false });
+  expect(await field(schedules.update(later.id, { enabled: true }))).toBe('when');
+  // Switched off, a past time is kept as it is.
+  expect((await schedules.update(later.id, { name: 'Renamed' })).enabled).toBe(false);
 });

@@ -51,7 +51,6 @@ export class ScheduleTargetError extends Error {
   }
 }
 
-const sameLocalDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 export class Scheduler {
   private readonly deps: SchedulerDeps;
@@ -97,12 +96,7 @@ export class Scheduler {
 
   /** How many runs started today, all schedules together. */
   startedToday(): number {
-    const now = this.deps.now();
-    let count = 0;
-    for (const schedule of this.deps.schedules.list()) {
-      for (const run of schedule.runs) if (run.turnId !== undefined && sameLocalDay(new Date(run.at), now)) count += 1;
-    }
-    return count;
+    return this.deps.schedules.startedOn(this.deps.now());
   }
 
   /** Starts a schedule's request now, whether it is on or off. Its next time stays as it was. */

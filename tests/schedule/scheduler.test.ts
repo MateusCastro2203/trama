@@ -284,3 +284,19 @@ test('a run left as running by a core that stopped is closed as failed when the 
   await again.tick();
   expect(schedules.get(job.id)!.runs[0]).toMatchObject({ outcome: 'failed', reason: 'interrupted', turnId: 'turn-1' });
 });
+
+test('the daily cap holds after the history of a schedule passed its last 50 lines', async () => {
+  cap = 2;
+  const job = await every(15);
+  await go(15);
+  await end('turn-1');
+  await go(30);
+  await end('turn-2');
+  expect(sent).toHaveLength(2);
+  // Skipped lines push the started ones out of the kept history.
+  for (let i = 0; i < 50; i += 1) await schedules.record(job.id, { at: at(16), outcome: 'skipped', reason: 'daily_cap' }, { nextRun: schedules.get(job.id)!.nextRun });
+  expect(schedules.get(job.id)!.runs.some((run) => run.turnId !== undefined)).toBe(false);
+  expect(scheduler.startedToday()).toBe(2);
+  await go(45);
+  expect(sent).toHaveLength(2);
+});
